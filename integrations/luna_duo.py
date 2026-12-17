@@ -11,9 +11,13 @@ LABELS={'waiting_user':'等待你的決定','blocked':'工作受阻','error':'�
 
 
 async def poll(bot):
-    """Requires DUO_LUNA_ENABLED=1 and a private Discord channel ID."""
+    """Requires opt-in and a private channel; DUO_LUNA_PORT selects loopback only."""
     if os.environ.get('DUO_LUNA_ENABLED')!='1':
         return 0
+    port=int(os.environ.get('DUO_LUNA_PORT','18747'))
+    if not 1024<=port<=65535:
+        raise ValueError('LUNA 的 Duo 連接埠無效')
+    base=f'http://127.0.0.1:{port}'
     channel_id=int(os.environ['DUO_LUNA_CHANNEL_ID'])
     channel=bot.get_channel(channel_id)
     if channel is None:
@@ -22,7 +26,7 @@ async def poll(bot):
     guild=getattr(channel,'guild',None)
     if guild is None or channel.permissions_for(guild.default_role).view_channel:
         raise ValueError('LUNA 通知頻道必須限制 @everyone 的檢視權限')
-    events=await asyncio.to_thread(duoctl.run,['notices'])
+    events=await asyncio.to_thread(duoctl.run,['notices'],base=base)
     delivered=0
     for event in events:
         marker='[duo:'+event['id']+']'
@@ -31,6 +35,6 @@ async def poll(bot):
         if not seen:
             text=LABELS[event['state']]+' · 工作 '+event['job'][:8]+'\n'+marker
             await channel.send(text)
-        await asyncio.to_thread(duoctl.run,['ack-notice',event['id']])
+        await asyncio.to_thread(duoctl.run,['ack-notice',event['id']],base=base)
         delivered+=1
     return delivered

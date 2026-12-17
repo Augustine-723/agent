@@ -141,6 +141,7 @@ CLI 固定連線本機 127.0.0.1:18747；Windows 可經 SSH 進入 Ubuntu
 不包含對話、路徑或研究內容。未設定 LUNA 頻道或 Bot，本版不會對外推播。
 可將 integrations/luna_duo.py 保留原套件路徑後，由既有 LUNA 單一背景迴圈呼叫 await poll(bot)。
 設定 DUO_LUNA_ENABLED=1 與 DUO_LUNA_CHANNEL_ID，頻道須禁止 @everyone 檢視。
+開發驗收可另外指定 DUO_LUNA_PORT=18748，僅連線至同機 loopback 開發服務；正式預設仍為 18747。
 適配器使用事件 ID 核對最近 100 筆訊息；Discord 送出後未確認便中斷且紀錄不在查核範圍時可能重送。
 
 ChatGPT 記憶新增限定同一主題的詞彙相關度排序，保留使用者未結案的
