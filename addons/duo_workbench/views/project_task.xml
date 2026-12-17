@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_project_task_form_duo" model="ir.ui.view">
+        <field name="name">project.task.form.duo</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project.view_task_form2"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="duo_workflow" string="Duo" groups="duo_workbench.group_operator">
+                    <group>
+                        <field name="duo_stage"/>
+                        <field name="duo_job_id"/>
+                        <field name="duo_topic_id" invisible="not duo_topic_id"/>
+                        <field name="duo_checked_at"/>
+                        <button name="action_duo_retry_dispatch" type="object" string="重送交辦"
+                                invisible="duo_stage != 'blocked' or duo_job_id"/>
+                    </group>
+                    <group>
+                        <field name="duo_goal" placeholder="輸入可執行的目標與驗收條件"
+                               readonly="duo_stage and duo_stage not in ('done', 'stopped')"/>
+                        <button name="action_duo_dispatch" type="object" string="交辦 Duo"
+                                class="oe_highlight" invisible="duo_stage and duo_stage not in ('done', 'stopped')"/>
+                    </group>
+                    <group invisible="duo_stage != 'decision'">
+                        <field name="duo_question"/>
+                        <field name="duo_reply"/>
+                        <button name="action_duo_reply" type="object" string="回覆 Duo" class="oe_highlight"/>
+                    </group>
+                    <group invisible="not duo_result and not duo_evidence">
+                        <field name="duo_result"/>
+                        <field name="duo_evidence"/>
+                        <field name="duo_revision" invisible="not duo_revision"/>
+                        <button name="action_duo_approve" type="object" string="核准此驗收版本"
+                                invisible="duo_stage != 'done' or not duo_revision or duo_approved_revision == duo_revision"/>
+                        <field name="duo_approved_revision" invisible="not duo_approved_revision"/>
+                        <field name="duo_approved_by" invisible="not duo_approved_revision"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

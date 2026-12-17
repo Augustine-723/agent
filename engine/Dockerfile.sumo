@@ -1,0 +1,2 @@
+FROM python:3.12-slim
+RUN pip install --no-cache-dir eclipse-sumo traci sumolib && sumo --version && python -c "import traci,sumolib"

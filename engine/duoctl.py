@@ -1,0 +1,124 @@
+"""Agent-native CLI over Duo's existing loopback API. No second scheduler or state DB."""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError,URLError
+import sys
+
+BASE='http://127.0.0.1:18747'
+
+# The catalogue is also the dispatch table; no arbitrary endpoint or shell input.
+COMMANDS={
+    'topics':('/chat114','topics',(), '列出研究主題'),
+    'jobs':('/agent9','list',('topic',),'列出同主題任務'),
+    'status':('/agent9','get',('id',),'讀取工作與實際證據狀態'),
+    'dashboard':('/agent9','research-dashboard',('topic',),'讀取驗收要求及證據'),
+    'collect':('/agent9','collect14',('topic','tool','slot'),'對已授權端點排入免模型定時收集'),
+    'capabilities':('/agent9','tool-catalogue',('topic',),'查詢專案可用工具'),
+    'workspace':('/workspace11','get',('topic',),'讀取工作區索引與設定'),
+    'submit':('/agent9','new',('topic','goal'),'交辦新任務，使用既有 Agent 排程'),
+    'pause':('/agent9','pause',('id',),'暫停任務'),
+    'resume':('/agent9','continue',('id',),'續跑同一任務'),
+    'answer':('/agent9','answer',('id','question_id','answer'),'回答既有待決策問題'),
+    'export':('/agent9','export',('id','output'),'下載完整證據 ZIP'),
+    'notices':('/personal','luna-list',(),'列出重要事件（無對話內容）'),
+    'ack-notice':('/personal','luna-ack',('id',),'確認已送達的重要事件'),
+}
+
+
+def request(endpoint,payload,base=BASE):
+    req=Request(base+endpoint,data=json.dumps(payload).encode(),headers={
+        'Content-Type':'application/json','Origin':base},method='POST')
+    try:
+        with urlopen(req,timeout=30) as response:
+            return json.load(response)['answer']
+    except HTTPError as exc:
+        try:
+            message=json.load(exc).get('error',str(exc))
+        except ValueError:
+            message=str(exc)
+        raise ValueError(message) from exc
+    except URLError as exc:
+        raise ValueError('無法連線至 Duo：'+str(exc.reason)) from exc
+
+
+def parser():
+    root=argparse.ArgumentParser(description=__doc__)
+    sub=root.add_subparsers(dest='command',required=True)
+    sub.add_parser('tools',help='以 JSON 顯示已註冊命令')
+    sub.add_parser('discover',help='檢查 PATH 中的軟體，不啟動程序、不安裝')
+    for name,help_text in [('factory-check','檢查候選結構與語法'),('factory-review','真實 Docker 測試，保存收據')]:
+        p=sub.add_parser(name,help=help_text)
+        p.add_argument('file')
+    p=sub.add_parser('factory-approve',help='核准已通過真實測試的生成工具')
+    for field in ('topic','file','sha256'):
+        p.add_argument(field)
+    review=sub.add_parser('recipe-review',help='檢查候選工具及顯示精確指紋')
+    review.add_argument('file')
+    approve=sub.add_parser('recipe-approve',help='主機操作者核准固定 HTTPS 工具')
+    for field in ('topic','file','sha256'):
+        approve.add_argument(field)
+    revoke=sub.add_parser('recipe-revoke',help='撤銷指定主題與版本的工具授權')
+    for field in ('topic','tool','sha256'):
+        revoke.add_argument(field)
+    for name,(_,_,fields,help_text) in COMMANDS.items():
+        command=sub.add_parser(name,help=help_text,description=help_text)
+        for field in fields:
+            command.add_argument(field,type=int if field=='question_id' else str)
+    return root
+
+
+def run(argv=None, *, base=BASE):
+    args=vars(parser().parse_args(argv))
+    name=args.pop('command')
+    if name in ('discover','factory-check','factory-review','factory-approve'):
+        import factory14,tools14,studio
+        if name=='discover':
+            return factory14.discover()
+        if name=='factory-check':
+            spec=factory14.read(args['file'])
+            return {'id':spec['id'],'sha256':tools14.digest(spec),'syntax_valid':True,'verified':False}
+        if name=='factory-review':
+            result=factory14.review(studio.ROOT,args['file'])
+            if not result['passed']:
+                raise ValueError('Docker 測資比對失敗；紀錄：'+result['evidence'])
+            return result
+        return tools14.approve_factory(studio.ROOT,args['topic'],args['file'],args['sha256'])
+    if name in ('recipe-review','recipe-approve','recipe-revoke'):
+        import tools14,studio
+        if name=='recipe-review':
+            spec=tools14.read_proposal(args['file'])
+            return {'recipe':spec,'fixture_valid':True,'sha256':tools14.digest(spec),
+                    'notice':'僅驗證 fixture；尚未呼叫真實端點'}
+        if name=='recipe-revoke':
+            return tools14.revoke(studio.ROOT,args['topic'],args['tool'],args['sha256'])
+        return tools14.approve(studio.ROOT,args['topic'],args['file'],args['sha256'])
+    if name=='tools':
+        return [{'name':key,'arguments':list(fields),'description':description,
+                 'effect':'read' if key in ('topics','jobs','status','dashboard','workspace','notices','capabilities') else
+                 'local-file' if key=='export' else 'state-change'}
+                for key,(_,_,fields,description) in COMMANDS.items()]
+    endpoint,action,_,_=COMMANDS[name]
+    output=args.pop('output',None)
+    if name=='submit':
+        args.update(managed=True,adaptive=True,workflow='duo-agent',prefer='o',
+                    gm=os.environ.get('DUO_GEMINI_MODEL','gemini-4-neon-high'),
+                    cm=os.environ.get('DUO_CLAUDE_MODEL',''),third=bool(os.environ.get('DUO_CLAUDE_MODEL')))
+    result=request(endpoint,{'action':action,**args},base)
+    if name=='export':
+        data=base64.b64decode(result,validate=True)
+        with Path(output).open('xb') as handle:
+            handle.write(data)
+        return {'output':output,'bytes':len(data)}
+    return result
+
+
+if __name__=='__main__':
+    try:
+        print(json.dumps({'ok':True,'result':run()},ensure_ascii=False))
+    except (ValueError,OSError,KeyError) as exc:
+        print(json.dumps({'ok':False,'error':str(exc)},ensure_ascii=False))
+        sys.exit(1)

@@ -1,0 +1,1 @@
+{"benchmark": "blank-project-independent-v1", "elapsed_s": 0.0, "model": "gpt-6.2-sol", "model_calls": 0, "note": "本機 Docker 不可用：找不到 Docker。未執行程式。", "provider": "o", "started": 1797447329.0469074, "status": "BLOCKED"}

@@ -1,0 +1,84 @@
+import json,os,shutil,subprocess,tempfile,re
+
+class Exhausted(ValueError):
+    pass
+
+QUOTA_ERROR=r"quota.{0,30}(exceeded|exhausted|reached)|usage limit|rate.limit.{0,20}(exceeded|reached)|resource_exhausted|insufficient_quota"
+
+def resolve(provider):
+    tool={'o':'codex','g':'agy','c':'agy','f':'claude'}[provider]
+    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('OPENAI_','CODEX_API','CODEX_ACCESS','ANTHROPIC_','GOOGLE_','GEMINI_','AZURE_OPENAI','VERTEX_','AGY_','ANTIGRAVITY_'))}
+    exe=shutil.which(tool)
+    if not exe:raise ValueError('找不到 '+tool+'，安裝後請重開 Duo')
+    cmd=[exe]
+    if exe.lower().endswith(('.cmd','.bat','.ps1')):
+        js=os.path.join(os.path.dirname(exe),'node_modules','@openai','codex','bin','codex.js')
+        if tool!='codex' or not os.path.isfile(js) or not shutil.which('node'):raise ValueError('請安裝原生 CLI 或 npm 版 Codex')
+        cmd=[shutil.which('node'),js]
+    return tool,cmd,env
+
+def invoke_fable(model, prompt):
+    _,cmd,env=resolve('f')
+    if model!='fable' and not re.fullmatch(r'claude-fable-[A-Za-z0-9.-]+',model):
+        raise ValueError('請設定有效的 Claude Fable 模型 ID')
+    with tempfile.TemporaryDirectory() as folder:
+        login=subprocess.run(cmd+['auth','status'],capture_output=True,cwd=folder,env=env,timeout=20)
+        if login.returncode:
+            raise ValueError('請在 Duo 主機執行 claude auth login')
+        result=subprocess.run(cmd+['-p','--model',model,'--tools','','--no-session-persistence',
+                                  '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--disallowedTools','mcp__*'],
+                              input=prompt.encode(),capture_output=True,cwd=folder,env=env,timeout=300)
+        answer=result.stdout.decode(errors='replace').strip()
+        if result.returncode or not answer:
+            detail=result.stderr.decode(errors='replace').strip()[-350:]
+            if re.search(QUOTA_ERROR,detail,re.I):
+                raise Exhausted('CLI 回報額度或速率限制')
+            raise ValueError('Claude Fable 未回傳結果'+('：'+detail if detail else '，請核對模型可用性'))
+        return answer
+
+
+def invoke(provider,model='',prompt=None,emit=None,*,effort=None):
+    if effort is not None and (provider!='o' or effort not in ('low','medium','high','xhigh')):
+        raise ValueError('不支援的模型推理設定')
+    tool,cmd,env=resolve(provider)
+    if model and not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]{0,95}',model):raise ValueError('請填模型 ID')
+    with tempfile.TemporaryDirectory() as folder:
+        def run(args,data=b'',timeout=20):
+            p=subprocess.run(cmd+args,input=data,capture_output=True,cwd=folder,env=env,timeout=timeout)
+            return p.returncode,(p.stdout+p.stderr).decode(errors='replace').lower(),p.stdout.decode(errors='replace')
+        rc,msg,_=run(['login','status'] if tool=='codex' else ['login','--status'])
+        msg=re.sub(r'\x1b\[[0-9;]*m','',msg)
+        pattern=r'(?m)^\s*logged in (?:with|using) chatgpt\b' if tool=='codex' else r'(?m)^\s*signed in as .+\(google (?:oauth|ai [^)]*)\)'
+        if rc or 'not logged' in msg or 'not signed' in msg or 'api key' in msg or not re.search(pattern,msg):
+            raise ValueError('請先使用個人帳號執行 '+tool+' login，再確認登入狀態')
+        if prompt is None:return tool+' 登入指令檢查通過'
+        prompt='只以文字回答，不呼叫工具，不讀取本機檔案，不執行指令。\n'+prompt
+        opts=['--model',model] if model else []
+        import stream
+        if provider=='c' and not model.startswith('claude-'):raise ValueError('請選擇 Claude 模型')
+        if tool=='codex':
+            if effort:
+                opts+=['-c', 'model_reasoning_effort='+json.dumps(effort)]
+            if emit:return stream.run(cmd+['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts,prompt.encode(),folder,env,provider,emit)
+            rc,diagnostic,answer=run(['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts+['-'],prompt.encode(),300)
+        else:
+            if provider=='g' and not model.lower().startswith('gemini'):raise ValueError('請從 agy models 選擇 Gemini 模型 ID')
+            data=json.dumps({'event':'user','message':{'content':prompt}})+'\n'
+            if emit:return stream.run(cmd+['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),folder,env,provider,emit)
+            rc,diagnostic,out=run(['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),300)
+            answer=''
+            for line in out.splitlines():
+                try:item=json.loads(line)
+                except ValueError:continue
+                if isinstance(item,dict) and item.get('event')=='result':
+                    r=item['result']
+                    if r.get('status')=='SUCCESS':answer=r.get('response','')
+        if (rc or not answer.strip()) and re.search(QUOTA_ERROR,diagnostic,re.I):
+            raise Exhausted('CLI 回報額度或速率限制')
+        if rc or not answer.strip():raise ValueError(tool+' 沒有完成，請檢查帳號額度、CLI 版本、模型及沙箱支援，或手動轉貼')
+        return answer.strip()
+
+if __name__=='__main__':
+    for p in ('o','g'):
+        try:print(invoke(p))
+        except Exception as e:print('CHECK:',e)

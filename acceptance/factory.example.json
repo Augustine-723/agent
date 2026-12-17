@@ -1,0 +1,10 @@
+{
+  "id":"factory.latest-value",
+  "description":"將重複 ID 的最後一筆數值加總",
+  "program":"import json,sys\nwith open(sys.argv[1],encoding='utf-8') as f:\n    records=json.load(f)\nlatest={row['id']:row['value'] for row in records}\nprint(json.dumps({'unique':len(latest),'total':sum(latest.values())}))\n",
+  "cases":[
+    {"input":[{"id":"a","value":1},{"id":"a","value":5},{"id":"b","value":2}],"expected":{"unique":2,"total":7}},
+    {"input":[],"expected":{"unique":0,"total":0}},
+    {"input":[{"id":"x","value":-4},{"id":"y","value":2}],"expected":{"unique":2,"total":-2}}
+  ]
+}

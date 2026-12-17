@@ -1,0 +1,5 @@
+FROM python:3.12-slim
+ARG DUO_TENSORFLOW_SPEC=tensorflow-cpu==2.21.0
+ENV PYTHONUNBUFFERED=1 TF_CPP_MIN_LOG_LEVEL=2
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN python -m pip install --no-cache-dir "$DUO_TENSORFLOW_SPEC" packaging

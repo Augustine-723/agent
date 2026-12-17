@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="action_workbench" model="ir.actions.act_url">
+        <field name="name">開啟研究工作台</field>
+        <field name="url">/duo/</field>
+        <field name="target">new</field>
+    </record>
+    <menuitem id="menu_duo" name="Duo" action="action_workbench"
+              groups="duo_workbench.group_operator"/>
+</odoo>

@@ -1,0 +1,5 @@
+{
+  "status": "BLOCKED",
+  "reason": "本機 Docker 不可用：找不到 Docker。未執行程式。",
+  "real_cases_run": 0
+}

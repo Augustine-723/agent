@@ -1,0 +1,7 @@
+{
+  "id": "fetch.twse-announcements",
+  "url": "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
+  "description": "TWSE 公開公告 JSON，核准後才可連線",
+  "fixture": [{"example": true}],
+  "expected_count": 1
+}
