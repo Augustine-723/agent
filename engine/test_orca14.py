@@ -25,10 +25,10 @@ class OrcaTransport(unittest.TestCase):
         self.cli.write_text("#!"+sys.executable+"\n"
             "import json, os, subprocess, sys\n"
             "a=sys.argv[1:]\n"
-            "assert a[:4]==['terminal','create','--host','local']\n"
+            "assert a[:4]==['terminal','create','--environment','local']\n"
             "assert a[a.index('--worktree')+1]=='path:'+os.getcwd()\n"
             "assert not os.environ.get('ORCA_ENVIRONMENT')\n"
-            "subprocess.run(a[a.index('--command')+1],shell=True,check=True)\n"
+            "subprocess.run(a[a.index('--command')+1],shell=True,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
             "print(json.dumps({'result':{'terminal':{'handle':'fixture-handle'}}}))\n")
         self.cli.chmod(0o700)
         self.enterContext(patch.dict(os.environ, {"DUO_RUNTIME":"orca",
@@ -95,3 +95,14 @@ class OrcaTransport(unittest.TestCase):
         with self.assertRaises(ValueError):
             herdr14.start_once(folder,"test",[],transport="orca",workspace=str(folder/"absent"))
         self.assertFalse((folder/"launch.claim").exists())
+
+    def test_execution_scheduler_through_orca(self):
+        # Actual supervisor and tool process; only the external Orca CLI is a fixture.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"acceptance"))
+        try:
+            import live_orca
+            result=live_orca.run(self.root/"acceptance")
+            self.assertEqual(result["status"],"PASS",result)
+            self.assertEqual(result["model_calls"],0)
+        finally:
+            sys.path.pop(0)

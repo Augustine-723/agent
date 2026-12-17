@@ -729,17 +729,23 @@ def launch(root, owner, task):
         request=read_json(run/'request.json',{})
         if request.get('revision'):
             task['revision']=request['revision']
-        if request.get('transport')=='herdr':
+        if request.get('transport') in ('herdr','orca'):
             task['terminal']='duo-r-'+task['id'][:18]+'-'+str(next_attempt)
         task['launched_at']=live.get('heartbeat',0)
         transition(task,'RUNNING','接回已保留的執行紀錄')
         return
     import herdr14
-    use_herdr=herdr14.enabled()
-    if use_herdr:
-        herdr14.executable()
+    external=herdr14.enabled()
+    transport=os.environ.get('DUO_RUNTIME','local')
+    workspace=None
+    if external:
+        ready=herdr14.runtime_ready()
+        if transport=='orca':
+            _,workspace=ready
     bundle=stage_snapshot(root,owner,task)
-    bundle['transport']='herdr' if use_herdr else 'local'
+    bundle['transport']=transport
+    if workspace:
+        bundle['transport_workspace']=workspace
     task['attempt']=next_attempt
     run.mkdir(mode=0o700)
     atomic(run/'request.json',{**bundle,'spec':task['spec'],'attempt':task['attempt'],
@@ -750,10 +756,11 @@ def launch(root, owner, task):
     transition(task,'RUNNING')
     task['launched_at']=time.time()
     atomic(run/'live.json',{'status':'RUNNING','heartbeat':time.time(),'stage':'starting'})
-    if use_herdr:
+    if external:
         name='duo-r-'+task['id'][:18]+'-'+str(next_attempt)
         task['terminal']=name
-        herdr14.start_once(run,name,[sys.executable,str(Path(__file__).resolve()),str(run.resolve())])
+        herdr14.start_once(run,name,[sys.executable,str(Path(__file__).resolve()),str(run.resolve())],
+                           transport=transport,workspace=workspace)
         return
     options=({'creationflags':subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.DETACHED_PROCESS}
              if os.name=='nt' else {'start_new_session':True})
@@ -805,7 +812,7 @@ def supervise(run):
     def observe(line):
         nonlocal measured
         measured=progress_line(line,measured)
-        if request.get('transport')=='herdr':
+        if request.get('transport') in ('herdr','orca'):
             print(str(line)[:4000],flush=True)
     def final(status,note='',**fields):
         update(status=status,stage='finished',note=note,steps=completed,experiment=measured,**fields)

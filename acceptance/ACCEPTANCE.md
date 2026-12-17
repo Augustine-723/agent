@@ -151,3 +151,24 @@ Failures fall back to the existing file index. No new model calls, indexing on
 task start, arbitrary graph queries or installation. No demonstrated token
 savings claim until a paired benchmark. Existing worker and verifier still
 use the normal source/verification workflow.
+
+## Orca transport (actual installed CLI)
+
+Use the Ubuntu central host, with the dedicated Orca folder registered locally.
+Orca IDE 1.4.313 uses `terminal create --environment local` (not `--host`).
+Run its server separately, on loopback with pairing disabled. Keep the default
+profile for this test; the adapter deliberately strips inherited ORCA_* selectors.
+Then run:
+
+```bash
+env -u DUO_MEMORY_ROOT -u DUO_MEMORY_AUTOSYNC -u DUO_ARENA_ROUTING \
+  DUO_RUNTIME=orca DUO_NATIVE_EDIT=0 \
+  DUO_ORCA_WORKSPACE="$HOME/DuoAI-acceptance/orca-workspace" \
+  .venv/bin/python acceptance/live_orca.py \
+  --output "$HOME/DuoAI-acceptance/orca-$(date +%Y%m%d-%H%M%S)"
+```
+
+The report requires a real terminal handle, exact SHA256 of the fixture,
+validated supervisor evidence, a single attempt/claim, untouched original
+workspace and zero model calls. The test does not prove live model transport,
+Orca-server restart persistence or a remote desktop UI. No deployment.

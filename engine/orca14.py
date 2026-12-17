@@ -37,7 +37,7 @@ def launch(folder, name, argv, workspace):
     # inherited routing selectors; the request folder remains on this host.
     env = {k: v for k, v in os.environ.items() if not k.startswith("ORCA_")}
     command = "cd " + shlex.quote(str(folder.resolve())) + " && exec " + shlex.join(argv)
-    args = [binary, "terminal", "create", "--host", "local", "--worktree",
+    args = [binary, "terminal", "create", "--environment", "local", "--worktree",
             "path:" + workspace, "--title", name, "--command", command, "--json"]
     with tempfile.TemporaryFile() as output:
         proc = subprocess.run(args, cwd=workspace, env=env, stdout=output,
