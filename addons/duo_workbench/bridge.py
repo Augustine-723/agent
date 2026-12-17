@@ -2,9 +2,17 @@
 
 from http.client import HTTPConnection, HTTPException
 import json
+import os
 import re
 
-UPSTREAM = "127.0.0.1:18747"
+def upstream_from_env():
+    port = os.environ.get("DUO_UPSTREAM_PORT", "18747")
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 1024 <= int(port) <= 65535:
+        raise ValueError("DUO_UPSTREAM_PORT must be a local TCP port (1024–65535)")
+    return f"127.0.0.1:{int(port)}"
+
+
+UPSTREAM = upstream_from_env()
 JSON_LIMITS = dict.fromkeys(
     ("personal", "chat-history", "takeover12", "workspace11", "studio", "usage",
      "stream", "pair", "research", "run"), 1_500_000

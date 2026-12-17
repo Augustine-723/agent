@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer
 from importlib.util import module_from_spec, spec_from_file_location
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -53,6 +54,20 @@ def read_response(result):
     finally:
         if close:
             close()
+
+
+class UpstreamConfigTest(unittest.TestCase):
+    def test_default_and_development_port(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(load_bridge().UPSTREAM, "127.0.0.1:18747")
+        with patch.dict(os.environ, {"DUO_UPSTREAM_PORT": "18748"}):
+            self.assertEqual(load_bridge().UPSTREAM, "127.0.0.1:18748")
+
+    def test_rejects_invalid_ports_and_remote_hosts(self):
+        for port in ("", "0", "65536", "example.com:18748", "127.0.0.2:18748", " 18748"):
+            with self.subTest(port=port), patch.dict(os.environ, {"DUO_UPSTREAM_PORT": port}):
+                with self.assertRaises(ValueError):
+                    load_bridge()
 
 
 class BridgeTest(unittest.TestCase):

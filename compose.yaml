@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: odoo
       POSTGRES_PASSWORD: ${DUO_ODOO_DB_PASSWORD:?Set DUO_ODOO_DB_PASSWORD in .env}
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${DUO_ODOO_DB_PORT:-55432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
   odoo:
@@ -16,10 +16,11 @@ services:
       - db
     environment:
       HOST: "127.0.0.1"
-      PORT: "55432"
+      PORT: "${DUO_ODOO_DB_PORT:-55432}"
       USER: odoo
       PASSWORD: ${DUO_ODOO_DB_PASSWORD:?Set DUO_ODOO_DB_PASSWORD in .env}
-    command: ["odoo", "--http-interface=127.0.0.1"]
+      DUO_UPSTREAM_PORT: "${DUO_UPSTREAM_PORT:-18747}"
+    command: ["odoo", "--http-interface=127.0.0.1", "--http-port=${DUO_ODOO_HTTP_PORT:-8069}"]
     volumes:
       - ./addons:/mnt/extra-addons:ro
       - odoo-data:/var/lib/odoo

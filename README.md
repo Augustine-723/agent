@@ -57,6 +57,23 @@ Odoo 首次交辦建立 Duo 主題，後續交辦沿用原主題。優先使用�
 
 開啟 http://127.0.0.1:8069 建立本機 Odoo 資料庫，更新 Apps 清單並安裝。設定原有內部用戶的「Duo 工作台操作員」權限，便可在「專案 → 任務 → Duo」使用。新版引擎仍只在 127.0.0.1:18747 執行，Odoo 須能在同一網路命名空間連到它。
 
+## 隔離的 Odoo 開發驗收（Ubuntu）
+
+開發用 Duo 必須獨立啟動在 127.0.0.1:18748，並使用既有的隔離
+`--dev-state` 目錄。使用個別 Compose 專案名稱 `duo-v14-dev`、
+專屬環境檔和 volumes，設定：
+
+    DUO_ODOO_DB_PORT=55433
+    DUO_ODOO_HTTP_PORT=8070
+    DUO_UPSTREAM_PORT=18748
+
+環境檔另須包含隨機、保密的 DUO_ODOO_DB_PASSWORD。三個埠均須
+確認未被其他服務占用（18748 應為開發版 Duo）。Compose 指令皆須
+使用相同的 `-p duo-v14-dev --env-file /path/to/dev.env`。這不是正式
+資料遷移；不用停止原本的容器，亦不要用 production 的 Compose
+project name。Odoo 和 PostgreSQL 都只開放本機連線。
+未指定埠時，原始 8069、55432、18747 設定維持相容。
+
 ## 驗證與保留界線
 
 HTTP 整合測試使用真正的 Duo 服務與隔離資料庫。測試涵蓋重複交辦只產生一筆工作、Odoo 欄位回寫映射、決策送回同一任務、證據版本核准和舊主題讀取。核心回歸涵蓋本機 Git 交付排隊與基準變動後重測。開發環境沒有 Odoo、PostgreSQL 或 Docker，Odoo 的模組安裝、排程與使用者畫面仍需在部署主機實測。測試用模型回覆不會消耗模型額度。
