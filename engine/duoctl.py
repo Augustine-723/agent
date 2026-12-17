@@ -62,6 +62,7 @@ def parser():
     ci.add_argument('base_branch')
     ci.add_argument('--required',action='append',required=True)
     ci.add_argument('--repair',action='store_true',help='允許失敗時排入本機自主修復（消耗模型額度）')
+    ci.add_argument('--reproduce',action='append',default=[],help='修復必須執行的 Python argv JSON，可重複指定')
     sub.add_parser('discover',help='檢查 PATH 中的軟體，不啟動程序、不安裝')
     sub.add_parser('agy-models',help='讀取本機 Antigravity 模型清單，不呼叫模型')
     for name in ('codebase-status','codebase-index','codebase-list','codebase-search'):
@@ -110,7 +111,10 @@ def run(argv=None, *, base=BASE):
                        'settings':{'path':args['path']}},base)
     if name=='ci-refresh':
         import ci14
-        return (ci14.repair if args.pop('repair') else ci14.refresh)(**args)
+        repair=args.pop('repair')
+        reproduce=args.pop('reproduce')
+        if reproduce and not repair:raise ValueError('--reproduce 需要 --repair')
+        return ci14.repair(**args,reproduce=[json.loads(raw) for raw in reproduce]) if repair else ci14.refresh(**args)
     if name.startswith('codebase-'):
         import codebase14
         action=name.removeprefix('codebase-')

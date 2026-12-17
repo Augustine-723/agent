@@ -75,6 +75,8 @@ class CI(unittest.TestCase):
             with patch.object(ci14,"refresh",return_value=report),patch.object(ci14,"bound",return_value=b),patch("workspace11.options",return_value={"delivery_branch":"duo/ci"}),patch.object(research117,"get",return_value={"spec":{"commands":[],"acceptance_criteria":{},"expected_artifacts":[]}}):
                 one=ci14.repair("ci-test",b["task"],7,"main",["unit"])["repair"]
                 self.assertEqual(ci14.repair("ci-test",b["task"],7,"main",["unit"])["repair"],one)
+                with self.assertRaisesRegex(ValueError,"不可改寫"):
+                    ci14.repair("ci-test",b["task"],7,"main",["unit"],reproduce=[["python","run.py"]])
             with studio.db() as c:
                 first=agent9.get(c,one)
                 first.update(state="done")
@@ -90,14 +92,36 @@ class CI(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"兩次"):
                 agent9.api({**args,"parent":two},ci_repair={**meta,"head":"1"*40})
 
+    def test_reproduce_contract_is_validated_before_planning_and_registration(self):
+        import agent118
+        command=["python","-m","unittest","discover","-s","tests"]
+        self.assertEqual(ci14.reproduce_commands([command,command]),[command])
+        with self.assertRaises(ValueError):
+            ci14.reproduce_commands([["sh","-c","echo test"]])
+        record={"assistant118":agent118.start(True),"ci_repair":{"reproduce":[command]}}
+        plan=dict(action="plan",instructions="修復",verify="測試",target_files=["app.py"],
+                  verify_commands=[["python","run.py"]])
+        with self.assertRaisesRegex(ValueError,"不可省略"):
+            agent118.decision(record,plan,"fixture")
+        agent118.decision(record,dict(plan,verify_commands=plan["verify_commands"]+[command]),"fixture")
+        self.assertIn(command,record["assistant118"]["plan"]["verify_commands"])
+
     def test_repair_keeps_original_contract_and_workflow(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
+            (root/"tests").mkdir()
+            (root/"tests/test_app.py").write_text("original")
             owner={"topic":"ci-test","ci_repair":{"head":"a"*40,"task":"b"*32}}
             spec={"commands":[["python","test_app.py"]],"acceptance_criteria":{"schema":{"required":{"ok":"boolean"}}},
                   "expected_artifacts":["out/result.json"]}
-            with patch("workspace11.options",return_value={"delivery_branch":"duo/ci"}),patch("workspace11.mounted",return_value=root),patch("delivery120.checked_head",return_value="a"*40),patch.object(research117,"get",return_value={"topic":"ci-test","spec":spec}),patch("workspace11.collect",return_value=({"tests/test_app.py":root/"tests/test_app.py"},{},root)):
+            with patch("workspace11.options",return_value={"delivery_branch":"duo/ci"}),patch("workspace11.mounted",return_value=root),patch("delivery120.checked_head",return_value="a"*40),patch.object(research117,"get",return_value={"topic":"ci-test","spec":spec}),patch("workspace11.collect",return_value=({},{},root)):
                 ci14.guard_repair(owner,spec,{"app.py":"x=1"})
+                reproduce=["python","-m","unittest","discover","-s","tests"]
+                owner["ci_repair"]["reproduce"]=[reproduce]
+                with self.assertRaisesRegex(ValueError,"不得降低"):
+                    ci14.guard_repair(owner,spec,{"app.py":"x=1"})
+                ci14.guard_repair(owner,{**spec,"commands":spec["commands"]+[reproduce]},{"app.py":"x=1"})
+                owner["ci_repair"].pop("reproduce")
                 with self.assertRaisesRegex(ValueError,"不得降低"):
                     ci14.guard_repair(owner,{**spec,"commands":[]},{"app.py":"x=1"})
                 with self.assertRaisesRegex(ValueError,"不可變更"):

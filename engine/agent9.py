@@ -324,6 +324,8 @@ def api(d, *, ci_repair=None):
                 if previous['ci_repair']['head']==ci_repair['head']:
                     if previous.get('topic')!=topic:
                         raise ValueError('此 PR 修復已由其他主題認領')
+                    if previous['ci_repair'].get('reproduce',[])!=ci_repair.get('reproduce',[]):
+                        raise ValueError('此 PR/head 已有修復驗收契約；不可改寫既有重現指令')
                     return view(previous)
             if len(existing)>=2:
                 raise ValueError('此 PR 已達兩次自動修復上限')

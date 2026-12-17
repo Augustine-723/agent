@@ -57,3 +57,22 @@ future work if lexical recall proves insufficient.
 Real four-stage blank agent task, real GitHub CI check and local repair,
 real Orca/Odoo (ACL included), Codebase Memory, LUNA, GPU/Ubuntu/Windows;
 live Arena comparison. Prior unrecovered RC features still need explicit audit.
+
+
+## Isolated live CI repair acceptance
+`acceptance/live_ci.py prepare` creates a fresh directory with an isolated
+state, a new local Git repo, a prewritten smoke-pass/CI-fail candidate, and a
+verified local delivery receipt. The fixture is not an AI-generated result.
+It does not create, push, or merge a remote repo. The operator may create
+a dedicated private GitHub repo only after reviewing these benign files.
+Publish main and duo/ci-acceptance, create a draft PR; after the real unit
+check fails, run ci-refresh with --repair and
+--reproduce '["python","-m","unittest","discover","-s","tests"]'.
+The explicit argv(s) are appended to the original contract, stored with the
+idempotent repair claim, checked at planning and task registration. No shell
+or tool commands. Existing tests on disk are protected even if the index
+omits them. The local repair run is explicitly opt-in and uses the existing
+scheduler. Review its commit before manually publishing; requery the exact
+new PR head. No automatic remote write. Local tests use the real Git and
+process supervisor with a trusted fixture, native execution substituted
+for Docker. Live Docker, GitHub and AI repair require host verification.

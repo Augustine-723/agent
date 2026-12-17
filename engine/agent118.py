@@ -138,6 +138,8 @@ def decision(record, data, reason):
           'target_files':targets,'deliverable':deliverable,
           'verify_commands':[research117.command(argv) for argv in commands],
           'rationale':reason[:600], 'independent_review':review_required}
+    if any(cmd not in plan['verify_commands'] for cmd in (record.get('ci_repair') or {}).get('reproduce', [])):
+        raise ValueError('CI 修復計畫不可省略操作者指定的重現指令')
     if 'task_type' in data:
         if data['task_type'] not in research117.TYPES or deliverable!='execution':
             raise ValueError('計畫 task_type 無效')

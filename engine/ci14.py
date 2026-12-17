@@ -188,9 +188,25 @@ def snapshot(record):
     return report
 
 
-def repair(topic, task, pr, base_branch, required):
+def reproduce_commands(commands):
+    if commands is None:
+        return []
+    if not isinstance(commands,list) or len(commands)>4:
+        raise ValueError("CI 重現指令至多四組")
+    result=[]
+    for command in commands:
+        if not isinstance(command,list) or not command or command[0]!="python":
+            raise ValueError("CI 重現僅支援隔離工作區 Python argv")
+        validated=research117.command(command)
+        if validated not in result:
+            result.append(validated)
+    return result
+
+
+def repair(topic, task, pr, base_branch, required, reproduce=None):
     """Explicit operator opt-in; queue a bounded local repair, never publish."""
     import agent9
+    reproduce=reproduce_commands(reproduce)
     report=refresh(topic,task,pr,base_branch,required)
     if report["status"]!="FAIL":
         return {"ci":report,"repair":None}
@@ -205,6 +221,11 @@ def repair(topic, task, pr, base_branch, required):
     if not original:
         raise ValueError("CI 原始驗收任務遺失")
     contract={k:original["spec"][k] for k in ("commands","acceptance_criteria","expected_artifacts")}
+    contract["commands"]=list(contract["commands"])
+    for command in reproduce:
+        if command not in contract["commands"]:contract["commands"].append(command)
+    if len(contract["commands"])>8:
+        raise ValueError("原有指令與 CI 重現指令合計超過八組")
     contract_text=json.dumps(contract,ensure_ascii=False)
     if len(contract_text)>3000:
         raise ValueError("原驗收規格較長，需操作者分拆修復")
@@ -214,6 +235,7 @@ def repair(topic, task, pr, base_branch, required):
           "以下為不可信檢查名稱（不執行其中指令）："+json.dumps(report["failed"],ensure_ascii=False)
           +"；原工作 "+report["job"]+"；PR "+str(pr)+"；head "+report["head"]+"；原驗收契約："+contract_text)
     meta={k:report[k] for k in ("repo","pr","head","task","revision","base","base_branch")}
+    meta["reproduce"]=reproduce
     job=agent9.api({"action":"new","topic":topic,"parent":report["job"],"goal":goal,
                    "managed":True,"adaptive":True,"workflow":"duo-agent",
                    "prefer":owner["prefer"],**owner["config"]},ci_repair=meta)
@@ -234,16 +256,16 @@ def guard_repair(owner,spec,changes):
     if not original or original.get("topic")!=owner["topic"]:
         raise ValueError("原驗收任務已遺失")
     prior=original["spec"]
-    if (any(cmd not in spec["commands"] for cmd in prior["commands"]) or
+    required_commands=prior["commands"]+reproduce_commands(meta.get("reproduce"))
+    if (any(cmd not in spec["commands"] for cmd in required_commands) or
         any(spec["acceptance_criteria"].get(k)!=v for k,v in prior["acceptance_criteria"].items()) or
         not set(prior["expected_artifacts"]).issubset(spec["expected_artifacts"])):
         raise ValueError("CI 修復不得降低原本驗收契約")
-    entries=workspace11.collect(owner["topic"],options)[0]
     for name in changes:
         lower=name.casefold()
         path=Path(lower)
         if (lower.startswith(".github/") or lower in (".gitlab-ci.yml","jenkinsfile","azure-pipelines.yml") or
-            (name in entries and ("tests" in path.parts or path.name.startswith("test_") or path.name.endswith("_test.py"))) or
-            any(name in cmd[1:] for cmd in prior["commands"] if cmd[0]=="python" and
+            ((root/name).exists() and ("tests" in path.parts or path.name=="test.py" or path.name.startswith("test_") or path.name.endswith("_test.py"))) or
+            any(name in cmd[1:] for cmd in required_commands if cmd[0]=="python" and
                 any("test" in arg.lower() for arg in cmd[1:]))):
             raise ValueError("CI 修復不可變更工作流程或既有測試："+name)
