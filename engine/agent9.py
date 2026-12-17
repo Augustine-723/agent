@@ -1,4 +1,4 @@
-import agent118, chat_history, personal130, herdr14
+import agent118, chat_history, personal130, herdr14, arena14
 import zip91, outcome, research11, execution11, takeover12, evidence12, implementation113, progress115, project116, controller117, research117
 """Durable, single-worker research projects. Only run text snapshots in Docker."""
 import csv, io, math, pathlib, json, uuid, re, hashlib, time, threading, zipfile, base64, subprocess
@@ -97,6 +97,7 @@ def init(pause_queued=False):
         c.execute('create index if not exists project116_topic on project116(topic)')
         project116.init(c)
         research117.init(c)
+        arena14.init(c)
         for row in c.execute('select body from agent9 where id not in (select id from project116)'):
             save_project(c,json.loads(row[0]))
         active=('busy','pausing','stopping','queued','waiting') if pause_queued else ('busy','pausing','stopping')
@@ -104,12 +105,12 @@ def init(pause_queued=False):
         for row in c.execute(f'select body from agent9 where state in ({marks})',active).fetchall():
             r=json.loads(row[0])
             task=research117.get(c,r.get('task117')) if r.get('phase')=='execution117' else None
-            if task and task['status'] in ('RUNNING','VALIDATING','ACCEPTED'):
+            if task and task['status'] in ('RUNNING','VALIDATING','ACCEPTED','FAILED','BLOCKED','PAUSED'):
                 r.update(state='queued',due=0,note='重新接上既有本機執行，從已保存紀錄追蹤。')
                 save(c,r)
                 continue
             if r['state']=='busy' and (r.get('assistant118') or {}).get('pending_model14'):
-                r.update(state='queued',due=0,note='接續 Herdr 中尚未確認的模型請求')
+                r.update(state='queued',due=0,note='接續尚未確認的模型請求')
                 save(c,r)
                 continue
             if r['state'] in ('queued','waiting') and (r.get('assistant118') or {}).get('role_models'):
@@ -137,6 +138,12 @@ def save(c,r):
     if r['state'] in personal130.STATE_LABELS and r.get('topic'):
         previous=c.execute('SELECT state FROM agent9 WHERE id=?',(r['id'],)).fetchone()
         personal130.notify_task(c,r,previous[0] if previous else None)
+    import memory_runtime14
+    if r['state'] in ('done','blocked','paused','error','stopped','waiting_user'):
+        old=c.execute('SELECT state FROM agent9 WHERE id=?',(r['id'],)).fetchone()
+        if not old or old[0]!=r['state'] or r.get('sharedMemorySave')=='memory-write-failed':
+            if result:=memory_runtime14.milestone(r):
+                r['sharedMemorySave']=result
     save_project(c,r)
     c.execute("insert or replace into status93 values(?,?)",(r['id'],json.dumps(view(r),ensure_ascii=False)))
     c.execute('insert into agent9 values(?,?,?,?) on conflict(id) do update set state=excluded.state,due=excluded.due,body=excluded.body',
@@ -147,7 +154,7 @@ def get(c,key):
     return json.loads(row[0])
 
 def view(r):
-    return dict(collection=r.get('collection_result'),priority=r.get('priority14',0),implementation=bool(r.get('implementation113')),general=bool(r.get('general112')),takeover=bool(r.get('takeover12')),managed=bool(r.get('managed11')),preflight=r.get('preflight'),
+    return dict(sharedMemorySave=r.get('sharedMemorySave'),collection=r.get('collection_result'),priority=r.get('priority14',0),implementation=bool(r.get('implementation113')),general=bool(r.get('general112')),takeover=bool(r.get('takeover12')),managed=bool(r.get('managed11')),preflight=r.get('preflight'),
                 environment=r.get('environment11'),live=r.get('live11'),runPath=r.get('runPath11'),
                 deliveryQueue=r.get('deliveryQueue124'),
                 assistant=r.get('assistant118'),blockCode=r.get('blockCode'),decisionError=r.get('decisionError117') or r.get('technicalError'),execution117=bool(r.get('execution117')), experiment=r.get('experiment117'), quotaPause=r.get('quotaPause'),projectPause=r.get('projectPause'),projectReview=r.get('projectReview'),projectDecision=r.get('projectDecision116'),topic=r.get('topic'), outcome=outcome.summarize(r), progress=progress115.overview(r), events=r.get('events',[]),due=r.get('due',0),now=int(time.time()*1000),**{k:r[k] for k in ('id','goal','state','phase','note','report','calls','history','stats','mode','profile','created')})
@@ -186,6 +193,9 @@ def archive(r):
         z.writestr('report.md','# '+r['goal']+'\n\n'+r['report']+'\n\n'+r['stats'])
         if r.get('technicalError'):z.writestr('diagnostics.txt',r['technicalError'])
         z.writestr('history.json',json.dumps(view(r),ensure_ascii=False,indent=2))
+        import ci14
+        if ci:=ci14.snapshot(r):
+            z.writestr('ci-evidence.json',json.dumps(ci,ensure_ascii=False,indent=2))
         if r.get('implementation113'):
             z.writestr('discussion.json',json.dumps(r['handoff113'],ensure_ascii=False,indent=2))
             if r['phase']=='workspace-generated':
@@ -252,7 +262,7 @@ def include_assistant_task(archive, record):
                 archive.write(path,'execution/'+path.name)
                 budget-=path.stat().st_size
 
-def api(d):
+def api(d, *, ci_repair=None):
     action=d['action']
     topic=d.get('topic')
     integration_key=d.get('integration_key') if action=='new' else None
@@ -302,6 +312,22 @@ def api(d):
     with studio.db() as c:
         if action in ('new','continue'):
             c.execute('BEGIN IMMEDIATE')
+        if ci_repair is not None:
+            if action!='new':
+                raise ValueError('CI 修復只能建立接續工作')
+            # Existing SQLite transaction serializes claims. One repair per
+            # head, at most two per repository/PR across service restarts.
+            existing=c.execute("SELECT body FROM agent9 WHERE json_extract(body,'$.ci_repair.repo')=? AND json_extract(body,'$.ci_repair.pr')=?",
+                               (ci_repair['repo'],ci_repair['pr'])).fetchall()
+            for (body,) in existing:
+                previous=json.loads(body)
+                if previous['ci_repair']['head']==ci_repair['head']:
+                    if previous.get('topic')!=topic:
+                        raise ValueError('此 PR 修復已由其他主題認領')
+                    return view(previous)
+            if len(existing)>=2:
+                raise ValueError('此 PR 已達兩次自動修復上限')
+            r['ci_repair']=ci_repair
         if integration_key:
             existing=c.execute("SELECT body FROM agent9 WHERE json_extract(body,'$.integration_key')=?",
                                (integration_key,)).fetchone()
@@ -332,6 +358,9 @@ def api(d):
         if action=='tool-catalogue':
             import tools14
             return tools14.catalogue(studio.ROOT,topic)
+        if action=='arena-report':
+            if topic is None:raise ValueError('請選擇研究主題')
+            return {'enabled':arena14.enabled(),'rows':arena14.report(c,topic)}
         if action=='research-dashboard':
             if topic is None:raise ValueError('請選擇研究主題')
             return {'tasks':[controller117.display(item) for item in research117.list_items(c,topic,limit=25)],
@@ -349,7 +378,8 @@ def api(d):
             if not topic:
                 raise ValueError('請選擇專案主題')
             if action=='acceptance-confirm-proof':
-                controller117.confirm_verified_task(c,topic,d.get('task'),d.get('revision'))
+                receipt=controller117.confirm_verified_task(c,topic,d.get('task'),d.get('revision'))
+                return {'saved':True,'receipt':receipt}
             else:
                 controller117.revoke_task_approval(c,topic,d.get('requirement'))
             return {'saved':True}
@@ -400,6 +430,10 @@ def api(d):
             if row:
                 snap=json.loads(row[0])
                 snap['now']=int(time.time()*1000)
+                if snap.get('state')=='done':
+                    import ci14
+                    snap['ci']=ci14.snapshot(snap)
+                snap['approval']=controller117.approval_snapshot(c,snap)
                 return snap
         if action!='new':r=get(c,d['id'])
         s=r['state']
@@ -409,7 +443,10 @@ def api(d):
             r['topic']=topic
             save(c,r)
             return view(r)
-        if action=='get':return view(r)
+        if action=='get':
+            import ci14
+            snap=view(r)
+            return {**snap,'ci':ci14.snapshot(r),'approval':controller117.approval_snapshot(c,snap)}
         if action=='set-priority':
             if type(d.get('priority')) is not int or d['priority'] not in (0,1):
                 raise ValueError('優先順序無效')
@@ -833,6 +870,9 @@ def assistant_step(record):
         return
     if stage=='exhausted':
         raise execution11.Blocked('此計畫已達三次實作上限。請用最近審查回饋調整目標。','assistant-attempts')
+    import memory_runtime14
+    if not assistant.get('pending_model14') and (reason:=memory_runtime14.gate(record)):
+        raise execution11.Blocked(reason,'shared-memory')
     repair=assistant.get('repair121')
     cached_context='workspaceIndex' in record and (stage=='review' or repair or assistant.get('pending_model14'))
     if not cached_context:
@@ -881,10 +921,14 @@ def assistant_step(record):
     try:
         accept_assistant_reply(record,response,provider)
     except (ValueError,KeyError,TypeError) as error:
+        with studio.db() as c:
+            arena14.response(c,record,'invalid')
         if not assistant.get('adaptive'):
             raise
         repair_assistant_reply(record,error)
     else:
+        with studio.db() as c:
+            arena14.response(c,record,'valid')
         assistant.pop('repair121',None)
         assistant.pop('handoff',None)
 
@@ -958,9 +1002,13 @@ def deliver_assistant(record):
                 if ahead:
                     record.update(state='queued',due=time.time()+3,note=f"交付隊列 · {queue['branch']} · 前面還有 {ahead} 筆工作")
                     return
+            if record.get("ci_repair") and (task.get("delivery_base") or {}).get("head")!=record["ci_repair"]["head"]:
+                raise ValueError("CI 修復基準已變更，等待重新核對")
             try:
                 commit=delivery120.apply(task,require_version=True)
             except delivery120.RevalidationRequired as required:
+                if record.get("ci_repair"):
+                    raise ValueError("CI 修復基準已變更，等待重新核對")
                 revalidate_delivery(c,record,task,required.base)
                 save(c,record)
                 return
@@ -1005,6 +1053,43 @@ def assistant_invoke(record, question, scope):
     handoff=assistant.setdefault('handoff',{'stage':stage,'failed':{}})
     failures=handoff['failed']
     pending=assistant.get('pending_model14')
+    if arena14.enabled() and not pending:
+        import usage
+        if stage=='implement' and scope!='f':
+            team=[p for p in team if p!='f']
+        # Only inspect CLI presence (no login/model invocation) before querying quota.
+        present=[]
+        for p in team:
+            try:
+                accounts.resolve(p)
+                present.append(p)
+            except ValueError:
+                failures[p]='cli-missing'
+        team=present
+        if team:
+            snapshot=usage.snapshot()
+            quota_status={p:arena14.snapshot_status(snapshot,p) for p in team}
+            for p in team:
+                if quota_status[p] is False:
+                    failures[p]='quota'
+            # Unknown quota does not count as exhausted; actual CLI response
+            # may establish it. Never promote over a confirmed available model.
+            eligible=[p for p in team if p not in failures]
+            confirmed=[p for p in eligible if quota_status[p] is True]
+            unknown=[p for p in eligible if quota_status[p] is None]
+            with studio.db() as c:
+                confirmed=[x['provider'] for x in arena14.rank(c,record['topic'],stage,
+                           [model_identity(record,p) for p in confirmed],
+                           task_type=(assistant.get('plan') or {}).get('task_type'))]
+                unknown=[x['provider'] for x in arena14.rank(c,record['topic'],stage,
+                         [model_identity(record,p) for p in unknown],
+                         task_type=(assistant.get('plan') or {}).get('task_type'))]
+            order=confirmed+unknown
+            if stage in ('deep_plan','review') and 'f' in order and (independent or stage=='deep_plan'):
+                order=['f']+[p for p in order if p!='f']
+            team=order+[p for p in team if p in failures]
+            assistant['arena_choice']={'stage':stage,'eligible':confirmed+unknown,
+                                       'basis':'same-topic verified execution or default role order'}
     provider=pending['provider'] if pending else next((p for p in team if p not in failures),None)
     if provider is None:
         if team and all(failures[p]=='quota' for p in team):
@@ -1017,16 +1102,17 @@ def assistant_invoke(record, question, scope):
     names={'o':'Codex','g':'Gemini','c':'Claude','f':'Fable'}
     actions={'context':'整理脈絡','plan':'確認需求與計畫','deep_plan':'核對高成本方案',
              'implement':'執行計畫','review':'核對成果'}
+    before_calls=record.get('calls',0)
     try:
         if pending:
             if pending['stage']!=stage:
-                raise execution11.Blocked('Herdr 工作階段與目前任務不符','herdr-pending')
+                raise execution11.Blocked('模型工作階段與目前任務不符','herdr-pending')
             result=herdr14.result(studio.ROOT,pending)
             if result is None:
                 if not (herdr14.model_folder(studio.ROOT,pending)/'launch.claim').exists() and provider not in team:
                     raise execution11.Blocked('尚未啟動的模型已停用，請調整模型設定後續跑。','herdr-pending')
                 herdr14.launch_model(studio.ROOT,pending)
-                record.update(state='queued',due=time.time()+2,note='Herdr 執行中 · '+pending['terminal'])
+                record.update(state='queued',due=time.time()+2,note=herdr14.label(pending)+' 執行中 · '+pending['terminal'])
                 return None,provider
             assistant.pop('pending_model14')
             if not result.get('error'):
@@ -1045,6 +1131,9 @@ def assistant_invoke(record, question, scope):
         if assistant.get('pending_model14'):
             raise execution11.Blocked(str(error),'herdr-pending') from error
         failures[provider]='quota' if isinstance(error,accounts.Exhausted) else str(error)[:140]
+        if pending or record.get('calls',0)>before_calls:
+            with studio.db() as c:
+                arena14.response(c,record,'quota' if isinstance(error,accounts.Exhausted) else 'unavailable')
         event(record,'已保存本步進度',names[provider]+' 暫時無法完成，將檢查剩餘的授權模型。')
         return None,None
     if answer is not None and not independent and stage!='deep_plan':
@@ -1061,20 +1150,27 @@ def legacy_assistant_invoke(record, provider, question):
         raise execution11.Blocked(str(error)[:600],'assistant-model') from error
 
 
-def call_assistant_model(record, provider, question, title):
+def model_identity(record,provider):
     import os
-
+    assistant=record['assistant118']
     model=(os.environ.get('DUO_FABLE_MODEL','claude-fable-5') if provider=='f'
            else record['config'][provider+'m'])
-    assistant=record['assistant118']
     effort=None
     if provider=='o' and assistant.get('role_models'):
         model=model or os.environ.get('DUO_CODEX_MODEL','gpt-6.2-sol')
         effort='low' if assistant['stage'] in ('context','plan') else 'medium'
-    assistant['model_route']={'provider':provider,'model':model,'effort':effort,'stage':assistant['stage']}
+    return {'provider':provider,'model':model,'effort':effort,'stage':assistant['stage']}
+
+
+def call_assistant_model(record, provider, question, title):
+    import os
+    assistant=record['assistant118']
+    route=model_identity(record,provider)
+    model,effort=route['model'],route['effort']
+    assistant['model_route']=route
     if assistant.get('adaptive') and herdr14.enabled():
         try:
-            herdr14.executable()
+            herdr14.runtime_ready()
         except ValueError as error:
             raise execution11.Blocked(str(error),'herdr-runtime') from error
         with studio.db() as connection:
@@ -1085,7 +1181,7 @@ def call_assistant_model(record, provider, question, title):
                 if not (herdr14.model_folder(studio.ROOT,pending)/'result.json').is_file() and (other['state']!='stopped' or (herdr14.model_folder(studio.ROOT,pending)/'launch.claim').exists()):
                     active+=1
         if active>=research117.config(studio.ROOT)['max_model_jobs']:
-            record.update(state='queued',due=time.time()+3,note='等待可用 Herdr 模型工作槽')
+            record.update(state='queued',due=time.time()+3,note='等待可用模型工作槽')
             return None
         assistant['pending_model14']=herdr14.prepare_model(studio.ROOT,provider,model,effort,assistant['stage'],question)
         if (provider=='o' and assistant['stage']=='implement' and not agent118.is_draft(assistant)
@@ -1097,6 +1193,7 @@ def call_assistant_model(record, provider, question, title):
                 assistant.pop('pending_model14')
                 raise execution11.Blocked(str(error),'native-edit') from error
         assistant['model_route']['terminal']=assistant['pending_model14']['terminal']
+        assistant['model_route']['transport']=assistant['pending_model14'].get('transport','herdr')
     record['calls']+=1
     if not publish(record,title,(model or 'CLI 預設模型')+(' · '+effort if effort else '')):
         record['calls']-=1
@@ -1104,7 +1201,7 @@ def call_assistant_model(record, provider, question, title):
         return
     if pending:=assistant.get('pending_model14'):
         herdr14.launch_model(studio.ROOT,pending)
-        record.update(state='queued',due=time.time()+2,note='Herdr 執行中 · '+pending['terminal'])
+        record.update(state='queued',due=time.time()+2,note=herdr14.label(pending)+' 執行中 · '+pending['terminal'])
         return None
     if provider=='f':
         return accounts.invoke_fable(model,question)
@@ -1130,6 +1227,9 @@ def step(r):
         r.update(state='done',report=r['stats'])
     elif r['phase']=='run':execute(r)
     else:
+        import memory_runtime14
+        if reason:=memory_runtime14.gate(r):
+            raise execution11.Blocked(reason,'shared-memory')
         if controller117.active(r):
             controller117.prepare(r)
         if r.get('managed11') and not r.get('takeover12'):

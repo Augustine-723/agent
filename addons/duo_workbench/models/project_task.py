@@ -5,7 +5,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from ..bridge import DuoRequestError, DuoUnavailable, agent_request
-from ..sync import new_job, result_fields
+from ..sync import new_job, result_fields, approval_fields
 
 
 class ProjectTask(models.Model):
@@ -24,6 +24,7 @@ class ProjectTask(models.Model):
     duo_evidence = fields.Text(string="執行證據", readonly=True, copy=False)
     duo_revision = fields.Char(string="已通過的版本指紋", readonly=True, copy=False)
     duo_approved_revision = fields.Char(string="已核准的版本指紋", readonly=True, copy=False)
+    duo_approval_receipt = fields.Char(readonly=True, copy=False)
     duo_approved_by = fields.Many2one("res.users", string="驗收核准人", readonly=True, copy=False)
     duo_checked_at = fields.Datetime(string="最後同步", readonly=True, copy=False, index=True)
     duo_request_key = fields.Char(readonly=True, copy=False)
@@ -74,7 +75,7 @@ class ProjectTask(models.Model):
             "duo_topic_id":topic, "duo_parent_job_id":self.duo_job_id or False,
             "duo_checked_at":False, "duo_result":False, "duo_evidence":False,
             "duo_job_id":False, "duo_question":False, "duo_question_id":0,
-            "duo_revision":False, "duo_approved_revision":False, "duo_approved_by":False,
+            "duo_revision":False, "duo_approved_revision":False, "duo_approved_by":False, "duo_approval_receipt":False,
             "duo_reply":False, "duo_pending_reply":False, "duo_requester_id":self.env.uid,
         })
 
@@ -93,6 +94,16 @@ class ProjectTask(models.Model):
             raise UserError(_("目前這筆工作不能重送交辦。"))
         self._duo_write({"duo_stage":"pending","duo_checked_at":False})
 
+    def action_duo_refresh(self):
+        self._duo_check_operator()
+        self.lock_for_update()
+        if not self.duo_job_id:
+            raise UserError(_("尚無已交辦任務。"))
+        try:
+            self._duo_sync_one()
+        except (DuoUnavailable,DuoRequestError) as exc:
+            raise UserError(str(exc)) from exc
+
     def action_duo_approve(self):
         self._duo_check_operator()
         self.lock_for_update()
@@ -106,11 +117,12 @@ class ProjectTask(models.Model):
         if values["duo_stage"]!="done" or values["duo_revision"]!=self.duo_revision:
             raise UserError(_("Duo 的工作或證據版本已變更，請等候同步。"))
         try:
-            agent_request({"action":"acceptance-confirm-proof","topic":self.duo_topic_id or "odoo-"+self.duo_request_key,
+            approval = agent_request({"action":"acceptance-confirm-proof","topic":self.duo_topic_id or "odoo-"+self.duo_request_key,
                            "task":job["experiment"]["id"],"revision":self.duo_revision})
         except (DuoUnavailable,DuoRequestError) as exc:
             raise UserError(str(exc)) from exc
-        self._duo_write({"duo_approved_revision":self.duo_revision,"duo_approved_by":self.env.uid})
+        self._duo_write({"duo_approved_revision":self.duo_revision,"duo_approved_by":self.env.uid,
+                         "duo_approval_receipt":approval.get("receipt") or False})
 
     @api.model
     def _cron_duo_sync(self):
@@ -125,8 +137,13 @@ class ProjectTask(models.Model):
         domain = [("duo_stage","in",("pending","active","decision","answer_pending","blocked"))]
         records = self.search(domain,
                               order="duo_checked_at asc nulls first,id",limit=12)
-        for record in records:
-            record = record.try_lock_for_update().filtered_domain(domain)
+        # Reserve a separate bounded batch for finished deliveries. Revocation
+        # and approval from Duo must still reach Odoo after the job ends.
+        finished = [("duo_stage","=","done"),("duo_job_id","!=",False)]
+        deliveries = self.search(finished,order="duo_checked_at asc nulls first,id",limit=4)
+        for record in records | deliveries:
+            record_domain = finished if record.id in deliveries.ids else domain
+            record = record.try_lock_for_update().filtered_domain(record_domain)
             if not record:
                 if not cron._commit_progress(1):
                     break
@@ -175,13 +192,15 @@ class ProjectTask(models.Model):
             self._duo_write({"duo_checked_at":fields.Datetime.now()})
             return
         priority = int(self.priority=="1")
-        if job.get("priority",0)!=priority:
+        if job["state"] not in ("done","stopped") and job.get("priority",0)!=priority:
             job = agent_request({"action":"set-priority","id":job["id"],"priority":priority})
         current = (job.get("assistant") or {}).get("question") or {}
         if self.duo_stage=="answer_pending" and job["state"]=="waiting_user" and current.get("id")==self.duo_question_id:
             job = agent_request({"action":"answer","id":self.duo_job_id,"question_id":self.duo_question_id,
                                  "answer":self.duo_pending_reply})
         values = result_fields(job)
+        values.update(approval_fields(values,job.get("approval"),self.duo_approval_receipt,
+                                      self.duo_approved_by.id or False))
         if job.get("topic"):
             values["duo_topic_id"]=job["topic"]
         if self.duo_stage=="answer_pending":

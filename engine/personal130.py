@@ -150,6 +150,9 @@ def context(c,topic,query=None):
             parts.append('本主題既有工作摘要；不代表本輪重新驗證。依相關度與新舊排序：'+json.dumps(summaries,ensure_ascii=False))
     if memory:=memory14.context(c,topic,query):
         parts.append(memory)
+    import shared_memory14
+    if shared:=shared_memory14.context(topic,query):
+        parts.append(shared)
     return '\n'+'\n'.join(parts) if parts else ''
 
 
@@ -285,6 +288,9 @@ def api(data):
         init(c)
         if action in ('memory-list','memory-save','memory-delete'):
             return memory14.api(c,data)
+        if action=='shared-memory-status':
+            import memory_runtime14
+            return memory_runtime14.status(topic_id(data.get('topic')))
         if action=='luna-list':
             keys=('id','topic','job','state','created')
             rows=c.execute('SELECT id,topic,job,state,created FROM duo_luna_outbox WHERE ack=0 ORDER BY rowid LIMIT 40')

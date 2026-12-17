@@ -73,6 +73,80 @@ class ExecutionResearch(unittest.TestCase):
         dest.write_text(source,encoding='utf-8')
         return dest
 
+    def test_restart_recovers_failed_result_before_owner_commit(self):
+        self.script('run.py', "print('real failure')\nraise SystemExit(2)")
+        owner,req=self.new()
+        task_id=self.register(owner,self.spec(req))
+        # Launch a genuine subprocess, then simulate the narrow crash window
+        # after the execution table is updated but before agent9.save.
+        with patch('routing.choose',return_value=('o','')):
+            with studio.db() as c:
+                task=engine.get(c,task_id)
+                engine.launch(studio.ROOT,owner,task)
+                engine.save(c,task)
+            deadline=time.monotonic()+8
+            while time.monotonic()<deadline:
+                _,live=controller117.journal(self.status(task_id))
+                if live.get('status')=='FAILED':
+                    break
+                time.sleep(.05)
+            self.assertEqual(live.get('status'),'FAILED')
+            with studio.db() as c:
+                owner=agent9.get(c,owner['id'])
+                owner.update(state='busy')
+                agent9.save(c,owner)
+            controller117.poll(owner)
+            self.assertEqual(self.status(task_id)['status'],'FAILED')
+            Duo.initialize_runtime()
+            with patch.object(engine,'launch') as launch:
+                agent9.tick(owner['id'])
+                launch.assert_not_called()
+        with studio.db() as c:
+            recovered=agent9.get(c,owner['id'])
+            self.assertEqual([row[0] for row in c.execute('SELECT count FROM failures117')],[1])
+        self.assertEqual(len(recovered['versions']),1)
+        self.assertEqual(recovered['versions'][0]['result']['exit'],2)
+        self.assertEqual(self.status(task_id)['attempt'],1)
+
+    def test_restart_adopts_running_process_without_second_launch(self):
+        self.script('run.py', "import time\nfrom pathlib import Path\n"
+                    "Path('out/started.txt').write_text('started')\n"
+                    "time.sleep(1.5)\nPath('out/result.json').write_text('{\"passed\":1}')")
+        owner,req=self.new()
+        task_id=self.register(owner,self.spec(req))
+        with studio.db() as c:
+            task=engine.get(c,task_id)
+            engine.launch(studio.ROOT,owner,task)
+            engine.save(c,task)
+        marker=engine.task_dir(studio.ROOT,task_id)/'workspace'/'out'/'started.txt'
+        deadline=time.monotonic()+8
+        while not marker.is_file() and time.monotonic()<deadline:
+            time.sleep(.02)
+        self.assertTrue(marker.is_file())
+        self.assertEqual(controller117.journal(self.status(task_id))[1]['status'],'RUNNING')
+        Duo.initialize_runtime()
+        with patch('routing.choose',return_value=('o','')),patch.object(engine,'launch') as launch:
+            result=self.drive(owner,task_id)
+            launch.assert_not_called()
+        self.assertEqual(result['status'],'ACCEPTED')
+        self.assertEqual(result['attempt'],1)
+        with studio.db() as c:
+            recovered=agent9.get(c,owner['id'])
+        self.assertEqual(len(recovered['versions']),1)
+
+    def test_spawn_failure_receipt_matches_blocked_state(self):
+        self.script('run.py', "print('not launched')")
+        owner,req=self.new()
+        task_id=self.register(owner,self.spec(req))
+        with patch('routing.choose',return_value=('o','')),patch('research117.subprocess.Popen',side_effect=OSError('fixture spawn failure')):
+            agent9.tick(owner['id'])
+        task=self.status(task_id)
+        self.assertEqual(task['status'],'BLOCKED')
+        _,live=controller117.journal(task)
+        self.assertEqual(live['status'],'BLOCKED')
+        self.assertIn('fixture spawn failure',live['note'])
+        self.assertNotIn('program',live)
+
     def test_standard_json_schema_reaches_real_executor_after_format_retry(self):
         self.script('run.py', "from pathlib import Path\nPath('out/result.json').write_text('{\\\"passed\\\":1}')")
         owner,req=self.new()

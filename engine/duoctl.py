@@ -24,6 +24,8 @@ COMMANDS={
     'resume':('/agent9','continue',('id',),'續跑同一任務'),
     'answer':('/agent9','answer',('id','question_id','answer'),'回答既有待決策問題'),
     'export':('/agent9','export',('id','output'),'下載完整證據 ZIP'),
+    'arena':('/agent9','arena-report',('topic',),'讀取有實測證據的模型績效'),
+    'memory-status':('/personal','shared-memory-status',('topic',),'讀取共用記憶狀態'),
     'notices':('/personal','luna-list',(),'列出重要事件（無對話內容）'),
     'ack-notice':('/personal','luna-ack',('id',),'確認已送達的重要事件'),
 }
@@ -49,7 +51,19 @@ def parser():
     root=argparse.ArgumentParser(description=__doc__)
     sub=root.add_subparsers(dest='command',required=True)
     sub.add_parser('tools',help='以 JSON 顯示已註冊命令')
+    ci=sub.add_parser('ci-refresh',help='主機操作者查詢精確交付版本的 GitHub CI')
+    for field in ('topic','task'):
+        ci.add_argument(field)
+    ci.add_argument('pr',type=int)
+    ci.add_argument('base_branch')
+    ci.add_argument('--required',action='append',required=True)
+    ci.add_argument('--repair',action='store_true',help='允許失敗時排入本機自主修復（消耗模型額度）')
     sub.add_parser('discover',help='檢查 PATH 中的軟體，不啟動程序、不安裝')
+    for name in ('codebase-status','codebase-index','codebase-list','codebase-search'):
+        p=sub.add_parser(name,help='使用已安裝的本機 codebase-memory-mcp；不自動安裝')
+        p.add_argument('topic')
+        if name=='codebase-search':
+            p.add_argument('project');p.add_argument('symbol')
     for name,help_text in [('factory-check','檢查候選結構與語法'),('factory-review','真實 Docker 測試，保存收據')]:
         p=sub.add_parser(name,help=help_text)
         p.add_argument('file')
@@ -74,6 +88,14 @@ def parser():
 def run(argv=None, *, base=BASE):
     args=vars(parser().parse_args(argv))
     name=args.pop('command')
+    if name=='ci-refresh':
+        import ci14
+        return (ci14.repair if args.pop('repair') else ci14.refresh)(**args)
+    if name.startswith('codebase-'):
+        import codebase14
+        action=name.removeprefix('codebase-')
+        if action=='status':return codebase14.status(args['topic'])
+        return codebase14.invoke(args.pop('topic'),action,**args)
     if name in ('discover','factory-check','factory-review','factory-approve'):
         import factory14,tools14,studio
         if name=='discover':
@@ -98,7 +120,7 @@ def run(argv=None, *, base=BASE):
         return tools14.approve(studio.ROOT,args['topic'],args['file'],args['sha256'])
     if name=='tools':
         return [{'name':key,'arguments':list(fields),'description':description,
-                 'effect':'read' if key in ('topics','jobs','status','dashboard','workspace','notices','capabilities') else
+                 'effect':'read' if key in ('topics','jobs','status','dashboard','workspace','notices','capabilities','arena','memory-status') else
                  'local-file' if key=='export' else 'state-change'}
                 for key,(_,_,fields,description) in COMMANDS.items()]
     endpoint,action,_,_=COMMANDS[name]

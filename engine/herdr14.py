@@ -1,4 +1,4 @@
-"""Local Herdr transport. Duo owns the work journal and all acceptance decisions."""
+"""Durable model worker transport (Herdr or Orca); Duo owns acceptance."""
 import json
 import os
 import re
@@ -14,9 +14,9 @@ import research117 as journal
 
 def enabled():
     value = os.environ.get('DUO_RUNTIME', 'local')
-    if value not in ('local', 'herdr'):
-        raise ValueError('DUO_RUNTIME 必須為 local 或 herdr')
-    return value == 'herdr'
+    if value not in ('local', 'herdr', 'orca'):
+        raise ValueError('DUO_RUNTIME 必須為 local、herdr 或 orca')
+    return value != 'local'
 
 
 def executable():
@@ -26,16 +26,39 @@ def executable():
     return path
 
 
-def start_once(folder, name, argv):
+def runtime_ready():
+    if os.environ.get('DUO_RUNTIME')=='orca':
+        import orca14
+        return orca14.configuration()
+    return executable()
+
+
+def label(pending):
+    return 'Orca' if pending.get('transport')=='orca' else 'Herdr'
+
+
+def start_once(folder, name, argv, *, transport='herdr', workspace=None):
     """Claim before sending the command. Unknown launch outcomes are never retried."""
     if (folder/'launch.claim').exists():
         return
-    hc = executable()
+    if transport=='orca':
+        import orca14
+        orca14.configuration()
+        if not workspace or not Path(workspace).is_dir():
+            raise ValueError('原先 Orca 工作區無法使用')
+    elif transport=='herdr':
+        hc = executable()
+    else:
+        raise ValueError('未知工作執行器')
     try:
         (folder/'launch.claim').mkdir()
     except FileExistsError:
         return
     try:
+        if transport=='orca':
+            receipt=orca14.launch(folder,name,argv,workspace)
+            journal.atomic(folder/'launch.json',{'terminal':name,'transport':transport,**receipt})
+            return
         result = subprocess.run(
             [hc, 'run', '--bg', '--no-parent', '--name', name, '--cwd', str(folder), '--', *argv],
             capture_output=True, text=True, timeout=20,
@@ -44,7 +67,7 @@ def start_once(folder, name, argv):
             'terminal': name, 'exit': result.returncode,
             'detail': (result.stderr or result.stdout)[-1500:],
         })
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         journal.atomic(folder/'launch.json', {'terminal':name,'exit':None,'detail':str(error)[:1500]})
 
 
@@ -58,6 +81,11 @@ def prepare_model(root, provider, model, effort, stage, prompt, *, native=None):
     key = uuid.uuid4().hex
     pending = {'id':key,'terminal':'duo-m-'+key[:24],'stage':stage,'provider':provider,
                'model':model,'effort':effort,'created':time.time()}
+    transport=os.environ.get('DUO_RUNTIME','herdr')
+    if transport=='orca':
+        import orca14
+        _,workspace=orca14.configuration()
+        pending.update(transport='orca',workspace=workspace)
     folder = model_folder(root,pending)
     folder.mkdir(parents=True,mode=0o700)
     request = {**pending,'prompt':prompt}
@@ -69,7 +97,8 @@ def prepare_model(root, provider, model, effort, stage, prompt, *, native=None):
 
 def launch_model(root, pending):
     folder = model_folder(root,pending)
-    start_once(folder,pending['terminal'],[sys.executable,str(Path(__file__).resolve()),'model',str(folder)])
+    start_once(folder,pending['terminal'],[sys.executable,str(Path(__file__).resolve()),'model',str(folder)],
+               transport=pending.get('transport','herdr'),workspace=pending.get('workspace'))
 
 
 def result(root, pending):
@@ -88,7 +117,7 @@ def result(root, pending):
         return answer
     if time.time()-pending['created']>360:
         import execution11
-        raise execution11.Blocked('Herdr 回覆未確認。請核對終端 '+pending['terminal']+'；不會重複啟動。','herdr-pending')
+        raise execution11.Blocked(label(pending)+' 回覆未確認。請核對終端 '+pending['terminal']+'；不會重複啟動。','herdr-pending')
     return None
 
 

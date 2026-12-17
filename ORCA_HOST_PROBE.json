@@ -1,0 +1,17 @@
+{
+  "checks": {
+    "orca-ide": false,
+    "docker": false,
+    "odoo": false,
+    "hc": false,
+    "codex": true,
+    "agy": false,
+    "claude": false,
+    "codebase-memory-mcp": false,
+    "nvidia-smi": false
+  },
+  "model_calls": 0,
+  "deployments": 0,
+  "docker": "BLOCKED",
+  "reason": "本機 Docker 不可用：找不到 Docker。未執行程式。"
+}

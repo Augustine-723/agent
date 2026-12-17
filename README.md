@@ -92,7 +92,7 @@ HTTP 整合測試使用真正的 Duo 服務與隔離資料庫。測試涵蓋重�
 |---|---|
 | Odoo | 專案、任務、人類決策與優先度 |
 | Duo | 模型路由、工作 ID、執行證據、專案驗收 |
-| Herdr（選配） | 顯示與承載本機長時間終端，不另建任務或自動重跑 |
+| Herdr / Orca（擇一選配） | 顯示與承載本機模型終端，不另建任務或自動重跑 |
 | CLI | 同一個 Duo HTTP API 的命令式入口，不另建資料庫 |
 | LUNA | 只接收重要事件並回寫送達狀態 |
 
@@ -101,6 +101,9 @@ HTTP 整合測試使用真正的 Duo 服務與隔離資料庫。測試涵蓋重�
 與工作識別碼啟動既有執行器，未確認啟動結果時保留紀錄並阻塞，不另起副本。
 
     DUO_RUNTIME=herdr python3 engine/Duo.py --no-browser
+
+Orca 開發轉接與四階段空白專案驗收請見 [開發紀錄](ORCA_HANDOFF_ROADMAP.md)。
+正式主機整合尚未驗收，不應切換正式服務。
 
 選配 Codex 原生編輯模式（Herdr 已通過驗收後）：
 
@@ -112,7 +115,7 @@ HTTP 整合測試使用真正的 Duo 服務與隔離資料庫。測試涵蓋重�
 
 Duo 既有自主工作可經 Odoo cron 匯入同一主題專案，保留原 Job ID。
 Odoo 優先度會回寫 Duo。預設同時最多 2 個 CPU、1 個可能使用 GPU 的任務、
-2 個 Herdr 模型工作；以研究目錄下 execution117.json 的 max_cpu_jobs、
+2 個模型終端工作；以研究目錄下 execution117.json 的 max_cpu_jobs、
 max_gpu_jobs、max_model_jobs 設定。這些是工作槽，不代表 GPU/記憶體
 硬體配額。同步到 Odoo 的任務預設指派 admin，請設定實際操作者。
 
@@ -227,3 +230,8 @@ CPU 1、RAM 256 MiB、PID 32、每筆最長 30 秒及受限 tmpfs。輸出最多
 自動安裝套件、第三方依賴或自動網頁瀏覽器操作；使用者仍需在主機執行 review/approve。
 開發環境缺少 Docker，實機試跑 BLOCKED（acceptance/factory_host_probe.json）。
 單元測試中的 Docker 為明確替身，不代表真實容器已驗收。
+
+## Shared Memory checkpoint (development branch)
+See [SHARED_MEMORY_ROADMAP.md](SHARED_MEMORY_ROADMAP.md) for confirmed decisions,
+implemented MCP/Markdown components and integration/acceptance gaps. This is not
+a release; it builds on recovered RC4, with existing SQLite retained.

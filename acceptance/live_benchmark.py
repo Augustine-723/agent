@@ -75,25 +75,29 @@ def independent(candidate,folder):
     return checks
 
 
-def run(output,provider,model,timeout):
+def run(output,provider,model,timeout, *, goal=GOAL, prepare=None, verify=independent,
+        benchmark_id="blank-project-independent-v1"):
     output=Path(output).resolve()
     output.mkdir(parents=True,exist_ok=False)
     report={'status':'BLOCKED','provider':provider,'model':model,'model_calls':0,
-            'benchmark':'blank-project-independent-v1','started':time.time()}
+            'benchmark':benchmark_id,'started':time.time()}
     # State and workspace are isolated from the production server.
     studio.ROOT=output/'state'
     try:
         if os.environ.get('DUO_NATIVE_EDIT')=='1' or os.environ.get('DUO_RUNTIME','local')!='local':
-            raise ValueError('基準測試採 local runtime；請另測 Herdr，避免混合比較')
+            raise ValueError('基準測試採 local runtime；請另測 Herdr/Orca，避免混合比較')
         execution11.local_docker()
         Duo.initialize_runtime()
         work=output/'blank'
         work.mkdir()
-        (work/'input.json').write_text(json.dumps([{'id':'public','value':5},{'id':'public','value':3}]))
+        if prepare:
+            prepare(work)
+        else:
+            (work/'input.json').write_text(json.dumps([{'id':'public','value':5},{'id':'public','value':3}]))
         workspace11.configure('benchmark',{'path':str(work),'backend':'docker','gpu':'cpu',
                                           'image':'python:3.12-slim','model_scope':provider})
         options={'om':model} if provider=='o' else {'gm':model}
-        job=agent9.api({'action':'new','topic':'benchmark','goal':GOAL,'managed':True,'adaptive':True,
+        job=agent9.api({'action':'new','topic':'benchmark','goal':goal,'managed':True,'adaptive':True,
                        'workflow':'duo-agent','prefer':provider,**options})
         key=job['id']
         report['job']=key
@@ -124,8 +128,8 @@ def run(output,provider,model,timeout):
         report['candidate_sha256']=research117.path_hash(candidate)
         independent_dir=output/'independent'
         independent_dir.mkdir()
-        report['independent']=independent(candidate,independent_dir)
-        report['status']='PASS' if all(item['matched'] for item in report['independent']) else 'FAIL'
+        report['independent']=verify(candidate,independent_dir)
+        report['status']='PASS' if report['independent'] and all(item['matched'] for item in report['independent']) else 'FAIL'
         return report
     except (OSError,ValueError,KeyError,execution11.Blocked,TimeoutError) as exc:
         report['note']=str(exc)[:1000]

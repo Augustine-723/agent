@@ -1,0 +1,16 @@
+{
+  "executables": {
+    "codex": true,
+    "claude": false,
+    "agy": false,
+    "docker": false,
+    "nvidia-smi": false,
+    "git": true,
+    "node": true,
+    "orca": false
+  },
+  "odoo_module": false,
+  "live_providers_executed": false,
+  "docker_build_executed": false,
+  "target_windows_ubuntu_tested": false
+}

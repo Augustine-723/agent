@@ -98,6 +98,10 @@ class BlankWorkspaceTest(unittest.TestCase):
         final=self.read()
         self.assertEqual(final['state'],'done')
         self.assertEqual(final['calls'],4)
+        arena=agent9.api({'action':'arena-report','topic':self.topic})['rows']
+        implement=next(row for row in arena if row['stage']=='implement')
+        self.assertEqual(implement['execution'],{'accepted':1,'failed':1})
+        self.assertEqual(implement['responses']['valid'],2)
         self.assertEqual(final['experiment117']['status'],'ACCEPTED')
         self.assertTrue(final['experiment117']['validation']['valid'])
         self.assertFalse((self.work/'run.py').exists())
@@ -113,13 +117,22 @@ class BlankWorkspaceTest(unittest.TestCase):
               'revision':task['revision']['sha256']}
         with self.assertRaisesRegex(ValueError,'版本不符'):
             agent9.api({**data,'revision':'other'})
-        self.assertTrue(agent9.api(data)['saved'])
+        query={'action':'get','id':self.key}
+        self.assertIsNone(agent9.api(query)['approval'])
+        receipt=agent9.api(data)['receipt']
+        self.assertEqual(agent9.api(data)['receipt'],receipt)
+        self.assertEqual(agent9.api(query)['approval'],{'revision':data['revision'],'receipt':receipt})
         project=agent9.api({'action':'research-dashboard','topic':self.topic})['project']
         self.assertEqual(project['completed'],1)
         self.assertTrue(project['items'][0]['manual124'])
         agent9.api({'action':'acceptance-revoke-proof','topic':self.topic,
                     'requirement':task['spec']['requirement_id']})
         self.assertEqual(agent9.api({'action':'research-dashboard','topic':self.topic})['project']['completed'],0)
+        self.assertIsNone(agent9.api(query)['approval'])
+        new_receipt=agent9.api(data)['receipt']
+        self.assertNotEqual(new_receipt,receipt)
+        Duo.initialize_runtime()
+        self.assertEqual(agent9.api(query)['approval']['receipt'],new_receipt)
 
     def test_unusable_model_replies_stop_after_two_repairs(self):
         with patch('accounts.invoke',return_value='not JSON') as invoke:
@@ -247,7 +260,37 @@ class BlankWorkspaceTest(unittest.TestCase):
         self.assertEqual(git('show','HEAD:run.py').decode(),code)
         report=Path(second['output_path'])/'result.json'
         self.assertEqual(json.loads(report.read_text()),{'observed':2})
+        # Real local Git commit and supervisor receipt; only GitHub is a fixture.
+        import ci14
+        git('remote','add','origin','https://github.com/fixture/repo.git')
+        binding=ci14.bound(self.topic,second['id'])
+        self.assertEqual(binding['head'],git('rev-parse','HEAD').decode().strip())
+        data={'number':7,'url':'https://github.com/fixture/repo/pull/7',
+              'headRefOid':binding['head'],'baseRefOid':binding['base'],'baseRefName':'main',
+              'isCrossRepository':False,'state':'OPEN','isDraft':True,
+              'statusCheckRollup':[{'context':'unit','state':'SUCCESS'}]}
+        with patch.object(ci14,'query',return_value=data):
+            self.assertEqual(ci14.refresh(self.topic,second['id'],7,'main',['unit'])['status'],'CI_PASS')
+        self.assertEqual(agent9.api({'action':'get','id':self.key})['ci']['status'],'CI_PASS')
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(agent9.api({'action':'export','id':self.key})))) as export:
+            self.assertEqual(json.loads(export.read('ci-evidence.json'))['head'],binding['head'])
+        # Verify a local repair commit can retain the original PR base.
+        with studio.db() as c:
+            owner=agent9.get(c,self.key)
+            owner['ci_repair']={'repo':binding['repo'],'head':new_base,'base':first,
+                                'pr':7,'base_branch':'main'}
+            agent9.save(c,owner)
+        chain=ci14.bound(self.topic,second['id'])
+        self.assertEqual(chain['base'],first)
+        self.assertEqual(chain['repair_pr'],7)
+        with studio.db() as c:
+            owner=agent9.get(c,self.key)
+            owner.pop('ci_repair')
+            agent9.save(c,owner)
         report.write_text('{"observed":3}',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'驗收產物已變更'):
+            ci14.refresh(self.topic,second['id'],7,'main',['unit'])
+        self.assertEqual(agent9.api({'action':'get','id':self.key})['ci']['status'],'BLOCKED')
         with studio.db() as c:
             delivered=research117.get(c,second['id'])
         with self.assertRaisesRegex(ValueError,'驗收產物在交付前已變更'):

@@ -95,6 +95,29 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(json.loads(body)["answer"]["id"],queued["id"])
 
+    def test_shared_memory_gate_visible_through_existing_odoo_proxy(self):
+        from shared_memory14 import Vault
+        import os
+        vault=Vault(studio.ROOT/"memory-vault")
+        ref=vault.save("memory-topic","95%","proposal","target")
+        with patch.dict(os.environ,{"DUO_MEMORY_ROOT":str(vault.root)}):
+            result=duoctl.run(["memory-status","memory-topic"],base="http://"+self.host)
+            self.assertEqual(result["status"],"NEEDS_USER")
+            job=agent9.api({"action":"new","topic":"memory-topic","managed":True,
+                            "workflow":"duo-agent","adaptive":True,"goal":"Run verified study","prefer":"o"})
+            with patch("accounts.invoke") as invoke:
+                agent9.tick(job["id"])
+                invoke.assert_not_called()
+            result=agent9.api({"action":"get","id":job["id"]})
+            self.assertEqual(result["state"],"blocked")
+            self.assertEqual(result["blockCode"],"shared-memory")
+            mapped=sync.result_fields(result)
+            self.assertEqual(mapped["duo_stage"],"blocked")
+            self.assertIn("共享記憶",mapped["duo_result"])
+            self.assertEqual(result["sharedMemorySave"],"saved")
+            vault.review_proposal("memory-topic",ref,True)
+            self.assertEqual(duoctl.run(["memory-status","memory-topic"],base="http://"+self.host)["status"],"READY")
+
     def test_cli_and_odoo_share_one_job(self):
         base='http://'+self.host
         conn=HTTPConnection(self.host)
@@ -225,6 +248,15 @@ class AddonFilesTest(unittest.TestCase):
         self.assertEqual(fields["duo_result"], "通過")
         self.assertEqual(fields["duo_revision"],revision["sha256"])
         self.assertIn("out/result.json",fields["duo_evidence"])
+        self.assertIn("GitHub CI · CI_PASS",sync.result_fields({**job,"ci":{"status":"CI_PASS","pr":7}})["duo_evidence"])
+        self.assertFalse(sync.result_fields({**job,"state":"queued"})["duo_revision"])
+        approval={"revision":revision["sha256"],"receipt":"r1"}
+        matched={"duo_approved_revision":revision["sha256"],"duo_approved_by":8,"duo_approval_receipt":"r1"}
+        self.assertEqual(sync.approval_fields(fields,approval,"r1",8),matched)
+        self.assertEqual(sync.approval_fields(fields,approval,"old",8),{**matched,"duo_approved_by":False})
+        cleared={"duo_approved_revision":False,"duo_approved_by":False,"duo_approval_receipt":False}
+        self.assertEqual(sync.approval_fields({"duo_revision":False},approval,"r1",8),cleared)
+        self.assertEqual(sync.approval_fields(fields,None,"r1",8),cleared)
         self.assertFalse(sync.result_fields({**job,"experiment":{**task,"revision":{"sha256":"other"}}})["duo_revision"])
 
 

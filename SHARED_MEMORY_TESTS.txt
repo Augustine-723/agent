@@ -1,0 +1,30 @@
+test_decision_needs_user_and_explicit_resolution (test_shared_memory14.SharedMemoryTest.test_decision_needs_user_and_explicit_resolution) ... ok
+test_editable_markdown_and_legacy_preview (test_shared_memory14.SharedMemoryTest.test_editable_markdown_and_legacy_preview) ... ok
+test_git_offline_divergence_and_reconciliation (test_shared_memory14.SharedMemoryTest.test_git_offline_divergence_and_reconciliation) ... ok
+test_handoff_is_shared_and_scoped (test_shared_memory14.SharedMemoryTest.test_handoff_is_shared_and_scoped) ... ok
+test_invalid_path_and_credential (test_shared_memory14.SharedMemoryTest.test_invalid_path_and_credential) ... ok
+test_mcp_real_stdio_sessions (test_shared_memory14.SharedMemoryTest.test_mcp_real_stdio_sessions) ... /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/pydantic_settings/sources/utils.py:47: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
+  warnings.warn(
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/pydantic_settings/sources/utils.py:47: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
+  warnings.warn(
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/pydantic_settings/sources/utils.py:47: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
+  warnings.warn(
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+ok
+test_personal_proposal_and_scope (test_shared_memory14.SharedMemoryTest.test_personal_proposal_and_scope) ... ok
+test_distinct_conflicts_preserved_and_closed_decision_not_reopened (test_memory14.MemoryTest.test_distinct_conflicts_preserved_and_closed_decision_not_reopened) ... ok
+test_old_saved_outcome_retrieved_not_claimed_as_new_evidence (test_memory14.MemoryTest.test_old_saved_outcome_retrieved_not_claimed_as_new_evidence) ... ok
+test_retrieve_old_conversation_deep_inside_long_message (test_memory14.MemoryTest.test_retrieve_old_conversation_deep_inside_long_message) ... ok
+test_scope_revision_and_explicit_replacement (test_memory14.MemoryTest.test_scope_revision_and_explicit_replacement) ... ok
+test_source_retrieval_not_limited_to_latest_three (test_memory14.MemoryTest.test_source_retrieval_not_limited_to_latest_three) ... ok
+test_topic_deletion_removes_project_memory_not_global (test_memory14.MemoryTest.test_topic_deletion_removes_project_memory_not_global) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 2.093s
+
+OK

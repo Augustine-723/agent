@@ -2,6 +2,7 @@ import agent118
 """Adapter between the original Agent queue and durable execution tasks."""
 import json
 import time
+import uuid
 
 import execution11
 import progress115
@@ -161,6 +162,9 @@ def register(owner,data,provider):
         requirements={item['requirement_id'] for item in project(c,owner['topic'])['items'] if owner.get('assistant118') or not item['done']}
     spec=engine.make_spec(owner,task_spec,requirements,policy)
     agent118.check_task(owner,spec,changes)
+    if owner.get("ci_repair"):
+        import ci14
+        ci14.guard_repair(owner,spec,changes)
     if assistant.get('adaptive') and changes and spec['execution_backend']=='native':
         raise ValueError('模型生成的變更只能以 Docker 驗證，請使用 docker 或 auto')
     if (owner.get('diagnostic117',0)>=policy['diagnostic_limit'] and spec['task_type']=='analysis'
@@ -174,6 +178,10 @@ def register(owner,data,provider):
         inputs={}
     with studio.db() as c:
         task=engine.enqueue(c,owner,spec,changes,inputs,policy)
+        route=assistant.get('model_route') or {}
+        if route.get('provider')==provider and route.get('stage')=='implement':
+            task['arena_route']={key:route.get(key) for key in ('provider','model','effort','stage')}
+            engine.save(c,task)
         if blocked:
             task['inputs_pending']=True
             engine.transition(task,'BLOCKED',blocked)
@@ -261,7 +269,7 @@ def apply_formal(c, task):
     return not already
 
 
-def confirm_verified_task(c, topic, task_id, revision_id):
+def verified_task(c, topic, task_id, revision_id):
     import agent9
 
     task=engine.get(c,task_id)
@@ -285,14 +293,42 @@ def confirm_verified_task(c, topic, task_id, revision_id):
         path=engine.validated_path(work,name)
         if not path or engine.path_hash(path)!=details['sha256']:
             raise ValueError('驗收產物已變更：'+name)
+    return task, owner
+
+
+def confirm_verified_task(c, topic, task_id, revision_id):
+    task,_=verified_task(c,topic,task_id,revision_id)
+    requirement=task['spec']['requirement_id']
     existing=c.execute('SELECT body FROM acceptance117 WHERE topic=? AND requirement=?',
                        (topic,requirement)).fetchone()
-    if existing and json.loads(existing[0]).get('source')!='operator':
+    prior=json.loads(existing[0]) if existing else {}
+    if prior and prior.get('source')!='operator':
         raise ValueError('此要求已有獨立驗收紀錄')
+    if prior.get('task')==task_id and prior.get('revision')==revision_id and prior.get('receipt'):
+        return prior['receipt']
+    receipt=uuid.uuid4().hex
     c.execute('INSERT OR REPLACE INTO acceptance117 VALUES(?,?,?,?)',
               (topic,requirement,task_id,engine.encode({
-                  'task':task_id,'revision':revision_id,'source':'operator','summary':'人工核准已通過的實測版本。'})))
+                  'task':task_id,'revision':revision_id,'source':'operator','receipt':receipt,
+                  'summary':'人工核准已通過的實測版本。'})))
     project116.reset_rounds(c,topic)
+    return receipt
+
+
+def approval_snapshot(c, snapshot):
+    # Read directly from the authoritative ledger, not the cached job view.
+    task=snapshot.get('experiment') or {}
+    revision=(task.get('revision') or {}).get('sha256')
+    proof=task.get('validation') or {}
+    if (snapshot.get('state')!='done' or task.get('status')!='ACCEPTED' or
+        not revision or not proof.get('valid') or proof.get('revision')!=task.get('revision')):
+        return None
+    row=c.execute('SELECT body FROM acceptance117 WHERE topic=? AND requirement=?',
+                  (snapshot.get('topic'),(task.get('spec') or {}).get('requirement_id'))).fetchone()
+    item=json.loads(row[0]) if row else {}
+    if item.get('source')=='operator' and item.get('task')==task.get('id') and item.get('revision')==revision:
+        return {'revision':revision,'receipt':item.get('receipt')}
+    return None
 
 
 def revoke_task_approval(c, topic, requirement):
@@ -343,8 +379,12 @@ def take_result(owner,task,live):
             detail=re.sub(r'0x[0-9a-f]+|[0-9a-f]{32}|attempt-\d+','_',lines[-1] if lines else '')
             signature=engine.fingerprint([task['spec']['task_type'],actual.get('exit'),detail])
             with studio.db() as c:
-                c.execute('INSERT INTO failures117 VALUES(?,?,1) ON CONFLICT(topic,signature) DO UPDATE SET count=count+1',
-                          (task['topic'],signature))
+                # Retrying the owner's save after a restart is not another failed run.
+                inserted=c.execute('INSERT OR IGNORE INTO failure_receipts117 VALUES(?,?)',
+                                   (task['id'],task['attempt'])).rowcount
+                if inserted:
+                    c.execute('INSERT INTO failures117 VALUES(?,?,1) ON CONFLICT(topic,signature) DO UPDATE SET count=count+1',
+                              (task['topic'],signature))
                 failures=c.execute('SELECT count FROM failures117 WHERE topic=? AND signature=?',(task['topic'],signature)).fetchone()[0]
             if failures>engine.config(studio.ROOT)['repeat_error_limit']:
                 owner.update(state='blocked',blockCode='repeat-error',
@@ -412,6 +452,8 @@ def poll(owner):
         engine.save(c,task)
         final=task['status'] in engine.ERROR_STATES|{'ACCEPTED'}
         if final:
+            import arena14
+            arena14.execution(c,task,live)
             engine.track_hypothesis(c,task,final=True)
             if apply_formal(c,task):owner['resetProjectRounds116']=True
     owner['experiment117']=display(task)

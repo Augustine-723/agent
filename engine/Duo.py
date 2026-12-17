@@ -344,7 +344,8 @@ print("2 checks passed")</textarea>
 <small id="updated" role="status">讀取中</small>
 <div id="providers"><section><h3>OpenAI · Codex</h3><small>Codex app-server › account/rateLimits/read</small><p id="stampo"></p><div id="quotaO"></div></section><section><h3>Google · Antigravity</h3><small>agy usage --json ／ agy usage</small><p id="stampg"></p><div id="quotaG"></div></section></div>
 <small>Antigravity 的群組名稱與成員依 Google 回報顯示，與左側 OpenAI Codex 分開計算。同組模型共用額度。各時間窗不可相加，非帳單金額。Duo 不限制呼叫次數。</small>
-<h3>近七天 · 本機 CLI 嘗試次數</h3><div id="trend"></div><small>🟢 Codex　🔵 Gemini　🟠 Claude　｜　僅計此瀏覽器保留的紀錄</small><h3>本機使用紀錄</h3><nav><select id="period"><option value="today">今天</option><option value="week">最近 7 天</option><option value="all">全部保留紀錄</option></select><button id="usageCSV">下載 CSV</button></nav><div id="totals"></div>
+<details id="arena14Panel"><summary>模型 Arena · 本主題</summary>
+<p id="arena14Status" role="status"></p><button id="arena14Refresh" type="button">更新實測績效</button><div id="arena14Results"></div></details><h3>近七天 · 本機 CLI 嘗試次數</h3><div id="trend"></div><small>🟢 Codex　🔵 Gemini　🟠 Claude　｜　僅計此瀏覽器保留的紀錄</small><h3>本機使用紀錄</h3><nav><select id="period"><option value="today">今天</option><option value="week">最近 7 天</option><option value="all">全部保留紀錄</option></select><button id="usageCSV">下載 CSV</button></nav><div id="totals"></div>
 <small>同一瀏覽器最近 2,000 筆 Duo 模型嘗試，含中斷及重試。Token 僅含 CLI 回傳的數字，缺失不補零。計時包括 CLI 啟動。帳號額度可能包含其他裝置活動。</small>
 <div class="table-scroll"><table id="eventlog"></table></div></section>
 <section hidden id="tasks"><h2>研究任務</h2>
@@ -466,6 +467,7 @@ print("2 checks passed")</textarea>
  <small id="personalStatus130" role="status"></small>
 </details>
 <details id="memory14"><summary>長期記憶</summary>
+<p id="sharedMemoryStatus14" class="muted" role="status"></p>
  <label for="memoryScope14">範圍</label>
  <select id="memoryScope14"><option value="project">目前專案</option><option value="global">所有專案</option></select>
  <small>只保存希望提供給模型的資料。請勿存放金鑰或密碼。</small>
@@ -1270,6 +1272,26 @@ function drawEvents(){
  table.append(row)
  }
 }
+async function loadArena14(){
+ const topic=current, panel=el('arena14Results'), status=el('arena14Status')
+ panel.replaceChildren()
+ if(!topic){status.textContent='先選擇主題';return}
+ status.textContent='讀取實測紀錄…'
+ try{
+  const data=await local('agent9',{action:'arena-report',topic})
+  if(current!==topic)return
+  status.textContent=(data.enabled?'自適應路由啟用':'觀察模式 · 使用既有分工')+' · '+(data.rows.length?'以下為本主題觀察紀錄，非公平盲測排名':'尚無模型實測紀錄')
+  for(const item of data.rows.slice(0,60)){
+   const block=document.createElement('p')
+   block.textContent=[item.model||'CLI 預設',item.effort,item.stage,
+      '驗收 '+(item.execution.accepted||0)+' / '+item.evidence_count,
+      '格式 '+(item.responses.valid||0)+' / '+item.format_count].filter(Boolean).join(' · ')
+   panel.append(block)
+  }
+ }catch(e){if(current===topic)status.textContent='無法取得模型紀錄'}
+}
+el('arena14Refresh').onclick=loadArena14
+el('arena14Panel').ontoggle=()=>{if(el('arena14Panel').open)loadArena14()}
 el('refreshUsage').onclick=loadUsage;el('period').onchange=drawEvents
 el('usageCSV').onclick=()=>{
  const rows=[['time','provider','model','stage','duration_s','input','output','total','status'],...listEvents().map(e=>[new Date(e.at).toISOString(),who(e.p),e.model,e.title,e.duration,e.input,e.output,e.tokens,e.state])]
@@ -2664,7 +2686,10 @@ async function loadMemory14(){
  if(!$('memory14').open||!scope.topic)return
  $('memoryList14').replaceChildren()
  try{
-  const items=await personalApi130('memory-list',scope)
+  const shared=await personalApi130('shared-memory-status',{topic:scope.topic})
+   if(req!==memoryRequest14)return
+   $('sharedMemoryStatus14').textContent=shared.status==='DISABLED'?'共享記憶尚未啟用':shared.status==='READY'?'共享記憶已連接':'共享記憶需要確認 · 待決策 '+(shared.pending||0)+' · 衝突 '+(shared.conflicts||0)
+   const items=await personalApi130('memory-list',scope)
   if(req!==memoryRequest14)return
   const list=$('memoryList14')
   for(const item of items){
@@ -3105,9 +3130,13 @@ function resultCard(r){
    if(task.revision.base_commit)version.append(node('p','Git 基準 · '+task.revision.base_commit))
    area.append(version)
   }
+  if(r.ci?.status){
+   const ciLabels={CI_PASS:'檢查通過',FAIL:'檢查失敗',PENDING:'等待檢查',BLOCKED:'需核對版本',STALE:'需重新查詢'}
+   area.append(node('p','GitHub CI · '+(ciLabels[r.ci.status]||'未驗證')+' · PR '+r.ci.pr+'（快照，尚需人工核准合併）'))
+  }
   if(blocked&&r.note)area.append(node('p',r.note))
   else if(r.assistant.repair121)area.append(node('p','Duo 正在修正模型回覆 · '+r.assistant.repair121.problem))
-  else if(r.state!=='waiting_user')area.append(node('small','目前無須操作'))
+  else if(r.state!=='waiting_user'&&!r.ci)area.append(node('small','目前無須操作'))
   renderAssistant118(area,r)
   return
  }
@@ -3211,7 +3240,8 @@ function render(r){
   JSON.stringify(selected.assistant)!==JSON.stringify(r.assistant)||
   JSON.stringify(selected.quotaPause)!==JSON.stringify(r.quotaPause)||
   JSON.stringify(selected.projectPause)!==JSON.stringify(r.projectPause)||
-  JSON.stringify(selected.projectReview)!==JSON.stringify(r.projectReview)
+  JSON.stringify(selected.projectReview)!==JSON.stringify(r.projectReview)||
+  JSON.stringify(selected.ci)!==JSON.stringify(r.ci)
  if(switched){$('trace115').open=false;$('detail9').open=false;state().editWork128=false}
  selected=r;sampled=Date.now();disconnected=false
  $('labSync').hidden=true
@@ -3866,6 +3896,8 @@ if __name__=='__main__':
         print('研究工作尚待處理 · '+str(e),flush=True)
     threading.Thread(target=chat114.worker,daemon=True).start()
     threading.Thread(target=agent9.worker,daemon=True).start()
+    import memory_runtime14
+    threading.Thread(target=memory_runtime14.sync_worker,daemon=True).start()
     threading.Thread(target=studio.worker,daemon=True).start()
     if not args.no_browser:threading.Timer(.4,webbrowser.open,args=('http://'+host+'/',)).start()
     try:server.serve_forever()

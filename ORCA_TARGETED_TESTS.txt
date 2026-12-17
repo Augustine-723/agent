@@ -1,0 +1,17 @@
+test_missing_workspace_blocks_before_launch_claim (test_orca14.OrcaTransport.test_missing_workspace_blocks_before_launch_claim) ... ok
+test_persisted_transport_survives_restart_and_setting_change (test_orca14.OrcaTransport.test_persisted_transport_survives_restart_and_setting_change) ... Duo · plan · o
+Duo · 已保存模型回覆
+ok
+test_real_worker_command_once_fake_orca_cli (test_orca14.OrcaTransport.test_real_worker_command_once_fake_orca_cli) ... ok
+test_uncertain_launch_never_falls_back (test_orca14.OrcaTransport.test_uncertain_launch_never_falls_back) ... ok
+test_discovery_and_luna_do_not_duplicate (test_v14.V14Test.test_discovery_and_luna_do_not_duplicate) ... ok
+test_herdr_once_real_process_with_fake_client (test_v14.V14Test.test_herdr_once_real_process_with_fake_client) ... ok
+test_native_edit_rejects_unplanned_changes (test_v14.V14Test.test_native_edit_rejects_unplanned_changes) ... ok
+test_pending_model_preserved_across_restart (test_v14.V14Test.test_pending_model_preserved_across_restart) ... Duo · plan · o
+Duo · 已保存模型回覆
+ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.204s
+
+OK

@@ -1,0 +1,22 @@
+test_missing_cli_and_unknown_output_block (test_codebase14.CodebaseTests.test_missing_cli_and_unknown_output_block) ... ok
+test_scope_and_fixed_cli_arguments (test_codebase14.CodebaseTests.test_scope_and_fixed_cli_arguments) ... ok
+test_format_is_not_evidence (test_arena14.ArenaTests.test_format_is_not_evidence) ... ok
+test_matched_benchmark_grade_no_self_rating (test_arena14.ArenaTests.test_matched_benchmark_grade_no_self_rating) ... ok
+test_only_real_validation_and_idempotency (test_arena14.ArenaTests.test_only_real_validation_and_idempotency) ... ok
+test_quota_reset_unknown_and_fable_isolated (test_arena14.ArenaTests.test_quota_reset_unknown_and_fable_isolated) ... ok
+test_rank_requires_matching_evidence_for_all (test_arena14.ArenaTests.test_rank_requires_matching_evidence_for_all) ... ok
+test_all_quota_pause_manual_resume (test_arena14.RoutingIntegration.test_all_quota_pause_manual_resume) ... ok
+test_skip_quota_and_no_fable_worker (test_arena14.RoutingIntegration.test_skip_quota_and_no_fable_worker) ... ok
+test_changed_git_base_reruns_candidate_before_delivery (test_autonomy121.BlankWorkspaceTest.test_changed_git_base_reruns_candidate_before_delivery) ... ok
+test_format_retry_reuses_index_and_sends_requested_excerpt_once (test_autonomy121.BlankWorkspaceTest.test_format_retry_reuses_index_and_sends_requested_excerpt_once) ... ok
+test_generated_prerequisite_does_not_remove_real_input_or_protection (test_autonomy121.BlankWorkspaceTest.test_generated_prerequisite_does_not_remove_real_input_or_protection) ... ok
+test_modified_input_is_rejected_on_resume_and_before_subprocess (test_autonomy121.BlankWorkspaceTest.test_modified_input_is_rejected_on_resume_and_before_subprocess) ... ok
+test_same_branch_delivery_queue_waits_for_earlier_job (test_autonomy121.BlankWorkspaceTest.test_same_branch_delivery_queue_waits_for_earlier_job) ... ok
+test_single_goal_recovers_invalid_reply_and_failed_code_then_exports_proof (test_autonomy121.BlankWorkspaceTest.test_single_goal_recovers_invalid_reply_and_failed_code_then_exports_proof) ... ok
+test_unusable_model_replies_stop_after_two_repairs (test_autonomy121.BlankWorkspaceTest.test_unusable_model_replies_stop_after_two_repairs) ... ok
+test_upstream_changes_to_candidate_path_stop_automatic_revalidation (test_autonomy121.BlankWorkspaceTest.test_upstream_changes_to_candidate_path_stop_automatic_revalidation) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 1.261s
+
+OK

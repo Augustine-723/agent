@@ -12,6 +12,7 @@
                         <field name="duo_job_id"/>
                         <field name="duo_topic_id" invisible="not duo_topic_id"/>
                         <field name="duo_checked_at"/>
+                        <button name="action_duo_refresh" type="object" string="更新狀態與證據" invisible="not duo_job_id"/>
                         <button name="action_duo_retry_dispatch" type="object" string="重送交辦"
                                 invisible="duo_stage != 'blocked' or duo_job_id"/>
                     </group>

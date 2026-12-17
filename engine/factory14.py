@@ -14,7 +14,7 @@ MAX_SPEC=256*1024
 SOFTWARE={
     'python':'python3','docker':'docker','git':'git','sumo':'sumo','ros2':'ros2',
     'ffmpeg':'ffmpeg','pandoc':'pandoc','blender':'blender','odoo':'odoo',
-    'codex':'codex','antigravity':'agy','claude':'claude','herdr':'herdr',
+    'codex':'codex','antigravity':'agy','claude':'claude','herdr':'hc','orca':'orca-ide','codebase-memory-mcp':'codebase-memory-mcp',
 }
 
 

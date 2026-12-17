@@ -59,6 +59,8 @@ def init(c):
               'PRIMARY KEY(topic,requirement))')
     c.execute('CREATE TABLE IF NOT EXISTS failures117 (topic TEXT, signature TEXT, count INTEGER NOT NULL, '
               'PRIMARY KEY(topic,signature))')
+    c.execute('CREATE TABLE IF NOT EXISTS failure_receipts117 (task TEXT, attempt INTEGER, '
+              'PRIMARY KEY(task,attempt))')
 
 
 def text(value, n):
@@ -761,6 +763,7 @@ def launch(root, owner, task):
                                      stdin=subprocess.DEVNULL,stdout=log,stderr=log,**options)
         except OSError as error:
             transition(task,'BLOCKED',f'啟動本機執行器失敗：{error}')
+            atomic(run/'live.json',{'status':'BLOCKED','heartbeat':time.time(),'note':task['note']})
             return
     task['supervisor_pid']=process.pid
     threading.Thread(target=process.wait,daemon=True).start()

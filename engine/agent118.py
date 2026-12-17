@@ -49,7 +49,7 @@ def prompt(record, project_context):
             base+='\n能直接完成的短任務使用一般方案。只有高成本、重要取捨或證據互相矛盾，才填 "independent_review":true。'
             base+='需要查閱索引內的檔案時，回傳 {"action":"read","reason":"需要確認的內容","paths":["相對路徑"]}。'
             if assistant.get('role_models'):
-                base+='只提交清楚的計畫與可執行的驗收指令；程式碼由獨立實作階段完成。'
+                base+='只提交清楚的計畫與可執行的驗收指令；程式碼由獨立實作階段完成。可指定 task_type 為本次任務種類，供同類實驗路由。'
             else:
                 base+='對小型且已明確的程式工作，可在合法 plan JSON 附加 implementation:{"task":{...},"changes":{...}}，直接送驗。'
         return (base+'\nGrill me：先從提供的專案資料找答案。只有使用者的選擇會改變做法時才追問，一次一題，附建議。'
@@ -117,6 +117,10 @@ def decision(record, data, reason):
           'target_files':targets,'deliverable':deliverable,
           'verify_commands':[research117.command(argv) for argv in commands],
           'rationale':reason[:600], 'independent_review':review_required}
+    if 'task_type' in data:
+        if data['task_type'] not in research117.TYPES or deliverable!='execution':
+            raise ValueError('計畫 task_type 無效')
+        plan['task_type']=data['task_type']
     assistant.update(plan=plan,stage='deep_plan' if assistant.get('adaptive') and review_required and not deep_plan else 'implement')
     return ('已保存計畫',plan['verify'])
 
@@ -156,6 +160,8 @@ def check_task(record, spec, changes):
     plan=assistant['plan']
     if is_draft(assistant):
         raise ValueError('文字草稿計畫無法派發程式任務')
+    if plan.get('task_type') and spec['task_type']!=plan['task_type']:
+        raise ValueError('實作任務種類與已保存計畫不一致')
     if set(changes)-set(plan['target_files']):
         raise ValueError('變更超出 Fable 計畫列出的 target_files')
     if spec['commands']!=plan['verify_commands']:
