@@ -76,3 +76,22 @@ registered project, review isolated approval mechanism, restore Orca adapter and
 remaining RC5–RC9.5 features, end-to-end Odoo/Orca/Windows/Ubuntu tests with a real
 empty-workspace autonomous task. Shared Memory M3–M6 production gates remain as in
 SHARED_MEMORY_ROADMAP.md. Do not call this a completed v14 release.
+
+
+## Reliability profile (development)
+The previously passed blank-four-step-v1 reports can be rechecked without
+model calls or changing the original acceptance. Run:
+
+    python acceptance/review_four_step.py --run /path/to/gemini-run --run /path/to/gpt-run --output /new/review-dir
+
+The explicit paths must contain report.json and the independent candidate
+run.py with the recorded SHA256. Uses the existing Docker executor, separate
+candidate copies and no network. Four invalid-input cases and three trials of
+12 concurrent slots are assessed against host-side JSON evidence. Each
+candidate gets a report, process/log evidence and a comparison.json summary.
+The probe is functional testing, not tamper-proof against hostile code inside
+the writable sandbox, nor a crash-recovery or Windows compatibility test.
+FAIL for this additional profile is not a revocation of the original PASS.
+No new model usage, database writes, automatic ranking or approval. Three
+trials of one candidate are not three independent model generations; retain
+the existing minimum matched-run requirement and routing policy.
