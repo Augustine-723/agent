@@ -8,6 +8,25 @@ import live_benchmark as benchmark
 
 
 class Acceptance(unittest.TestCase):
+    def test_timeout_report_exists_before_request_and_names_actual_blocker(self):
+        from unittest.mock import patch
+        import accounts
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"bench"
+            def timeout(*args,**kwargs):
+                self.assertEqual(json.loads((out/"report.json").read_text())["status"],"RUNNING")
+                raise accounts.ModelTimeout("回覆",300)
+            with patch.object(benchmark.studio,"ROOT",Path(tmp)/"original"), \
+                 patch.object(benchmark.execution11,"local_docker"), \
+                 patch("accounts.invoke",side_effect=timeout), \
+                 patch.dict("os.environ",{"DUO_RUNTIME":"local","DUO_NATIVE_EDIT":"0","DUO_MEMORY_ROOT":""}):
+                report=benchmark.run(out,"o","gpt-6.2-sol",30)
+            self.assertEqual(report["status"],"BLOCKED")
+            self.assertEqual(report["block_code"],"model-timeout")
+            self.assertEqual(report["model_request"]["status"],"timeout")
+            self.assertEqual(report["model_calls"],1)
+            self.assertGreater(report["model_request"]["prompt_bytes"],0)
+
     def test_hidden_cases_distinguish_hardcoded_and_correct_results(self):
         with tempfile.TemporaryDirectory() as tmp:
             result=Path(tmp)/'result.json'

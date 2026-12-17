@@ -1095,8 +1095,10 @@ def assistant_invoke(record, question, scope):
         if team and all(failures[p]=='quota' for p in team):
             record.update(state='paused',note='可用模型的額度已用盡。恢復後可接續目前工作。',report=assistant['feedback'])
         else:
-            reason='需要另一個已授權且可用的模型完成獨立審查。' if independent else '目前沒有可完成這一步的已授權模型。'
             details='；'.join(f'{p} · {failures[p]}' for p in team if p in failures)
+            if team and all(p in handoff.get('timeouts',{}) for p in team):
+                raise execution11.Blocked('模型請求逾時，尚未取得完整回覆；可續跑同一階段。'+details,'model-timeout')
+            reason='需要另一個已授權且可用的模型完成獨立審查。' if independent else '目前沒有可完成這一步的已授權模型。'
             raise execution11.Blocked(reason+details,'assistant-model')
         return None,None
     names={'o':'Codex','g':'Gemini','c':'Claude','f':'Fable'}
@@ -1121,6 +1123,8 @@ def assistant_invoke(record, question, scope):
             if result.get('error'):
                 if result.get('quota'):
                     raise accounts.Exhausted(result['error'])
+                if timeout:=result.get('timeout'):
+                    raise accounts.ModelTimeout(timeout['phase'],timeout['seconds'])
                 raise ValueError(result['error'])
             answer=result['answer']
         else:
@@ -1131,10 +1135,13 @@ def assistant_invoke(record, question, scope):
         if assistant.get('pending_model14'):
             raise execution11.Blocked(str(error),'herdr-pending') from error
         failures[provider]='quota' if isinstance(error,accounts.Exhausted) else str(error)[:140]
+        if isinstance(error,accounts.ModelTimeout):
+            handoff.setdefault('timeouts',{})[provider]={'phase':error.phase,'seconds':error.seconds}
         if pending or record.get('calls',0)>before_calls:
             with studio.db() as c:
                 arena14.response(c,record,'quota' if isinstance(error,accounts.Exhausted) else 'unavailable')
-        event(record,'已保存本步進度',names[provider]+' 暫時無法完成，將檢查剩餘的授權模型。')
+        event(record,'已保存本步進度',names[provider]+' · '+str(error)[:140] if isinstance(error,accounts.ModelTimeout)
+              else names[provider]+' 暫時無法完成，將檢查剩餘的授權模型。')
         return None,None
     if answer is not None and not independent and stage!='deep_plan':
         assistant['primary']=provider
@@ -1194,6 +1201,8 @@ def call_assistant_model(record, provider, question, title):
                 raise execution11.Blocked(str(error),'native-edit') from error
         assistant['model_route']['terminal']=assistant['pending_model14']['terminal']
         assistant['model_route']['transport']=assistant['pending_model14'].get('transport','herdr')
+    if not assistant.get('pending_model14'):
+        route.update(prompt_bytes=len(question.encode('utf-8')),status='awaiting')
     record['calls']+=1
     if not publish(record,title,(model or 'CLI 預設模型')+(' · '+effort if effort else '')):
         record['calls']-=1
@@ -1203,9 +1212,19 @@ def call_assistant_model(record, provider, question, title):
         herdr14.launch_model(studio.ROOT,pending)
         record.update(state='queued',due=time.time()+2,note=herdr14.label(pending)+' 執行中 · '+pending['terminal'])
         return None
-    if provider=='f':
-        return accounts.invoke_fable(model,question)
-    return accounts.invoke(provider,model,question,effort=effort) if effort else accounts.invoke(provider,model,question)
+    # Measure only the synchronous local CLI call; do not store the prompt.
+    started=time.monotonic()
+    try:
+        answer=(accounts.invoke_fable(model,question) if provider=='f' else
+                accounts.invoke(provider,model,question,effort=effort) if effort else
+                accounts.invoke(provider,model,question))
+        route['status']='received'
+        return answer
+    except Exception as error:
+        route['status']='timeout' if isinstance(error,accounts.ModelTimeout) else 'failed'
+        raise
+    finally:
+        route['elapsed_s']=round(time.monotonic()-started,3)
 
 
 def step(r):

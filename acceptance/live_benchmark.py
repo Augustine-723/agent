@@ -100,17 +100,23 @@ def run(output,provider,model,timeout, *, goal=GOAL, prepare=None, verify=indepe
         job=agent9.api({'action':'new','topic':'benchmark','goal':goal,'managed':True,'adaptive':True,
                        'workflow':'duo-agent','prefer':provider,**options})
         key=job['id']
-        report['job']=key
+        report.update(job=key,status='RUNNING',job_state=job['state'],note='已建立隔離工作，等待模型規劃。')
+        research117.atomic(output/'report.json',report)
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             agent9.tick(key)
             state=agent9.api({'action':'get','id':key})
-            report.update(model_calls=state['calls'],job_state=state['state'],note=state.get('note'))
+            report.update(model_calls=state['calls'],job_state=state['state'],note=state.get('note'),
+                          block_code=state.get('blockCode'))
+            route=(state.get('assistant') or {}).get('model_route') or {}
+            report['model_request']={name:route[name] for name in
+                ('provider','model','effort','stage','prompt_bytes','status','elapsed_s') if name in route}
             research117.atomic(output/'report.json',report)
             if state['state'] in ('done','blocked','error','waiting_user','paused','stopped'):
                 break
             time.sleep(.5)
         if report['job_state']!='done':
+            report['status']='BLOCKED'
             report['note']=report.get('note') or '模型任務未完成或已達基準時間；保留隔離資料夾。'
             return report
         with studio.db() as c:
@@ -132,9 +138,12 @@ def run(output,provider,model,timeout, *, goal=GOAL, prepare=None, verify=indepe
         report['status']='PASS' if report['independent'] and all(item['matched'] for item in report['independent']) else 'FAIL'
         return report
     except (OSError,ValueError,KeyError,execution11.Blocked,TimeoutError) as exc:
+        report['status']='BLOCKED'
         report['note']=str(exc)[:1000]
         return report
     finally:
+        if report['status']=='RUNNING':
+            report.update(status='BLOCKED',note='驗收尚未完成；請核對終端與任務紀錄。')
         report['elapsed_s']=round(time.time()-report['started'],3)
         research117.atomic(output/'report.json',report)
 

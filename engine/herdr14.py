@@ -142,6 +142,8 @@ def model_worker(folder):
         print('Duo · 已保存模型回覆',flush=True)
     except Exception as error:
         output={'error':str(error)[:800],'quota':isinstance(error,accounts.Exhausted)}
+        if isinstance(error,accounts.ModelTimeout):
+            output['timeout']={'phase':error.phase,'seconds':error.seconds}
         print('Duo · '+output['error'],flush=True)
     journal.atomic(folder/'result.json',{'id':request['id'],**output})
 

@@ -64,6 +64,28 @@ class AdaptiveWorkflowTest(unittest.TestCase):
             fable.assert_not_called()
         self.assertEqual(self.state(key)['state'],'done')
 
+    def test_private_timeout_is_not_quota_and_preserves_plan(self):
+        workspace11.configure('project',{'model_scope':'o'})
+        key=self.new_job()
+        with patch('accounts.invoke',side_effect=accounts.ModelTimeout('回覆',300)) as call:
+            agent9.tick(key)
+            agent9.tick(key)
+            call.assert_called_once()
+        state=self.state(key)
+        self.assertEqual(state['state'],'blocked')
+        self.assertEqual(state['blockCode'],'model-timeout')
+        self.assertEqual(state['assistant']['stage'],'plan')
+        self.assertEqual(state['assistant']['model_route']['status'],'timeout')
+        self.assertGreater(state['assistant']['model_route']['prompt_bytes'],0)
+        self.assertGreaterEqual(state['assistant']['model_route']['elapsed_s'],0)
+        plan={'action':'plan','reason':'規劃','verify':'核對','target_files':[],
+              'verify_commands':[],'deliverable':'draft','instructions':'整理'}
+        agent9.api({'action':'continue','id':key})
+        with patch('accounts.invoke',return_value=json.dumps(plan)) as call:
+            agent9.tick(key)
+            call.assert_called_once()
+        self.assertEqual(self.state(key)['assistant']['stage'],'implement')
+
     def test_private_topic_pauses_without_sending_material_to_other_models(self):
         workspace11.configure('project',{'model_scope':'g'})
         key=self.new_job()

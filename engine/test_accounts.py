@@ -19,6 +19,20 @@ class Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             accounts.invoke('g','gemini','plan',effort='low')
 
+    def test_model_timeout_classification(self):
+        for phase,seconds in [('登入檢查',20),('回覆',300)]:
+            def run(cmd,**kwargs):
+                if 'login' in cmd and phase=='回覆':
+                    return subprocess.CompletedProcess(cmd,0,b'Logged in using ChatGPT',b'')
+                raise subprocess.TimeoutExpired(['secret-argv'],seconds,output=b'private text')
+            with patch('shutil.which',return_value='codex'),patch('subprocess.run',side_effect=run):
+                with self.assertRaises(accounts.ModelTimeout) as cause:
+                    accounts.invoke('o','gpt-6.2-sol','plan',effort='low')
+                self.assertEqual(cause.exception.phase,phase)
+                self.assertEqual(cause.exception.seconds,seconds)
+                self.assertNotIn('secret-argv',str(cause.exception))
+                self.assertNotIn('private text',str(cause.exception))
+
     def test_cli(self):
         def run(cmd,**kw):
             self.assertNotIn('OPENAI_API_KEY',kw['env'])

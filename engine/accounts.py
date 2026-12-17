@@ -3,6 +3,20 @@ import json,os,shutil,subprocess,tempfile,re
 class Exhausted(ValueError):
     pass
 
+
+class ModelTimeout(ValueError):
+    def __init__(self, phase, seconds):
+        self.phase, self.seconds = phase, seconds
+        super().__init__(f'模型 CLI {phase}逾時（{seconds} 秒），尚未取得完整結果')
+
+
+def checked_run(*args, phase='回覆', timeout, **kwargs):
+    try:
+        return subprocess.run(*args,timeout=timeout,**kwargs)
+    except subprocess.TimeoutExpired:
+        # Never surface raw argv or partial provider data as a status message.
+        raise ModelTimeout(phase,timeout) from None
+
 QUOTA_ERROR=r"quota.{0,30}(exceeded|exhausted|reached)|usage limit|rate.limit.{0,20}(exceeded|reached)|resource_exhausted|insufficient_quota"
 
 def resolve(provider):
@@ -22,10 +36,10 @@ def invoke_fable(model, prompt):
     if model!='fable' and not re.fullmatch(r'claude-fable-[A-Za-z0-9.-]+',model):
         raise ValueError('請設定有效的 Claude Fable 模型 ID')
     with tempfile.TemporaryDirectory() as folder:
-        login=subprocess.run(cmd+['auth','status'],capture_output=True,cwd=folder,env=env,timeout=20)
+        login=checked_run(cmd+['auth','status'],capture_output=True,cwd=folder,env=env,timeout=20,phase='登入檢查')
         if login.returncode:
             raise ValueError('請在 Duo 主機執行 claude auth login')
-        result=subprocess.run(cmd+['-p','--model',model,'--tools','','--no-session-persistence',
+        result=checked_run(cmd+['-p','--model',model,'--tools','','--no-session-persistence',
                                   '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--disallowedTools','mcp__*'],
                               input=prompt.encode(),capture_output=True,cwd=folder,env=env,timeout=300)
         answer=result.stdout.decode(errors='replace').strip()
@@ -44,7 +58,8 @@ def invoke(provider,model='',prompt=None,emit=None,*,effort=None):
     if model and not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]{0,95}',model):raise ValueError('請填模型 ID')
     with tempfile.TemporaryDirectory() as folder:
         def run(args,data=b'',timeout=20):
-            p=subprocess.run(cmd+args,input=data,capture_output=True,cwd=folder,env=env,timeout=timeout)
+            p=checked_run(cmd+args,input=data,capture_output=True,cwd=folder,env=env,timeout=timeout,
+                          phase='登入檢查' if args[0]=='login' else '回覆')
             return p.returncode,(p.stdout+p.stderr).decode(errors='replace').lower(),p.stdout.decode(errors='replace')
         rc,msg,_=run(['login','status'] if tool=='codex' else ['login','--status'])
         msg=re.sub(r'\x1b\[[0-9;]*m','',msg)
