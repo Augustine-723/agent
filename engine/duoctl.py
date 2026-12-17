@@ -49,7 +49,11 @@ def request(endpoint,payload,base=BASE):
 
 def parser():
     root=argparse.ArgumentParser(description=__doc__)
+    root.add_argument('--dev-state',help='獨立開發資料目錄')
+    root.add_argument('--port',type=int,help='開發服務埠（須與 --dev-state 一併指定）')
     sub=root.add_subparsers(dest='command',required=True)
+    workspace=sub.add_parser('workspace-set',help='綁定指定主題的本機工作區')
+    workspace.add_argument('topic');workspace.add_argument('path')
     sub.add_parser('tools',help='以 JSON 顯示已註冊命令')
     ci=sub.add_parser('ci-refresh',help='主機操作者查詢精確交付版本的 GitHub CI')
     for field in ('topic','task'):
@@ -88,6 +92,16 @@ def parser():
 def run(argv=None, *, base=BASE):
     args=vars(parser().parse_args(argv))
     name=args.pop('command')
+    path,port=args.pop('dev_state'),args.pop('port')
+    if path is not None or port is not None:
+        import studio
+        if base!=BASE:
+            raise ValueError('不可混用開發模式與自訂 API 位址')
+        port=studio.configure_development(path,port)
+        base=f'http://127.0.0.1:{port}'
+    if name=='workspace-set':
+        return request('/workspace11',{'action':'configure','topic':args['topic'],
+                       'settings':{'path':args['path']}},base)
     if name=='ci-refresh':
         import ci14
         return (ci14.repair if args.pop('repair') else ci14.refresh)(**args)

@@ -3876,13 +3876,21 @@ if __name__=='__main__':
     args_parser=argparse.ArgumentParser(description='Duo 14.0.0-rc4')
     args_parser.add_argument('--takeover-intersection',action='store_true',help='建立或續跑原機的 Intersection 研究')
     args_parser.add_argument('--no-browser',action='store_true')
+    args_parser.add_argument('--dev-state',help='獨立開發資料目錄（空白或既有開發目錄）')
+    args_parser.add_argument('--port',type=int,help='開發服務 loopback 埠，與 --dev-state 一併指定')
     resume_args=args_parser.add_mutually_exclusive_group()
     resume_args.add_argument('--resume-job',help='接回既有研究 Job ID')
     resume_args.add_argument('--resume-topic',help='接回只有一筆工作的既有研究主題 ID')
     args_parser.add_argument('--handoff-file',help='選填，UTF-8 交接文字，最多 3000 字')
     args=args_parser.parse_args()
-    try:server=ThreadingHTTPServer(('127.0.0.1',18747),Handler)
-    except OSError:raise SystemExit('Port 18747 busy. Close the previous Duo window and retry.')
+    port=18747
+    if args.dev_state is not None or args.port is not None:
+        if args.takeover_intersection or args.resume_job or args.resume_topic or args.handoff_file:
+            args_parser.error('開發模式不可使用正式研究接管參數')
+        try:port=studio.configure_development(args.dev_state,args.port)
+        except (OSError,ValueError) as exc:args_parser.error(str(exc))
+    try:server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    except OSError:raise SystemExit(f'Port {port} busy. Choose a free port or stop its existing service.')
     host='127.0.0.1:'+str(server.server_port)
     print('Duo http://'+host+'  (Ctrl+C to stop)',flush=True)
     try:

@@ -1,10 +1,35 @@
 import routing
 import json, sqlite3, threading, time, uuid, pathlib, contextlib, hashlib, base64
-import accounts, research
+import accounts, research, os
 
 ROOT = pathlib.Path.home()/'.duo-research'
 lock = threading.RLock()
 wake = threading.Event()
+
+def configure_development(path, port):
+    """Select an explicit, dedicated test state directory, never production."""
+    global ROOT
+    if path is None or type(port) is not int or not 1024 <= port <= 65535 or port == 18747:
+        raise ValueError('開發環境需同時指定 --dev-state 與非 18747 的 --port (1024–65535)')
+    root=pathlib.Path(path).expanduser()
+    if not root.is_absolute():
+        raise ValueError('開發資料目錄需使用絕對路徑')
+    root=root.resolve()
+    production=(pathlib.Path.home()/'.duo-research').resolve()
+    if root==production or production in root.parents or root in production.parents:
+        raise ValueError('開發資料目錄必須與正式資料完全分離')
+    if os.environ.get('DUO_MEMORY_ROOT'):
+        raise ValueError('開發模式請先 unset DUO_MEMORY_ROOT，避免寫入正式共享記憶')
+    root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    marker=root/'.duo-development'
+    if marker.is_symlink() or (marker.exists() and not marker.is_file()):
+        raise ValueError('開發資料標記無效')
+    if not marker.exists():
+        if any(root.iterdir()):
+            raise ValueError('請使用空白的新開發資料目錄')
+        marker.touch(exist_ok=False)
+    ROOT=root
+    return port
 
 @contextlib.contextmanager
 def db():
