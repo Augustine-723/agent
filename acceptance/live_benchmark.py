@@ -76,14 +76,14 @@ def independent(candidate,folder):
 
 
 def run(output,provider,model,timeout, *, goal=GOAL, prepare=None, verify=independent,
-        benchmark_id="blank-project-independent-v1"):
+        benchmark_id="blank-project-independent-v1", candidate_name="run.py", required_commands=None):
     output=Path(output).resolve()
     output.mkdir(parents=True,exist_ok=False)
     report={'status':'BLOCKED','provider':provider,'model':model,'model_calls':0,
             'benchmark':benchmark_id,'started':time.time()}
     # State and workspace are isolated from the production server.
-    studio.ROOT=output/'state'
     try:
+        studio.configure_development(output/'state',18749)
         if os.environ.get('DUO_NATIVE_EDIT')=='1' or os.environ.get('DUO_RUNTIME','local')!='local':
             raise ValueError('基準測試採 local runtime；請另測 Herdr/Orca，避免混合比較')
         execution11.local_docker()
@@ -126,16 +126,23 @@ def run(output,provider,model,timeout, *, goal=GOAL, prepare=None, verify=indepe
             report['status']='FAIL'
             report['note']='未取得已驗證候選程式'
             return report
-        candidate=research117.task_dir(studio.ROOT,task['id'])/'workspace'/'run.py'
-        if not candidate.is_file() or task['revision']['candidate_files'].get('run.py')!=research117.path_hash(candidate):
+        if required_commands is not None and task['spec']['commands']!=required_commands:
+            report.update(status='FAIL',note='候選沒有遵守指定的驗收指令')
+            return report
+        candidate=research117.task_dir(studio.ROOT,task['id'])/'workspace'/candidate_name
+        if (not candidate.is_file() or candidate.is_symlink() or
+            task['revision']['candidate_files'].get(candidate_name)!=research117.path_hash(candidate)):
             report['status']='FAIL'
-            report['note']='候選 run.py 不存在或指紋不符'
+            report['note']='候選 '+candidate_name+' 不存在或指紋不符'
             return report
         report['candidate_sha256']=research117.path_hash(candidate)
+        report['task']=task['id']
         independent_dir=output/'independent'
         independent_dir.mkdir()
         report['independent']=verify(candidate,independent_dir)
-        report['status']='PASS' if report['independent'] and all(item['matched'] for item in report['independent']) else 'FAIL'
+        unchanged=research117.path_hash(candidate)==report['candidate_sha256']
+        report['candidate_unchanged']=unchanged
+        report['status']='PASS' if unchanged and report['independent'] and all(item['matched'] for item in report['independent']) else 'FAIL'
         return report
     except (OSError,ValueError,KeyError,execution11.Blocked,TimeoutError) as exc:
         report['status']='BLOCKED'

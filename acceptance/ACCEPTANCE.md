@@ -113,3 +113,27 @@ python3 acceptance/live_factory.py --live \
 資料，驗證實際 stdout、結果、主題限定工具與 execution receipt。
 只有 report.json status=PASS 算通過。BLOCKED 或 FAIL 不作為正式升級的依據。
 這是標準函式庫樣本驗收，不證明任意第三方套件或軟體可被自主安裝或操作。
+
+## v14 generated Tool Factory lifecycle (real model + Docker)
+
+This gate differs from the prewritten factory fixture. A real model creates
+`factory.json` from a blank workspace. Its registered acceptance must use
+the syntax gate only, then the separate test registry runs Docker review,
+independent inputs, approved supervisor execution and revocation. A queued
+binding must be rejected after revocation without launching the tool again.
+`--live` authorizes real model usage and approval in the disposable test
+registry only; no production tool is installed.
+
+```bash
+cd ~/DuoAI-dev
+env -u DUO_MEMORY_ROOT -u DUO_MEMORY_AUTOSYNC -u DUO_ARENA_ROUTING \
+  DUO_RUNTIME=local DUO_NATIVE_EDIT=0 \
+  .venv/bin/python acceptance/live_generated_factory.py --live \
+  --provider o --model gpt-6.2-sol --timeout 900 \
+  --output "$HOME/DuoAI-acceptance/generated-factory-$(date +%Y%m%d-%H%M%S)"
+```
+
+PASS requires actual candidate evidence and all 11 lifecycle checks; no
+additional model calls occur during independent verification. Docker must
+already be installed and have `python:3.12-slim`. No auto-install, network
+access for generated code, production registry writes or deployment.
