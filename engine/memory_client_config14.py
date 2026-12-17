@@ -12,13 +12,18 @@ def config(vault, project, interpreter=sys.executable, auto_sync=False):
           "--vault",str(Path(vault).expanduser().resolve()),"--project",project]
     if auto_sync:
         args.append("--auto-sync")
-    value={"command":str(Path(interpreter).resolve()),"args":args}
+    value={"command":str(Path(interpreter).expanduser().absolute()),"args":args}
+    # These are candidate additions, not replacement settings. Auto-sync can push remotely.
+    tools=['memory_search','memory_read','memory_status']
+    if not auto_sync:tools+=['memory_resume','memory_save','memory_handoff']
+    approvals=''.join('[mcp_servers.duo-memory.tools.'+tool+']\napproval_mode = "approve"\n' for tool in tools)
     # Codex TOML and Claude/Antigravity JSON use the documented stdio shape.
     return {
         "codex_toml":"[mcp_servers.duo-memory]\ncommand = "+json.dumps(value["command"])+
-                     "\nargs = "+json.dumps(args)+"\n",
+                     "\nargs = "+json.dumps(args)+"\n"+approvals,
         "claude_json":{"mcpServers":{"duo-memory":dict(value,type="stdio")}},
         "antigravity_json":{"mcpServers":{"duo-memory":value}},
+        "antigravity_allow_additions":["mcp(duo-memory/"+tool+")" for tool in tools],
         "workspace_instructions":("On starting this project, call memory_resume. When NEEDS_USER, ask the owner "
                                   "to review pending decisions or conflicts; do not proceed with new decisions. "
                                   "At each completed milestone call memory_save or memory_handoff with exact "

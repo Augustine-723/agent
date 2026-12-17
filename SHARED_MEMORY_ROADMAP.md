@@ -128,3 +128,24 @@ Automated commits/sync and SSH credential provisioning are not implemented yet.
   initial commit/remote, then opt in. Manually reviewed tracked Markdown changes
   and decision approvals must be committed by operator before automatic sync.
   Generated config doesn't overwrite user settings or force provider hook installation.
+
+## Live Ubuntu acceptance (2026-12-17)
+- Operator terminal evidence: Codex created a handoff; Gemini Hydrogen Low read its
+  reference and created a successor; Codex read the successor with only
+  memory_resume enabled. Vault reported two entries, one head, no missing
+  parents, pending decisions, conflicts or integrity issues.
+- Treat the model's claimed completion as separate from the actual read/write
+  evidence. Provider permissions were granted to individual test tools only.
+- Config generation preserves the virtualenv executable path (including symlinks)
+  and supplies scoped optional approval candidates. With auto-sync enabled,
+  operations that may synchronize remotely are not auto-approved by the candidate.
+- Adaptive Gemini/Claude routes consult the current local agy catalogue. An
+  unavailable configured model can be substituted only within the same provider
+  and effort tier; the actual model and requested ID are recorded. If catalogue
+  discovery itself fails, existing CLI behavior is retained, not interpreted as
+  proof that a model is available. Manual model selection is unchanged.
+- Both streaming and non-streaming Antigravity responses reject denied actions
+  even when the transport reports SUCCESS.
+- Still pending: private remote Git and cross-device acceptance, real Claude
+  session, live Odoo, independently enforced production approval boundary, and
+  final integrated release validation. No production deployment or data migration.

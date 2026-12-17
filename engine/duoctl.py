@@ -63,6 +63,7 @@ def parser():
     ci.add_argument('--required',action='append',required=True)
     ci.add_argument('--repair',action='store_true',help='允許失敗時排入本機自主修復（消耗模型額度）')
     sub.add_parser('discover',help='檢查 PATH 中的軟體，不啟動程序、不安裝')
+    sub.add_parser('agy-models',help='讀取本機 Antigravity 模型清單，不呼叫模型')
     for name in ('codebase-status','codebase-index','codebase-list','codebase-search'):
         p=sub.add_parser(name,help='使用已安裝的本機 codebase-memory-mcp；不自動安裝')
         p.add_argument('topic')
@@ -99,6 +100,11 @@ def run(argv=None, *, base=BASE):
             raise ValueError('不可混用開發模式與自訂 API 位址')
         port=studio.configure_development(path,port)
         base=f'http://127.0.0.1:{port}'
+    if name=='agy-models':
+        import accounts
+        result=accounts.agy_models()
+        if result is None:raise ValueError('無法確認本機 Antigravity 模型清單')
+        return result
     if name=='workspace-set':
         return request('/workspace11',{'action':'configure','topic':args['topic'],
                        'settings':{'path':args['path']}},base)

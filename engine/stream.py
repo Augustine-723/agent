@@ -1,4 +1,5 @@
 import json,threading,subprocess,os,signal
+from accounts import agy_result
 def run(cmd,data,cwd,env,provider,emit):
     """Only forward answer text. Never forward raw events, tool traces or reasoning."""
     argv=cmd+(['--json','-'] if provider=='o' else [])
@@ -36,8 +37,9 @@ def run(cmd,data,cwd,env,provider,emit):
                     step=event.get('step_update') or {}
                     if step.get('step_type')=='agent_response' and step.get('text_delta'):emit({'delta':step['text_delta']})
                 elif event.get('event')=='result':
-                    r=event['result']
-                    if r.get('status')=='SUCCESS':end=r.get('response','')
+                    end=agy_result(event.get('result'))
+                elif 'event' not in event and 'status' in event:
+                    end=agy_result(event)
             if proc.wait() or not end.strip():raise ValueError('CLI 未回傳完整答案。請核對登入、額度、模型及 CLI 版本。')
             return end.strip()
         finally:

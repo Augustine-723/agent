@@ -31,6 +31,48 @@ def resolve(provider):
         cmd=[shutil.which('node'),js]
     return tool,cmd,env
 
+def agy_models():
+    """Read the current CLI catalogue without a model request; None means unknown."""
+    try:
+        _,cmd,env=resolve('g')
+        with tempfile.TemporaryDirectory() as folder:
+            result=checked_run(cmd+['models'],capture_output=True,cwd=folder,env=env,
+                               timeout=20,phase='模型清單查詢')
+        if result.returncode:return None
+        rows=[]
+        for line in result.stdout.decode(errors='replace').splitlines():
+            line=re.sub(r'\x1b\[[0-9;]*m','',line).strip()
+            match=re.fullmatch(r'((?:gemini|claude)-[A-Za-z0-9._-]+)\s+(.+)',line)
+            if match and match[1] not in rows:rows.append(match[1])
+        return rows or None
+    except (ValueError,OSError,subprocess.SubprocessError):
+        return None
+
+
+def available_model(provider, requested):
+    """Adaptive routes may substitute only the same provider and effort tier."""
+    if provider not in ('g','c'):return requested
+    catalogue=agy_models()
+    if catalogue is None:return requested
+    prefix='gemini-' if provider=='g' else 'claude-'
+    models=[model for model in catalogue if model.startswith(prefix)]
+    if requested in models:return requested
+    tier=requested.rsplit('-',1)[-1]
+    if tier in ('low','medium','high','xhigh'):
+        for model in models:
+            if model.endswith('-'+tier):return model
+    raise ValueError('目前 CLI 模型清單找不到指定模型或同推理等級的替代模型')
+
+
+def agy_result(result):
+    """A transport SUCCESS is not a successful tool/answer result."""
+    if not isinstance(result,dict):return ''
+    if result.get('denied_actions'):
+        raise ValueError('Antigravity 工具權限遭拒，未完成本步')
+    answer=result.get('response')
+    return answer if result.get('status')=='SUCCESS' and isinstance(answer,str) else ''
+
+
 def invoke_fable(model, prompt):
     _,cmd,env=resolve('f')
     if model!='fable' and not re.fullmatch(r'claude-fable-[A-Za-z0-9.-]+',model):
@@ -86,8 +128,9 @@ def invoke(provider,model='',prompt=None,emit=None,*,effort=None):
                 try:item=json.loads(line)
                 except ValueError:continue
                 if isinstance(item,dict) and item.get('event')=='result':
-                    r=item['result']
-                    if r.get('status')=='SUCCESS':answer=r.get('response','')
+                    answer=agy_result(item.get('result'))
+                elif isinstance(item,dict) and 'event' not in item and 'status' in item:
+                    answer=agy_result(item)
         if (rc or not answer.strip()) and re.search(QUOTA_ERROR,diagnostic,re.I):
             raise Exhausted('CLI 回報額度或速率限制')
         if rc or not answer.strip():raise ValueError(tool+' 沒有完成，請檢查帳號額度、CLI 版本、模型及沙箱支援，或手動轉貼')

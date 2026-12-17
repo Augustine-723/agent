@@ -1189,6 +1189,11 @@ def call_assistant_model(record, provider, question, title):
     assistant=record['assistant118']
     route=model_identity(record,provider)
     model,effort=route['model'],route['effort']
+    if assistant.get('adaptive') and provider in ('g','c'):
+        actual=accounts.available_model(provider,model)
+        if actual!=model:
+            route['requested_model']=model
+            route['model']=model=actual
     assistant['model_route']=route
     if assistant.get('adaptive') and herdr14.enabled():
         try:
