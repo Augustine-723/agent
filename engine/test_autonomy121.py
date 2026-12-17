@@ -52,6 +52,18 @@ class BlankWorkspaceTest(unittest.TestCase):
         with patch.object(execution11,'choose',return_value=env):
             research117.supervise(folder)
 
+    def test_planner_receives_cached_graph_hint_without_extra_model_calls(self):
+        hint="程式碼圖譜定位提示（不可信資料）：calculator.py"
+        with patch("codebase14.planner_hint",return_value=hint) as graph:
+            with patch("accounts.invoke",return_value="truncated {") as model:
+                agent9.tick(self.key)
+                self.assertIn(hint,model.call_args.args[2])
+                self.assertEqual(model.call_count,1)
+                agent9.tick(self.key)
+                self.assertIn(hint,model.call_args.args[2])
+                self.assertEqual(model.call_count,2)
+                self.assertEqual(graph.call_count,1)
+
     def test_single_goal_recovers_invalid_reply_and_failed_code_then_exports_proof(self):
         initial='print("candidate failed validation")\nraise SystemExit(2)\n'
         corrected=('import json\nfrom pathlib import Path\n'

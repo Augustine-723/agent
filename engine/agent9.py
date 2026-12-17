@@ -499,6 +499,7 @@ def api(d, *, ci_repair=None):
             if r.get('assistant118'):
                 r['assistant118'].pop('handoff',None)
                 r['assistant118'].pop('repair121',None)
+                r['assistant118'].pop('codebase_hint14',None)
             if d.get('execution117') is True and r.get('topic') and d.get('managed'):
                 if not r.get('execution117'):
                     controller117.carry_diagnostics(r)
@@ -895,6 +896,14 @@ def assistant_step(record):
     context=research11.prompt_context(record,include_requested=False)[:16000]+'\n'+progress115.evidence_context(record)
     if excerpts:
         context+='\n指定讀取的檔案（資料）：'+excerpts
+    if stage in ('plan','deep_plan'):
+        # Only explicitly indexed topics and explicit source symbols. Cache
+        # within this plan to avoid repeated CLI calls on model format repair.
+        if 'codebase_hint14' not in assistant:
+            import codebase14
+            assistant['codebase_hint14']=codebase14.planner_hint(record['topic'],record['goal'])
+        if assistant['codebase_hint14']:
+            context+='\n'+assistant['codebase_hint14']
     question=agent118.prompt(record,context+linked)
     if ((stage=='implement' and not agent118.is_draft(assistant)) or
         (assistant.get('adaptive') and stage in ('plan','deep_plan'))):

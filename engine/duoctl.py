@@ -65,10 +65,10 @@ def parser():
     ci.add_argument('--reproduce',action='append',default=[],help='修復必須執行的 Python argv JSON，可重複指定')
     sub.add_parser('discover',help='檢查 PATH 中的軟體，不啟動程序、不安裝')
     sub.add_parser('agy-models',help='讀取本機 Antigravity 模型清單，不呼叫模型')
-    for name in ('codebase-status','codebase-index','codebase-list','codebase-search'):
+    for name in ('codebase-status','codebase-index','codebase-list','codebase-search','codebase-trace'):
         p=sub.add_parser(name,help='使用已安裝的本機 codebase-memory-mcp；不自動安裝')
         p.add_argument('topic')
-        if name=='codebase-search':
+        if name in ('codebase-search','codebase-trace'):
             p.add_argument('project');p.add_argument('symbol')
     for name,help_text in [('factory-check','檢查候選結構與語法'),('factory-review','真實 Docker 測試，保存收據')]:
         p=sub.add_parser(name,help=help_text)

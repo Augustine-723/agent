@@ -137,3 +137,17 @@ PASS requires actual candidate evidence and all 11 lifecycle checks; no
 additional model calls occur during independent verification. Docker must
 already be installed and have `python:3.12-slim`. No auto-install, network
 access for generated code, production registry writes or deployment.
+
+## v14 Codebase Memory MCP planner hints
+
+Optional local integration. An operator explicitly indexes a bound workspace
+via `codebase-index TOPIC`; a successful structured receipt binds the graph
+project to the exact workspace path. Legacy indexes need one re-index before
+automatic hints can be used. The planner only queries when the goal contains an
+explicit identifier (e.g. calculate_total, Handler.foo). At most one identifier,
+one search and one depth-1 trace, timeout 8 seconds per call. Text is bounded
+and treated as untrusted, potentially stale context, not execution evidence.
+Failures fall back to the existing file index. No new model calls, indexing on
+task start, arbitrary graph queries or installation. No demonstrated token
+savings claim until a paired benchmark. Existing worker and verifier still
+use the normal source/verification workflow.
