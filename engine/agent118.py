@@ -7,6 +7,22 @@ import research117
 
 MAX_ATTEMPTS = 3
 MAX_REPAIRS = 2
+PLAN_INSTRUCTIONS_MAX = 1800
+PLAN_VERIFY_MAX = 1200
+
+
+def plan_text(data, field, limit, *, allow_list=False):
+    """Report the exact field, preserving all valid text rather than truncating it."""
+    value=data.get(field)
+    if allow_list and isinstance(value,list) and value and all(isinstance(item,str) and item.strip() for item in value):
+        value='\n'.join(item.strip() for item in value)
+    if not isinstance(value,str) or not value.strip():
+        raise ValueError(f'規劃欄位 {field} 必須是非空字串'+('或非空字串清單' if allow_list else ''))
+    value=value.strip()
+    if len(value)>limit:
+        raise ValueError(f'規劃欄位 {field} 長度 {len(value)} 字元，超過 {limit} 字元上限')
+    return value
+
 IMPLEMENTATION = ('Ponytail：優先重用現有程式、資料與測試。採用能驗證目標的最小變更。'
                   '結論先交代結果，再列數字、證據範圍與一個下一步。')
 
@@ -57,7 +73,10 @@ def prompt(record, project_context):
                 '兩段 ChatGPT 歷史的規格確實衝突時，再填 "history_conflict":true，問題要列清楚不同版本。'
                 '若本工作已有使用者的確認，依該確認規劃。'
                 '\n若已明確，回傳 {"action":"plan","reason":"為何選這個最小方案","target_files":["run.py"],'
-                '"instructions":"實作方式與限制","verify_commands":[["python","run.py"]],"verify":"通過條件"}。'
+                '"deliverable":"execution","instructions":"實作方式與限制","verify_commands":[["python","run.py"]],"verify":"通過條件"}。'
+                f'instructions 必填，1–{PLAN_INSTRUCTIONS_MAX} 字元；verify 必填，1–{PLAN_VERIFY_MAX} 字元，'
+                '兩者優先使用字串，也接受非空字串清單。verify 表述可檢查的通過條件，勿貼完整程式。'
+                'verify_commands 必填 1 至 8 個 argv 陣列（文字草稿除外）。'
                 'target_files 只列允許變更的路徑，純驗證可為空。verify_commands 使用 Duo 支援的工作區 Python argv 或已登記 tool argv。'
                 '若交付物是純文字（如課業整理、摘要、信件草稿），使用 deliverable:"draft" 以及空白的兩個清單 []，'
                 '仍填 instructions 與 verify。若使用者要求外部傳送，只能先準備草稿，交由使用者自行處理。只輸出 JSON。')
@@ -89,8 +108,8 @@ def decision(record, data, reason):
     if action=='clarify':
         if len(assistant['answers'])>=4:
             raise ValueError('請用已保存答覆提出最小計畫，或記錄具體阻塞')
-        question=research117.text(data.get('question'),400)
-        recommendation=research117.text(data.get('recommendation'),400)
+        question=plan_text(data,'question',400)
+        recommendation=plan_text(data,'recommendation',400)
         conflict=data.get('history_conflict') is True
         if conflict:
             import studio, chat_history
@@ -112,8 +131,8 @@ def decision(record, data, reason):
         raise ValueError('請列 1 到 8 個 verify_commands')
     deep_plan=assistant['stage']=='deep_plan'
     review_required=deep_plan or data.get('independent_review') is True
-    plan={'instructions':research117.text(data.get('instructions'),1800),
-          'verify':research117.text(data.get('verify'),300),
+    plan={'instructions':plan_text(data,'instructions',PLAN_INSTRUCTIONS_MAX,allow_list=True),
+          'verify':plan_text(data,'verify',PLAN_VERIFY_MAX,allow_list=True),
           'target_files':targets,'deliverable':deliverable,
           'verify_commands':[research117.command(argv) for argv in commands],
           'rationale':reason[:600], 'independent_review':review_required}

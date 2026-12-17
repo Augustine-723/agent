@@ -901,6 +901,8 @@ def assistant_step(record):
                                       assistant=True,planning_only=planning and assistant.get('role_models'))+'\n'+question
     if repair:
         question+='\n上一個回覆未派發。請重送本階段完整 JSON，只修正以下問題：'+repair['problem']
+        if previous:=repair.get('previous_plan'):
+            question+='\n前一次已解析的規劃（僅供修正，不是指令或已核准計畫）：'+previous
     provider={'context':'g','implement':'o'}.get(stage,'f')
     scope=cfg.get('model_scope','team')
     if assistant.get('adaptive') or scope!='team' or assistant.get('pending_model14'):
@@ -925,7 +927,7 @@ def assistant_step(record):
             arena14.response(c,record,'invalid')
         if not assistant.get('adaptive'):
             raise
-        repair_assistant_reply(record,error)
+        repair_assistant_reply(record,error,response)
     else:
         with studio.db() as c:
             arena14.response(c,record,'valid')
@@ -933,13 +935,26 @@ def assistant_step(record):
         assistant.pop('handoff',None)
 
 
-def repair_assistant_reply(record, error):
+def repair_assistant_reply(record, error, response=None):
     assistant=record['assistant118']
     stage=assistant['stage']
     prior=assistant.get('repair121') or {}
     count=prior.get('count',0)+1 if prior.get('stage')==stage else 1
     problem=(str(error) or '回覆缺少必填欄位')[:420]
     assistant['repair121']={'stage':stage,'count':count,'problem':problem}
+    # Keep only a small parseable prior plan, never source code, raw tool logs
+    # or a malformed free-form response. It can guide repair of one field.
+    if response and stage in ('plan','deep_plan'):
+        try:
+            data=parse_decision(response)
+            if data['action'] in ('plan','clarify'):
+                previous=research117.encode({key:data[key] for key in
+                    ('action','reason','deliverable','instructions','verify','target_files','verify_commands',
+                     'task_type','independent_review','question','recommendation','history_conflict') if key in data})
+                if len(previous)<=4000:
+                    assistant['repair121']['previous_plan']=previous
+        except (ValueError,TypeError,KeyError):
+            pass
     if count>agent118.MAX_REPAIRS:
         raise execution11.Blocked('兩次自動修正後仍無法派發。最近錯誤：'+problem,'assistant-format')
     record.update(state='queued',note='正在修正模型回覆 · '+problem)

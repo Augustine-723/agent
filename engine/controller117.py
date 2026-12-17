@@ -123,8 +123,11 @@ def prompt(owner, *, review_stage=None, inline_plan=False, assistant=False, plan
     import tools14,factory14
     instructions+='\n主機 PATH 已發現軟體（僅存在性，未驗證功能與權限）：'+engine.encode([r['name'] for r in factory14.discover() if r['state']=='DISCOVERED'])
     instructions+='\n已註冊工具（只用列出的 argv；輸出須列入 expected_artifacts）：'+engine.encode(tools14.catalogue(studio.ROOT,owner['topic']))[:9000]
-    instructions+='\n工具可讀取工作副本或使用已核准固定 HTTPS JSON 端點。缺工具時可提出 recipe JSON，使用 recipe.validate；核准由使用者在主機 CLI 完成。'
-    instructions+='\n若缺少可重用 JSON 資料工具，可生成 factory.json：{id:"factory.name",description,program,cases:[{input,expected},...]}。program 為 Python 標準庫程式，讀取 argv[1] JSON 並僅將 JSON 輸出 stdout。2 至 6 組不同測資，使用 factory.validate 做語法與規格檢查；真正 Docker 測試與核准由操作者執行，未核准不算已安裝。'
+    if planning_only:
+        instructions+='\n只在確有必要時規劃新工具；實作階段才提供建立及驗證規格。'
+    else:
+        instructions+='\n工具可讀取工作副本或使用已核准固定 HTTPS JSON 端點。缺工具時可提出 recipe JSON，使用 recipe.validate；核准由使用者在主機 CLI 完成。'
+        instructions+='\n若缺少可重用 JSON 資料工具，可生成 factory.json：{id:"factory.name",description,program,cases:[{input,expected},...]}。program 為 Python 標準庫程式，讀取 argv[1] JSON 並僅將 JSON 輸出 stdout。2 至 6 組不同測資，使用 factory.validate 做語法與規格檢查；真正 Docker 測試與核准由操作者執行，未核准不算已安裝。'
     if owner.get('diagnostic117',0)>=policy['diagnostic_limit']:
         instructions+=' 已達純診斷上限，本輪須提交可執行的實驗方案或可查核的阻塞理由。'
     if review_stage in ('diagnose','challenge'):

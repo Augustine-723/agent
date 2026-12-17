@@ -64,6 +64,40 @@ class AdaptiveWorkflowTest(unittest.TestCase):
             fable.assert_not_called()
         self.assertEqual(self.state(key)['state'],'done')
 
+    def test_plan_field_repair_preserves_previous_valid_fields(self):
+        key=self.new_job()
+        plan={'action':'plan','reason':'明確的工作','deliverable':'execution',
+              'instructions':'僅使用標準函式庫','target_files':['run.py'],
+              'verify_commands':[['python','run.py','input.json']]}
+        with patch('accounts.invoke',return_value=json.dumps(plan)) as first:
+            agent9.tick(key)
+            self.assertIn('verify 必填',first.call_args.args[2])
+            self.assertIn('1200',first.call_args.args[2])
+        state=self.state(key)
+        self.assertIsNone(state['assistant']['plan'])
+        repair=state['assistant']['repair121']
+        self.assertIn('verify',repair['problem'])
+        self.assertEqual(json.loads(repair['previous_plan'])['verify_commands'],plan['verify_commands'])
+        corrected={**plan,'verify':['檢查輸出','確認資料未覆寫']}
+        with patch('accounts.invoke',return_value=json.dumps(corrected)) as second:
+            agent9.tick(key)
+            self.assertIn('前一次已解析的規劃',second.call_args.args[2])
+            self.assertIn('input.json',second.call_args.args[2])
+        state=self.state(key)
+        self.assertEqual(state['assistant']['stage'],'implement')
+        self.assertEqual(state['assistant']['plan']['verify'],'檢查輸出\n確認資料未覆寫')
+        self.assertNotIn('repair121',state['assistant'])
+
+    def test_plan_verify_length_is_explicit_and_not_truncated(self):
+        import agent118
+        self.assertEqual(agent118.plan_text({'verify':'a'*400},'verify',agent118.PLAN_VERIFY_MAX,
+                                           allow_list=True),'a'*400)
+        for value in ('a'*1201,{'wrong':'format'},[],['ok',3],None):
+            with self.assertRaisesRegex(ValueError,'verify'):
+                agent118.plan_text({'verify':value},'verify',agent118.PLAN_VERIFY_MAX,allow_list=True)
+        with self.assertRaisesRegex(ValueError,'instructions'):
+            agent118.plan_text({},'instructions',agent118.PLAN_INSTRUCTIONS_MAX,allow_list=True)
+
     def test_private_timeout_is_not_quota_and_preserves_plan(self):
         workspace11.configure('project',{'model_scope':'o'})
         key=self.new_job()
