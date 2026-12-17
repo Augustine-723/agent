@@ -1283,9 +1283,13 @@ async function loadArena14(){
   status.textContent=(data.enabled?'自適應路由啟用':'觀察模式 · 使用既有分工')+' · '+(data.rows.length?'以下為本主題觀察紀錄，非公平盲測排名':'尚無模型實測紀錄')
   for(const item of data.rows.slice(0,60)){
    const block=document.createElement('p')
+   const profiles=Object.entries(item.risk_task_types||{}).map(([risk,types])=>{
+    const counts=Object.values(types).reduce((a,t)=>[a[0]+(t.accepted||0),a[1]+(t.accepted||0)+(t.failed||0)],[0,0])
+    return (risk==='durable'?'持久／並行':'一般')+' '+counts[0]+' / '+counts[1]
+   })
    block.textContent=[item.model||'CLI 預設',item.effort,item.stage,
       '驗收 '+(item.execution.accepted||0)+' / '+item.evidence_count,
-      '格式 '+(item.responses.valid||0)+' / '+item.format_count].filter(Boolean).join(' · ')
+      ...profiles,'格式 '+(item.responses.valid||0)+' / '+item.format_count].filter(Boolean).join(' · ')
    panel.append(block)
   }
  }catch(e){if(current===topic)status.textContent='無法取得模型紀錄'}

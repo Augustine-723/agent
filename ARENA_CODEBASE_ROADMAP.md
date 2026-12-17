@@ -95,3 +95,23 @@ FAIL for this additional profile is not a revocation of the original PASS.
 No new model usage, database writes, automatic ranking or approval. Three
 trials of one candidate are not three independent model generations; retain
 the existing minimum matched-run requirement and routing policy.
+
+
+## Risk-aware comparable evidence
+Plans may declare risk_profile=durable for persistent state, background
+services, concurrent writes or recovery, with a task_type and corresponding
+verification commands. The existing verified command contract remains
+authoritative; the profile is a planner classification, not a security
+boundary or proof that its tests cover all reliability risks. Deep planning
+cannot silently downgrade a durable plan. Independent review remains governed
+by the existing decision policy; the profile alone does not add model calls.
+Persist the classification with the Arena route on the execution task. Use
+the existing task_type column with a reserved suffix for durable observations;
+no database migration or new table. Legacy and unspecified evidence stays in
+the standard cohort. The report exposes risk_task_types, and the old
+task_types view is standard-only. Ranking requires at least five matching
+execution attempts per route, within the same topic, task type, risk profile,
+stage and model identity. It does not import the offline benchmark as live
+routing observations or assert universal model superiority. Extend generic
+coverage checking in a future gate; the four-step reliability probe remains
+a separate explicitly selected benchmark.

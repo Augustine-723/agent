@@ -22,9 +22,9 @@ class ArenaTests(unittest.TestCase):
         self.o=route()
         self.g=route("g","gemini-4-neon-high",None)
 
-    def event(self,i,r,passed,topic="project",task_type="code_change"):
+    def event(self,i,r,passed,topic="project",task_type="code_change",risk="standard"):
         task={"id":i,"topic":topic,"arena_route":r,"status":"ACCEPTED" if passed else "FAILED",
-              "spec":{"task_type":task_type},"validation":{"valid":passed}}
+              "spec":{"task_type":task_type},"validation":{"valid":passed},"arena_risk":risk}
         return arena14.execution(self.c,task,{"steps":[{"exit":0 if passed else 1}]})
 
     def test_only_real_validation_and_idempotency(self):
@@ -48,6 +48,40 @@ class ArenaTests(unittest.TestCase):
         self.assertEqual(arena14.rank(self.c,"project","implement",[self.o,self.g],task_type="code_change"),[self.g,self.o])
         self.assertEqual(arena14.rank(self.c,"project","plan",[self.o,self.g],task_type="code_change"),[self.o,self.g])
         self.assertEqual(arena14.rank(self.c,"project","implement",[self.o,route("g","",None)],task_type="code_change")[0],self.o)
+
+    def test_durable_evidence_is_not_pooled_with_standard(self):
+        routes=[self.o,self.g]
+        for i in range(5):
+            self.event("s-o"+str(i),self.o,False)
+            self.event("s-g"+str(i),self.g,True)
+        self.assertEqual(arena14.rank(self.c,"project","implement",routes,task_type="code_change"),routes[::-1])
+        self.assertEqual(arena14.rank(self.c,"project","implement",routes,task_type="code_change",risk_profile="durable"),routes)
+        for i in range(5):
+            self.event("d-o"+str(i),self.o,False,risk="durable")
+            if i<4:
+                self.event("d-g"+str(i),self.g,True,risk="durable")
+        self.assertEqual(arena14.rank(self.c,"project","implement",routes,task_type="code_change",risk_profile="durable"),routes)
+        self.event("d-g4",self.g,True,risk="durable")
+        self.assertEqual(arena14.rank(self.c,"project","implement",routes,task_type="code_change",risk_profile="durable"),routes[::-1])
+        row=next(x for x in arena14.report(self.c,"project") if x["provider"]=="g")
+        self.assertEqual(row["risk_task_types"]["durable"]["code_change"],{"accepted":5})
+        self.assertEqual(row["task_types"]["code_change"],{"accepted":5})
+
+    def test_plan_validates_profile_and_does_not_downgrade_deep_plan(self):
+        import agent118
+        record={"assistant118":agent118.start(adaptive=True)}
+        plan=dict(action="plan",instructions="保留資料",verify="重啟與並行測試",target_files=["run.py"],
+                  verify_commands=[["python","run.py"]],task_type="code_change",
+                  risk_profile="durable",independent_review=True)
+        with self.assertRaises(ValueError):
+            agent118.decision(record,dict(plan,risk_profile="unlimited"),"fixture")
+        with self.assertRaises(ValueError):
+            agent118.decision(record,{k:v for k,v in plan.items() if k!="task_type"},"fixture")
+        agent118.decision(record,plan,"fixture")
+        self.assertEqual(record["assistant118"]["stage"],"deep_plan")
+        agent118.decision(record,dict(plan,risk_profile="standard"),"fixture")
+        self.assertEqual(record["assistant118"]["plan"]["risk_profile"],"durable")
+        self.assertEqual(record["assistant118"]["stage"],"implement")
 
     def test_format_is_not_evidence(self):
         record={"topic":"project","calls":1,"assistant118":{"model_route":self.o},"id":"job"}

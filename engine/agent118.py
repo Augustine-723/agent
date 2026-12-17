@@ -3,6 +3,7 @@ import json
 import uuid
 
 import research117
+import arena14
 
 
 MAX_ATTEMPTS = 3
@@ -66,6 +67,7 @@ def prompt(record, project_context):
             base+='需要查閱索引內的檔案時，回傳 {"action":"read","reason":"需要確認的內容","paths":["相對路徑"]}。'
             if assistant.get('role_models'):
                 base+='只提交清楚的計畫與可執行的驗收指令；程式碼由獨立實作階段完成。可指定 task_type 為本次任務種類，供同類實驗路由。'
+                base+='可選 risk_profile: "standard"（一般）或 "durable"（持久資料、並行寫入、背景服務或恢復）。durable 的 verify 應寫明適用的重啟、重複執行、並行或失敗恢復驗收，verify_commands 須有實際測試；重大決策才要求獨立審查。'
             else:
                 base+='對小型且已明確的程式工作，可在合法 plan JSON 附加 implementation:{"task":{...},"changes":{...}}，直接送驗。'
         return (base+'\nGrill me：先從提供的專案資料找答案。只有使用者的選擇會改變做法時才追問，一次一題，附建議。'
@@ -140,6 +142,17 @@ def decision(record, data, reason):
         if data['task_type'] not in research117.TYPES or deliverable!='execution':
             raise ValueError('計畫 task_type 無效')
         plan['task_type']=data['task_type']
+    risk=data.get('risk_profile','standard')
+    if risk not in arena14.RISK_PROFILES or (deliverable=='draft' and risk!='standard'):
+        raise ValueError('計畫 risk_profile 無效')
+    if deep_plan and (assistant.get('plan') or {}).get('risk_profile')=='durable':
+        if deliverable!='execution':
+            raise ValueError('深度規劃不可將 durable 執行計畫改成純草稿')
+        risk='durable'
+    if risk=='durable':
+        if not plan.get('task_type'):
+            raise ValueError('durable 計畫必須指定 task_type')
+        plan['risk_profile']=risk
     assistant.update(plan=plan,stage='deep_plan' if assistant.get('adaptive') and review_required and not deep_plan else 'implement')
     return ('已保存計畫',plan['verify'])
 

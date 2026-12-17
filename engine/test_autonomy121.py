@@ -71,6 +71,7 @@ class BlankWorkspaceTest(unittest.TestCase):
                   resource_budget={'timeout_s':10,'device':'cpu'})
         plan=dict(action='plan',reason='集中一個檔案',instructions='產出結果並核對',verify='passed 為 1',
                   target_files=['run.py'],verify_commands=spec['commands'],
+                  task_type='code_change',risk_profile='durable',
                   implementation={'task':spec,'changes':{'files':{'run.py':initial}}})
         with patch('accounts.invoke',return_value=json.dumps(plan)) as invoke:
             agent9.tick(self.key)
@@ -101,6 +102,7 @@ class BlankWorkspaceTest(unittest.TestCase):
         arena=agent9.api({'action':'arena-report','topic':self.topic})['rows']
         implement=next(row for row in arena if row['stage']=='implement')
         self.assertEqual(implement['execution'],{'accepted':1,'failed':1})
+        self.assertEqual(implement['risk_task_types']['durable']['code_change'],{'accepted':1,'failed':1})
         self.assertEqual(implement['responses']['valid'],2)
         self.assertEqual(final['experiment117']['status'],'ACCEPTED')
         self.assertTrue(final['experiment117']['validation']['valid'])

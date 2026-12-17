@@ -184,6 +184,7 @@ def register(owner,data,provider):
         route=assistant.get('model_route') or {}
         if route.get('provider')==provider and route.get('stage')=='implement':
             task['arena_route']={key:route.get(key) for key in ('provider','model','effort','stage')}
+            task['arena_risk']=(assistant.get('plan') or {}).get('risk_profile','standard')
             engine.save(c,task)
         if blocked:
             task['inputs_pending']=True

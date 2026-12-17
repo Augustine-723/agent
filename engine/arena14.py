@@ -6,6 +6,14 @@ import time
 MIN_MATCHED_RUNS=5
 PROVIDERS=("o","g","c","f")
 STAGES=("context","plan","deep_plan","implement","review")
+RISK_PROFILES=("standard","durable")
+
+
+def risk_cohort(task_type, profile="standard"):
+    # Keep old evidence readable; the suffix separates new durable tasks.
+    if profile not in RISK_PROFILES:
+        raise ValueError("invalid Arena risk profile")
+    return task_type if profile=="standard" else task_type+"@durable"
 
 
 def enabled():
@@ -78,7 +86,7 @@ def execution(c, task, live):
             return False
     return observation(c,"execution:"+task["id"],task["topic"],route,"execution",
                        "accepted" if task["status"]=="ACCEPTED" else "failed",
-                       task["spec"]["task_type"],task["id"])
+                       risk_cohort(task["spec"]["task_type"],task.get("arena_risk","standard")),task["id"])
 
 
 def report(c,topic):
@@ -90,11 +98,15 @@ def report(c,topic):
     for p,m,e,s,k,o,t,n in rows:
         key=(p,m,e,s)
         item=groups.setdefault(key,dict(provider=p,model=m or None,effort=e or None,stage=s,
-                                         responses={},execution={},task_types={}))
+                                         responses={},execution={},task_types={},risk_task_types={}))
         bucket=item["responses"] if k=="response" else item["execution"]
         bucket[o]=bucket.get(o,0)+n
         if k=="execution":
-            item["task_types"].setdefault(t,{})[o]=n
+            task_type, _, suffix=t.partition("@")
+            profile=suffix or "standard"
+            item["risk_task_types"].setdefault(profile,{}).setdefault(task_type,{})[o]=n
+            if profile=="standard":
+                item["task_types"].setdefault(task_type,{})[o]=n
     for item in groups.values():
         runs=item["execution"]
         n=sum(runs.values())
@@ -106,7 +118,7 @@ def report(c,topic):
     return list(groups.values())
 
 
-def rank(c, topic, stage, routes, *, task_type=None):
+def rank(c, topic, stage, routes, *, task_type=None, risk_profile="standard"):
     """Only reorder when every candidate has enough same-topic, same-type evidence.
     Production outcomes are observational, not randomized Arena results.
     """
@@ -119,7 +131,7 @@ def rank(c, topic, stage, routes, *, task_type=None):
         if not keys or not keys[1]:
             return routes
         item=reports.get((keys[0],keys[1],keys[2] or None,keys[3]))
-        runs=(item or {}).get("task_types",{}).get(task_type,{})
+        runs=(item or {}).get("risk_task_types",{}).get(risk_profile,{}).get(task_type,{})
         n=sum(runs.values())
         if n<MIN_MATCHED_RUNS:
             return routes

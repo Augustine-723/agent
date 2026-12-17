@@ -950,7 +950,7 @@ def repair_assistant_reply(record, error, response=None):
             if data['action'] in ('plan','clarify'):
                 previous=research117.encode({key:data[key] for key in
                     ('action','reason','deliverable','instructions','verify','target_files','verify_commands',
-                     'task_type','independent_review','question','recommendation','history_conflict') if key in data})
+                     'task_type','risk_profile','independent_review','question','recommendation','history_conflict') if key in data})
                 if len(previous)<=4000:
                     assistant['repair121']['previous_plan']=previous
         except (ValueError,TypeError,KeyError):
@@ -1095,16 +1095,19 @@ def assistant_invoke(record, question, scope):
             with studio.db() as c:
                 confirmed=[x['provider'] for x in arena14.rank(c,record['topic'],stage,
                            [model_identity(record,p) for p in confirmed],
-                           task_type=(assistant.get('plan') or {}).get('task_type'))]
+                           task_type=(assistant.get('plan') or {}).get('task_type'),
+                           risk_profile=(assistant.get('plan') or {}).get('risk_profile','standard'))]
                 unknown=[x['provider'] for x in arena14.rank(c,record['topic'],stage,
                          [model_identity(record,p) for p in unknown],
-                         task_type=(assistant.get('plan') or {}).get('task_type'))]
+                         task_type=(assistant.get('plan') or {}).get('task_type'),
+                           risk_profile=(assistant.get('plan') or {}).get('risk_profile','standard'))]
             order=confirmed+unknown
             if stage in ('deep_plan','review') and 'f' in order and (independent or stage=='deep_plan'):
                 order=['f']+[p for p in order if p!='f']
             team=order+[p for p in team if p in failures]
             assistant['arena_choice']={'stage':stage,'eligible':confirmed+unknown,
-                                       'basis':'same-topic verified execution or default role order'}
+                                       'risk_profile':(assistant.get('plan') or {}).get('risk_profile','standard'),
+                                       'basis':'same-topic, same-risk verified execution or default role order'}
     provider=pending['provider'] if pending else next((p for p in team if p not in failures),None)
     if provider is None:
         if team and all(failures[p]=='quota' for p in team):
