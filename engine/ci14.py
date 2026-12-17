@@ -16,7 +16,7 @@ import workspace11
 
 SHA=re.compile(r"[0-9a-f]{40}")
 REPO=re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-FIELDS="number,url,state,isDraft,isCrossRepository,baseRefName,baseRefOid,headRefOid,statusCheckRollup,reviewDecision"
+FIELDS="number,url,state,isDraft,isCrossRepository,baseRefName,headRefOid,statusCheckRollup,reviewDecision"
 MAX_AGE=300
 
 
@@ -135,15 +135,35 @@ def query(binding,pr):
         raise ValueError("尚未安裝 gh；CI 未查詢")
     env={**{k:v for k,v in os.environ.items() if k not in ("GH_REPO","GH_HOST")},
          "GH_PROMPT_DISABLED":"1","GH_HOST":"github.com","GH_NO_UPDATE_NOTIFIER":"1"}
-    with tempfile.TemporaryFile() as output:
-        result=subprocess.run([binary,"pr","view",str(pr),"--repo","github.com/"+binding["repo"],
-                               "--json",FIELDS],stdout=output,stderr=subprocess.DEVNULL,
-                              env=env,timeout=30,check=False)
-        output.seek(0)
-        raw=output.read(256001)
-    if result.returncode or len(raw)>256000:
-        raise ValueError("GitHub CLI 未回傳可驗證 CI 資料")
-    return json.loads(raw)
+    def read(*args):
+        with tempfile.TemporaryFile() as output:
+            result=subprocess.run([binary,*args],stdout=output,stderr=subprocess.DEVNULL,
+                                  env=env,timeout=30,check=False)
+            output.seek(0)
+            raw=output.read(256001)
+        if result.returncode or len(raw)>256000:
+            raise ValueError("GitHub CLI 未回傳可驗證 CI 資料")
+        data=json.loads(raw)
+        if not isinstance(data,dict):
+            raise ValueError("GitHub CLI 回覆格式不完整")
+        return data
+
+    data=read("pr","view",str(pr),"--repo","github.com/"+binding["repo"],"--json",FIELDS)
+    # gh pr view does not expose baseRefOid on all supported CLI builds.
+    # REST provides the exact PR base and head, not merely a branch name.
+    info=read("api",f"repos/{binding['repo']}/pulls/{pr}")
+    base=info.get("base")
+    head=info.get("head")
+    if (not isinstance(base,dict) or not isinstance(head,dict) or
+        not isinstance(base.get("repo"),dict) or not isinstance(head.get("repo"),dict) or
+        base["repo"].get("full_name")!=binding["repo"] or head["repo"].get("full_name")!=binding["repo"] or
+        info.get("number")!=pr or info.get("html_url")!=data.get("url") or
+        info.get("state")!="open" or data.get("state")!="OPEN" or
+        base.get("ref")!=data.get("baseRefName") or head.get("sha")!=data.get("headRefOid") or
+        type(info.get("draft")) is not bool or info["draft"]!=data.get("isDraft") or
+        not isinstance(base.get("sha"),str) or not SHA.fullmatch(base["sha"])):
+        raise ValueError("GitHub PR 資料不一致；請重新查詢")
+    return {**data,"baseRefOid":base["sha"]}
 
 
 def refresh(topic,task,pr,base_branch,required):

@@ -35,6 +35,37 @@ class CI(unittest.TestCase):
         with self.assertRaises(ValueError):
             ci14.require_names([{}])
 
+    def test_query_cli_compatibility_and_cross_check(self):
+        b=binding()
+        data=payload(b,[dict(name="unit",status="COMPLETED",conclusion="FAILURE")])
+        data.pop("baseRefOid")
+        rest=dict(number=7,html_url=data["url"],state="open",draft=True,
+                  base=dict(ref="main",sha=b["base"],repo={"full_name":b["repo"]}),
+                  head=dict(sha=b["head"],repo={"full_name":b["repo"]}))
+
+        def query(info):
+            responses=iter([data,info])
+            def run(argv,stdout,**kwargs):
+                stdout.write(json.dumps(next(responses)).encode())
+                return type("Result",(),{"returncode":0})()
+            with patch.object(ci14.shutil,"which",return_value="/fixture/gh"),patch.object(ci14.subprocess,"run",side_effect=run) as call:
+                result=ci14.query(b,7)
+                self.assertNotIn("baseRefOid",call.call_args_list[0].args[0][-1])
+                self.assertEqual(call.call_args_list[1].args[0][1:],["api","repos/fixture/repo/pulls/7"])
+                return result
+
+        self.assertEqual(ci14.classify(b,7,"main",["unit"],query(rest))["status"],"FAIL")
+        self.assertEqual(ci14.classify(b,7,"main",["unit"],query({**rest,"base":{**rest["base"],"sha":"f"*40}}))["status"],"BLOCKED")
+        for changed in [
+            {**rest,"head":{**rest["head"],"sha":"f"*40}},
+            {**rest,"head":{**rest["head"],"repo":{"full_name":"other/repo"}}},
+            {**rest,"base":{**rest["base"],"ref":"other"}},
+            {**rest,"state":"closed"},
+            {**rest,"draft":False},
+        ]:
+            with self.assertRaises(ValueError):
+                query(changed)
+
     def test_failure_pending_cancel_and_duplicate_not_pass(self):
         b=binding()
         for conclusion,expected in [("FAILURE","FAIL"),("CANCELLED","PENDING"),
