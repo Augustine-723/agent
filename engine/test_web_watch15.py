@@ -185,5 +185,13 @@ class WebWatch15Tests(unittest.TestCase):
         self.assertEqual(calls, ['/usr/bin/codex', '/usr/bin/agy'])
 
 
+    def test_web_watch_uses_persistent_profile_config(self):
+        src = Path(__file__).resolve().parent / 'web_watch15.py'
+        text = src.read_text(encoding='utf-8')
+        self.assertIn('launch_persistent_context', text)
+        self.assertIn('chrome-profile', text)
+        self.assertIn('DUO_BROWSER_PROFILE', text)
+
+
 if __name__ == '__main__':
     unittest.main()

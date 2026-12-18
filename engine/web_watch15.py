@@ -170,19 +170,43 @@ def fetch_8591_listings(config):
     headless = (os.environ.get('DUO_BROWSER_HEADLESS', '1') != '0') and not display
     launch_env = {**os.environ, 'DISPLAY': display} if display else None
 
+    profile_dir = Path(os.environ.get('DUO_BROWSER_PROFILE') or (Path.home() / '.duo-research' / 'chrome-profile')).expanduser()
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    chrome_args = [
+        '--disable-blink-features=AutomationControlled',
+        '--no-sandbox',
+        '--window-size=1280,800',
+        '--no-first-run',
+        '--no-default-browser-check',
+    ]
+    ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            executable_path=chrome_path(),
-            headless=headless,
-            env=launch_env,
-            args=['--disable-blink-features=AutomationControlled', '--no-sandbox', '--window-size=1280,800'],
-        )
-        context = browser.new_context(
-            locale='zh-TW',
-            viewport={'width': 1280, 'height': 900},
-            user_agent='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        )
-        page = context.new_page()
+        browser = None
+        try:
+            context = pw.chromium.launch_persistent_context(
+                user_data_dir=str(profile_dir),
+                executable_path=chrome_path(),
+                headless=headless,
+                env=launch_env,
+                locale='zh-TW',
+                viewport={'width': 1280, 'height': 800},
+                user_agent=ua,
+                args=chrome_args,
+            )
+        except Exception:
+            browser = pw.chromium.launch(
+                executable_path=chrome_path(),
+                headless=headless,
+                env=launch_env,
+                args=chrome_args,
+            )
+            context = browser.new_context(
+                locale='zh-TW',
+                viewport={'width': 1280, 'height': 800},
+                user_agent=ua,
+            )
+        page = context.pages[0] if context.pages else context.new_page()
         try:
             for kw in keywords[:4]:
                 qs = urlencode({'ware_type': ware_type, 'search_key': kw, 'price_min': min_price, 'price_max': max_price})
@@ -246,7 +270,9 @@ def fetch_8591_listings(config):
                 if len(items) >= max_items:
                     break
         finally:
-            browser.close()
+            context.close()
+            if browser is not None:
+                browser.close()
     return items
 
 
