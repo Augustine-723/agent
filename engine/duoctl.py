@@ -87,7 +87,7 @@ def parser():
     sub.add_parser('schedule-list',help='列出 v15 持久化排程')
     s_add=sub.add_parser('schedule-add',help='新增或更新 v15 排程（collection/quota_monitor/ci_watch/training_monitor）')
     s_add.add_argument('id')
-    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor'))
+    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor','web_watch'))
     s_add.add_argument('topic')
     s_add.add_argument('--interval',type=int,default=900,help='執行間隔秒數（至少 60）')
     s_add.add_argument('--daily',default=None,help='每日固定時間 HH:MM（24 小時制）')
