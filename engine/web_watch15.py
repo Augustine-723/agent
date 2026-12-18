@@ -126,10 +126,16 @@ def _download_images(urls, dest_dir, limit=4):
         if not isinstance(url, str) or not url.startswith(('http://', 'https://')):
             continue
         ext = '.jpg'
-        for cand in ('.png', '.webp', '.jpeg', '.jpg'):
-            if cand in url.lower():
+        low = url.lower().split('?', 1)[0]
+        for cand in ('.webp', '.png', '.jpeg', '.jpg'):
+            if low.endswith(cand):
                 ext = cand
                 break
+        else:
+            for cand in ('.webp', '.png', '.jpeg', '.jpg'):
+                if cand in low:
+                    ext = cand
+                    break
         target = dest_dir / f'img_{idx}{ext}'
         req = Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36'})
         try:
@@ -206,10 +212,19 @@ def fetch_8591_listings(config):
                     has_affidavit = bool(re.search(r'(?:可提供(?:線上)?切結書|可簽切結)', body_text))
                     srv_m = re.search(r'伺服器\s*[:：]?\s*([^\n]{1,20})', body_text)
                     server = srv_m.group(1).strip() if srv_m else ''
-                    img_urls = page.eval_on_selector_all(
+                    raw_imgs = page.eval_on_selector_all(
                         'img',
-                        'els => els.map(e => e.currentSrc || e.src || "").filter(u => u.startsWith("http") && !u.includes("avatar") && !u.includes("icon"))'
+                        'els => els.map(e => ({w: e.naturalWidth || 0, h: e.naturalHeight || 0, src: e.currentSrc || e.src || ""}))'
                     )
+                    ware_imgs = [x['src'] for x in raw_imgs if 'uploadcdn.8591.com.tw/ware/' in x['src'] and x['w'] >= 400]
+                    if ware_imgs:
+                        img_urls = ware_imgs
+                    else:
+                        img_urls = [
+                            x['src'] for x in raw_imgs
+                            if x['src'].startswith('http') and x['w'] >= 400 and x['h'] >= 250
+                            and not any(bad in x['src'].lower() for bad in ('_nuxt', 'qrcode', 'logo', 'default-img', 'googlesyndication', 'avatar', 'icon'))
+                        ]
                     items.append({
                         'id': item_id,
                         'title': title,
