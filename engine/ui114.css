@@ -542,3 +542,12 @@
  html.zen15 #composerHint:empty{display:none}
  html.zen15 #composerHint{font-size:12px;color:var(--muted);margin:4px 4px 0}
 }
+
+@media screen {
+ .zen-back-btn15{
+  display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;
+  padding:6px 12px;min-height:34px;border-radius:999px;font-size:13px;font-weight:600;
+  background:var(--paper);border:1px solid var(--line);color:var(--accent);box-shadow:var(--shadow-sm);
+ }
+ .zen-back-btn15:hover{background:var(--tint);border-color:var(--focus)}
+}

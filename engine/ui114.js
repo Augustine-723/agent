@@ -187,8 +187,6 @@ async function flush114(topic){
 }
 async function start114(){
  if(!shared114)return
- const shell=document.querySelector('.layout')
- shell.inert=true
  const stored=parseStore114(cacheKey114,{})
  if(stored.book&&stored.revisions){
   book=Object.assign(Object.create(null),stored.book)
@@ -218,7 +216,6 @@ async function start114(){
   if(!Object.keys(book).length)createTopic('研究筆記 01','research-notebook-'+key114())
   else if(!book[current])selectTopic(Object.keys(book)[0])
  }
- finally{shell.inert=false}
  const cycle=async()=>{
   if(!document.hidden)await refresh114()
   poll114=setTimeout(cycle,busyChat114()?850:3500)
@@ -524,8 +521,43 @@ function initZenAgent15(){
   const sub=document.createElement('p')
   sub.id='zenHeroSub15'
   sub.className='zen-hero-sub zen-only15'
-  sub.textContent='直接輸入需求、貼上網址或拖入檔案，Duo 會自動決定直接回答或自主執行。'
+  sub.textContent='直接輸入需求、貼上網址或拖入檔案／ZIP，Duo 會自動安排並執行。'
   emptyLabel.after(sub)
+  const ideasBox=el('ideas')
+  if(ideasBox){
+   const starters=[
+    ['分析檔案 / ZIP','請幫我分析我附上的檔案或 ZIP，整理重點與下一步建議。'],
+    ['寫程式並驗證','請幫我寫一段可執行的程式並附上自動測試驗證結果。'],
+    ['整理進度與待辦','請幫我整理目前專案進度、待解問題與最優先的下一步。'],
+    ['規劃任務與分工','請幫我拆解這個目標的執行步驟與驗收條件：'],
+   ]
+   ideasBox.replaceChildren(...starters.map(([label,prompt])=>{
+    const b=document.createElement('button')
+    b.type='button'
+    b.dataset.idea=prompt
+    b.textContent=label
+    b.onclick=()=>{
+     const q=el('question')
+     if(!q)return
+     q.value=prompt
+     draft?.()
+     q.dispatchEvent(new Event('input'))
+     q.focus()
+    }
+    return b
+   }))
+  }
+ }
+ for(const tabId of ['usage','studio']){
+  const panel=el(tabId)
+  if(panel&&!panel.querySelector('.zen-back-btn15')){
+   const back=document.createElement('button')
+   back.type='button'
+   back.className='zen-back-btn15 zen-only15'
+   back.textContent='← 返回對話'
+   back.onclick=()=>goTab?.('talk')
+   panel.prepend(back)
+  }
  }
 
  const qBox=el('question')

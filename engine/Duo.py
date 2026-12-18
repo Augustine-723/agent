@@ -8,7 +8,7 @@ import io, base64, json, webbrowser, threading, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE=r"""<!doctype html><html lang="zh-Hant"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Duo · 研究室</title>
-<link rel=stylesheet href="./math/katex.min.css"><script src="./math/katex.min.js"></script><style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23146c53'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white'%3E%E2%97%88%3C/text%3E%3C/svg%3E"><link rel=stylesheet href="./math/katex.min.css"><script src="./math/katex.min.js" defer></script><style>
 pre,code{background:#e5eeed;color:#163c43;border-radius:6px;padding:2px 5px}pre{max-height:320px;overflow:auto;white-space:pre-wrap;padding:12px}input[type=checkbox]{width:auto}article div:empty{height:.65em}article h3{margin:8px 0}#lab{border-left:4px solid #197971}#meter{font-size:14px;color:#215f65}
 *{box-sizing:border-box}body{background:#f4f5f1;color:#192e32;font:16px/1.7 system-ui;margin:0}main{max-width:930px;margin:auto;padding:4vw}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #ccd5d2;padding-bottom:16px}strong{font-size:23px}small,summary{color:#466766}section,article,details{background:white;padding:20px;border-radius:17px;margin:15px 0;border:1px solid #dce2de}textarea,input,button,select{font:inherit;border:1px solid #ccd5d2;border-radius:10px;padding:9px;background:white;color:inherit}textarea{width:100%;resize:vertical;margin-bottom:10px}input{width:100%;margin:5px 0}button,summary{cursor:pointer}button:disabled{opacity:.45;cursor:default}#go{background:#125953;color:white;padding-inline:22px;margin-left:auto}article{white-space:pre-wrap;overflow-wrap:anywhere;border-left:5px solid #128370}article.g{border-color:#5269d4}article.s{background:#182f35;color:white}h2{margin:0 0 8px;font-size:16px}#status{color:#865023}h1{margin-bottom:0}label{flex:1;min-width:200px}
 #topics{max-width:100%}#intro{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:20px}#intro select{flex:1}#file{max-width:100%}#source{background:#edf5f2;padding:10px;white-space:pre-wrap}#pause{position:sticky;bottom:12px;box-shadow:0 6px 30px #213b3922;border:2px solid #237169}#manual{width:auto}button:hover{background:#e4f3ec}#go:hover{background:#193a37}#file::file-selector-button{border:0;background:#dcefe9;padding:8px;border-radius:6px}summary{font-weight:600}#privacy{display:block;margin:8px 0}article{max-height:60vh;overflow:auto} @media(max-width:600px){section,article,details{padding:12px}h1{font-size:25px}nav>*{max-width:100%}}
@@ -2279,7 +2279,7 @@ window.addEventListener?.('beforeunload',e=>{if(dirty){e.preventDefault();e.retu
  }
  if(typeof location!=='undefined'&&location.protocol!=='file:'){
  sync()
- setInterval(()=>{if(!document.hidden&&!busy)policy82().catch(()=>{})},10000)
+ setInterval(()=>{if(!document.hidden&&!busy&&!document.documentElement.classList.contains('zen15'))policy82().catch(()=>{})},10000)
  }
  })()
 ;(()=>{
@@ -2656,8 +2656,8 @@ async function loadInbox130(){
 }
 inboxPanel130.ontoggle=()=>{if(inboxPanel130.open)loadInbox130()}
 if(location.protocol!=='file:'){
- loadInbox130()
- setInterval(()=>{if(!document.hidden)loadInbox130()},20000)
+ if(!document.documentElement.classList.contains('zen15'))loadInbox130()
+ setInterval(()=>{if(!document.hidden&&!document.documentElement.classList.contains('zen15'))loadInbox130()},20000)
 }
 
 async function loadPreferences130(){
@@ -3713,9 +3713,13 @@ window.connectIntersection114=connectIntersection
 ;/* DUO114_JS */
 </script></html>"""
 
+import gzip, hashlib
 UI_ROOT=pathlib.Path(__file__).resolve().parent
 PAGE=PAGE.replace('/* DUO114_CSS */',(UI_ROOT/'ui114.css').read_text(encoding='utf-8'))
 PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8'))
+PAGE_BYTES=PAGE.encode('utf-8')
+PAGE_GZIP=gzip.compress(PAGE_BYTES,compresslevel=6)
+PAGE_ETAG='"'+hashlib.sha256(PAGE_BYTES).hexdigest()[:16]+'"'
 
 import accounts,research,engine,usage,workspace11,takeover12
 
@@ -3754,13 +3758,40 @@ class Handler(BaseHTTPRequestHandler):
         if not self._is_trusted_host(req_host) or not origin:return False
         if req_host==host:return origin=='http://'+host
         return origin=='https://'+req_host or origin=='http://'+req_host
+    def _send_page(self):
+        if self.headers.get('If-None-Match')==PAGE_ETAG:
+            self.send_response(304)
+            self.send_header('ETag',PAGE_ETAG)
+            self.send_header('Cache-Control','no-cache')
+            self.send_header('X-Frame-Options','DENY')
+            self.end_headers()
+            return
+        use_gzip='gzip' in (self.headers.get('Accept-Encoding') or '')
+        payload=PAGE_GZIP if use_gzip else PAGE_BYTES
+        self.send_response(200)
+        self.send_header('Content-Type','text/html; charset=utf-8')
+        self.send_header('Cache-Control','no-cache')
+        self.send_header('ETag',PAGE_ETAG)
+        self.send_header('Vary','Accept-Encoding')
+        if use_gzip:self.send_header('Content-Encoding','gzip')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Content-Length',str(len(payload)))
+        self.end_headers()
+        try:self.wfile.write(payload)
+        except OSError:pass
     def do_GET(self):
-        if self._host_ok() and self.path=='/':return self.send(200,PAGE)
+        if self._host_ok() and self.path=='/':return self._send_page()
+        if self._host_ok() and self.path=='/favicon.ico':
+            self.send_response(204);self.send_header('Cache-Control','public, max-age=86400');self.end_headers();return
         if self._host_ok() and self.path.startswith('/math/'):
             root=pathlib.Path(__file__).resolve().parent/'math'
             f=(root/self.path[6:]).resolve()
             if root in f.parents and f.is_file() and f.suffix in ('.css','.js','.woff2','.woff','.ttf'):
-                data=f.read_bytes();self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(f))[0] or 'application/octet-stream');self.end_headers();self.wfile.write(data);return
+                data=f.read_bytes();self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(str(f))[0] or 'application/octet-stream');self.send_header('Cache-Control','public, max-age=86400');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
+            if self.path in ('/math/katex.min.css','/math/katex.min.js'):
+                ctype='text/css; charset=utf-8' if self.path.endswith('.css') else 'application/javascript; charset=utf-8'
+                stub=b'/* optional katex */\n'
+                self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Cache-Control','public, max-age=86400');self.send_header('Content-Length',str(len(stub)));self.end_headers();self.wfile.write(stub);return
         self.send(404,{})
     def do_POST(self):
         if self.path=='/personal/source':

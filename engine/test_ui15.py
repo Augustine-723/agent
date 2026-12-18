@@ -158,5 +158,52 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 403)
 
 
+    def test_desktop_perf_gzip_etag_304_and_zero_404_assets(self):
+        import gzip
+        req = urllib.request.Request(
+            f'http://127.0.0.1:{self.port}/',
+            headers={'Host': f'127.0.0.1:{self.port}', 'Accept-Encoding': 'gzip'},
+            method='GET',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get('Content-Encoding'), 'gzip')
+            etag = resp.headers.get('ETag')
+            self.assertTrue(etag)
+            raw = resp.read()
+            self.assertLess(len(raw), 110000)
+            html = gzip.decompress(raw).decode('utf-8')
+            self.assertIn('zen-back-btn15', html)
+            self.assertNotIn('shell.inert=true', html)
+            self.assertIn('katex.min.js" defer', html)
+
+        req_304 = urllib.request.Request(
+            f'http://127.0.0.1:{self.port}/',
+            headers={'Host': f'127.0.0.1:{self.port}', 'If-None-Match': etag},
+            method='GET',
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req_304, timeout=10)
+        self.assertEqual(ctx.exception.code, 304)
+
+        fav_req = urllib.request.Request(
+            f'http://127.0.0.1:{self.port}/favicon.ico',
+            headers={'Host': f'127.0.0.1:{self.port}'},
+            method='GET',
+        )
+        with urllib.request.urlopen(fav_req, timeout=10) as resp:
+            self.assertEqual(resp.status, 204)
+
+        for asset in ('/math/katex.min.css', '/math/katex.min.js'):
+            a_req = urllib.request.Request(
+                f'http://127.0.0.1:{self.port}{asset}',
+                headers={'Host': f'127.0.0.1:{self.port}'},
+                method='GET',
+            )
+            with urllib.request.urlopen(a_req, timeout=10) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn('max-age=86400', resp.headers.get('Cache-Control', ''))
+
+
 if __name__ == '__main__':
     unittest.main()
