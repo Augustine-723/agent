@@ -20,22 +20,13 @@ def allowed_states():
 def format_notice(event):
     marker='[duo:'+event['id']+']'
     state=event.get('state','')
-    job_short=str(event.get('job',''))[:8]
+    reason=(event.get('plain_reason') or event.get('detail') or '任務暫時無法繼續，請打開 Duo 查看細節。').strip()
     if state=='blocked':
-        lines=[f"⚠️ **工作卡住了**（工作 `{job_short}`）"]
-        task_name=(event.get('goal') or event.get('topic') or '').strip()
-        if task_name:
-            lines.append(f"**任務**：{task_name}")
-        reason=(event.get('plain_reason') or event.get('detail') or '任務暫時無法繼續，請打開 Duo 查看細節。').strip()
-        lines.append(f"**卡住原因**：{reason}")
-        lines.append(marker)
-        return '\n'.join(lines)
+        return f"⚠️ **工作受阻**：{reason}\n{marker}"
+    if state=='error':
+        return f"❌ **工作失敗**：{reason}\n{marker}"
     label=LABELS.get(state,state)
-    detail=(event.get('plain_reason') or event.get('detail') or '').strip()
-    if detail:
-        return f"{label} · 工作 {job_short}\n{detail}\n{marker}"
-    return label+' · 工作 '+job_short+'\n'+marker
-
+    return f"{label}：{reason}\n{marker}" if reason else f"{label}\n{marker}"
 
 async def poll(bot):
     """Requires opt-in and a private channel; DUO_LUNA_PORT selects loopback only."""
