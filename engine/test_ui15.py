@@ -50,6 +50,7 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
         self.assertNotIn('zenRoutePill15', Duo.PAGE)
         self.assertNotIn('zenModeSwitch15', Duo.PAGE)
         self.assertIn('zenQuick15', Duo.PAGE)
+        self.assertIn('電腦畫面', Duo.PAGE)
         self.assertIn('id="flow128"', Duo.PAGE)
         self.assertIn('id="globalTools128"', Duo.PAGE)
         self.assertIn('id="compose"', Duo.PAGE)

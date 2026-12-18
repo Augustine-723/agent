@@ -503,6 +503,11 @@ function initZenAgent15(){
   }
   addQuick('模型用量',()=>{goTab?.('usage')})
   addQuick('背景工作',()=>{goTab?.('studio')})
+  addQuick('電腦畫面',()=>{
+   const proto=location.protocol==='https:'?'https:':'http:'
+   const host=location.hostname||'127.0.0.1'
+   window.open(`${proto}//${host}:6080/vnc.html?autoconnect=true&resize=scale`,'_blank','noopener')
+  })
   addQuick('匯出 MD',()=>{el('save')?.click()})
   const intro=el('intro')
   if(intro)intro.after(quick)

@@ -5,6 +5,7 @@ persists seen items in studio.sqlite so only brand-new or price-dropped items
 trigger vision inspection or LUNA notifications.
 """
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -165,11 +166,16 @@ def fetch_8591_listings(config):
     seen_ids = set()
     items = []
 
+    display = os.environ.get('DUO_BROWSER_DISPLAY', '').strip()
+    headless = (os.environ.get('DUO_BROWSER_HEADLESS', '1') != '0') and not display
+    launch_env = {**os.environ, 'DISPLAY': display} if display else None
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=chrome_path(),
-            headless=True,
-            args=['--disable-blink-features=AutomationControlled', '--no-sandbox'],
+            headless=headless,
+            env=launch_env,
+            args=['--disable-blink-features=AutomationControlled', '--no-sandbox', '--window-size=1280,800'],
         )
         context = browser.new_context(
             locale='zh-TW',

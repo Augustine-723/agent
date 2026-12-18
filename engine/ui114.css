@@ -443,7 +443,7 @@
  }
  .zen-drawer-head strong{font-size:15px}
  .zen-quick15{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 8px;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0 8px;
  }
  .zen-quick15 button{
   min-height:34px;padding:6px 6px;font-size:12px;font-weight:600;
