@@ -599,6 +599,20 @@ function initZenAgent15(){
   }
  },true)
 
+ const editWork=el('editWork128')
+ editWork?.addEventListener('click',()=>{
+  if(!root.classList.contains('zen15'))return
+  const opening=editWork.getAttribute('aria-expanded')==='true'
+  const setup=el('researchSetup'), wsPanel=el('workspacePanel'), runOpts=el('runOptions')
+  if(setup)setup.hidden=!opening
+  if(runOpts)runOpts.hidden=!opening
+  if(opening){
+   if(wsPanel){wsPanel.hidden=false;wsPanel.open=true}
+   el('executionSettings')&&(el('executionSettings').hidden=false)
+   el('compose')?.scrollIntoView({block:'nearest',behavior:'smooth'})
+  }
+ })
+
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&root.classList.contains('drawer-open'))setDrawer(false)
  })
