@@ -447,12 +447,7 @@ function detectIntent15(text){
 
 function initZenAgent15(){
  const root=document.documentElement
- const applyMode=(zen)=>{
-  root.classList.toggle('zen15',zen)
-  if(!zen)root.classList.remove('drawer-open')
-  const switchBtn=el('zenModeSwitch15')
-  if(switchBtn)switchBtn.textContent=zen?'切換完整進階面板':'切回極簡智能模式'
- }
+ root.classList.add('zen15')
  const setDrawer=(open)=>{
   root.classList.toggle('drawer-open',open)
   const bg=el('zenBackdrop15')
@@ -511,16 +506,25 @@ function initZenAgent15(){
   dHead.append(dTitle,closeBtn)
   aside.prepend(dHead)
 
-  const switchBtn=document.createElement('button')
-  switchBtn.id='zenModeSwitch15'
-  switchBtn.type='button'
-  switchBtn.className='zen-mode-switch'
-  switchBtn.onclick=()=>{
-   const nextZen=!root.classList.contains('zen15')
-   try{localStorage.setItem('duo15-advanced',nextZen?'0':'1')}catch{}
-   applyMode(nextZen)
+  const quick=document.createElement('nav')
+  quick.id='zenQuick15'
+  quick.className='zen-quick15'
+  const addQuick=(label,fn)=>{
+   const b=document.createElement('button')
+   b.type='button'
+   b.textContent=label
+   b.onclick=()=>{fn();setDrawer(false)}
+   quick.append(b)
   }
-  aside.append(switchBtn)
+  addQuick('模型用量',()=>{goTab?.('usage')})
+  addQuick('背景工作',()=>{goTab?.('studio')})
+  addQuick('回到對話',()=>{goTab?.('talk')})
+  addQuick('匯出 MD',()=>{el('save')?.click()})
+  const intro=el('intro')
+  if(intro)intro.after(quick)
+  else aside.append(quick)
+  const tools=el('globalTools128')
+  if(tools)tools.open=true
  }
 
  const blank=el('blank')
@@ -537,37 +541,8 @@ function initZenAgent15(){
  const qBox=el('question')
  if(qBox)qBox.placeholder='輸入任何需求、網址或拖入檔案，Enter 送出…'
 
- const sendBar=el('send83')
- let routeOverride='auto'
- const routePill=document.createElement('button')
- routePill.id='zenRoutePill15'
- routePill.type='button'
- routePill.className='zen-route-pill zen-only15'
- routePill.title='Duo 會自動判斷；點擊可手動切換'
-
- const updateRoutePill=()=>{
-  const detected=detectIntent15(qBox?.value||'')
-  const activeRoute=routeOverride==='auto'?detected.route:routeOverride
-  routePill.dataset.route=activeRoute
-  if(routeOverride==='auto'){
-   routePill.textContent=(activeRoute==='agent'?'⚡ ':'✦ ')+detected.label
-  }else if(routeOverride==='agent'){
-   routePill.textContent='⚡ 指定：自主執行'
-  }else{
-   routePill.textContent='✦ 指定：智能對話'
-  }
- }
- routePill.onclick=()=>{
-  routeOverride=routeOverride==='auto'?'agent':routeOverride==='agent'?'chat':'auto'
-  updateRoutePill()
- }
- if(sendBar&&!el('zenRoutePill15')){
-  const attachBtn=el('attach83')
-  if(attachBtn){attachBtn.textContent='＋ 檔案';attachBtn.after(routePill)}
-  else sendBar.prepend(routePill)
- }
- qBox?.addEventListener('input',updateRoutePill)
- updateRoutePill()
+ const attachBtn=el('attach83')
+ if(attachBtn)attachBtn.textContent='＋ 檔案'
 
  const sendMain=el('sendMain')
  sendMain?.addEventListener('click',()=>{
@@ -575,25 +550,21 @@ function initZenAgent15(){
   const text=qBox?.value?.trim()||''
   if(!text)return
   const detected=detectIntent15(text)
-  const chosen=routeOverride==='auto'?detected.route:routeOverride
   const cMode=el('composerMode')
   const m9=el('mode9')
-  if(chosen==='agent'){
+  if(detected.route==='agent'){
    if(m9)m9.value=detected.method
    if(cMode&&cMode.value!=='run'){cMode.value='run';cMode.dispatchEvent(new Event('change'))}
   }else{
    if(cMode&&cMode.value!=='chat'){cMode.value='chat';cMode.dispatchEvent(new Event('change'))}
   }
-  routeOverride='auto'
-  setTimeout(updateRoutePill,120)
  },true)
 
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&root.classList.contains('drawer-open'))setDrawer(false)
  })
 
- const wantAdvanced=(()=>{try{return localStorage.getItem('duo15-advanced')==='1'}catch{return false}})()
- applyMode(!wantAdvanced)
+
 }
 
 autoGrowQuestion15()
