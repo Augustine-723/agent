@@ -143,5 +143,47 @@ class WebWatch15Tests(unittest.TestCase):
         self.assertEqual(outbox, [('valorant', 'done')])
 
 
+    def test_vision15_skips_codex_when_quota_exhausted_and_uses_gemini(self):
+        img = self.root / 'knife.webp'
+        img.write_bytes(b'RIFF' + b'0' * 1024)
+        captured = {}
+
+        def fake_run(args, input=None, cwd=None, capture_output=None, text=None, timeout=None, check=False):
+            captured['args'] = args
+            captured['input'] = input
+            out = json.dumps({
+                'matched': True,
+                'targets': ['紫金爪刀'],
+                'confidence': 'high',
+                'summary': 'Gemini 辨識出紫金爪刀',
+            })
+            return subprocess.CompletedProcess(args, 0, out, '')
+
+        with patch.object(vision15, '_codex_quota_exhausted', return_value=True),              patch('vision15.shutil.which', side_effect=lambda name: f'/usr/bin/{name}'),              patch('vision15.subprocess.run', side_effect=fake_run):
+            res = vision15.inspect_images([img], '檢查是否為紫金爪刀', schema=web_watch15.VISION_MATCH_SCHEMA)
+
+        self.assertTrue(res['matched'])
+        self.assertEqual(captured['args'][0], '/usr/bin/agy')
+        self.assertIn('--json-schema', captured['args'])
+        self.assertIn('img_0.webp', captured['input'])
+
+    def test_vision15_falls_back_to_gemini_on_codex_quota_error(self):
+        img = self.root / 'knife2.png'
+        img.write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 1024)
+        calls = []
+
+        def fake_run(args, input=None, cwd=None, capture_output=None, text=None, timeout=None, check=False):
+            calls.append(args[0])
+            if args[0].endswith('codex'):
+                return subprocess.CompletedProcess(args, 1, '', 'Error: usage limit reached (429)')
+            return subprocess.CompletedProcess(args, 0, '{"matched": false, "targets": [], "confidence": "high", "summary": "無指定武器"}', '')
+
+        with patch.object(vision15, '_codex_quota_exhausted', return_value=False),              patch('vision15.shutil.which', side_effect=lambda name: f'/usr/bin/{name}'),              patch('vision15.subprocess.run', side_effect=fake_run):
+            res = vision15.inspect_images([img], '檢查武器', schema=web_watch15.VISION_MATCH_SCHEMA)
+
+        self.assertFalse(res['matched'])
+        self.assertEqual(calls, ['/usr/bin/codex', '/usr/bin/agy'])
+
+
 if __name__ == '__main__':
     unittest.main()
