@@ -599,24 +599,25 @@ function initZenAgent15(){
   }
  },true)
 
- const wsPanel=el('workspacePanel'), runOpts=el('runOptions'), schedPanel=el('scheduler15Panel')
- if(aside&&wsPanel){
-  wsPanel.hidden=false
-  if(schedPanel)schedPanel.after(wsPanel)
-  else aside.append(wsPanel)
-  if(runOpts){
-   runOpts.hidden=false
-   wsPanel.after(runOpts)
-  }
+ const modelScope=el('workspaceModelScope'), schedPanel=el('scheduler15Panel')
+ if(aside&&modelScope&&!el('zenModelBox15')){
+  const box=document.createElement('div')
+  box.id='zenModelBox15'
+  box.className='zen-only15'
+  const lbl=document.createElement('label')
+  lbl.setAttribute('for','workspaceModelScope')
+  lbl.textContent='模型切換'
+  box.append(lbl,modelScope)
+  if(schedPanel)schedPanel.after(box)
+  else aside.append(box)
+  modelScope.addEventListener('change',()=>{el('saveWorkspace')?.click()})
  }
  const editWork=el('editWork128')
  editWork?.addEventListener('click',(ev)=>{
   if(!root.classList.contains('zen15'))return
   ev.stopImmediatePropagation()
   setDrawer(true)
-  if(wsPanel){wsPanel.hidden=false;wsPanel.open=true}
-  if(runOpts){runOpts.hidden=false;runOpts.open=true}
-  wsPanel?.scrollIntoView({block:'nearest'})
+  el('workspaceModelScope')?.focus()
  },true)
 
  document.addEventListener('keydown',e=>{
