@@ -84,6 +84,26 @@ def parser():
     revoke=sub.add_parser('recipe-revoke',help='撤銷指定主題與版本的工具授權')
     for field in ('topic','tool','sha256'):
         revoke.add_argument(field)
+    sub.add_parser('schedule-list',help='列出 v15 持久化排程')
+    s_add=sub.add_parser('schedule-add',help='新增或更新 v15 排程（collection/quota_monitor/ci_watch/training_monitor）')
+    s_add.add_argument('id')
+    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor'))
+    s_add.add_argument('topic')
+    s_add.add_argument('--interval',type=int,default=900,help='執行間隔秒數（至少 60）')
+    s_add.add_argument('--daily',default=None,help='每日固定時間 HH:MM（24 小時制）')
+    s_add.add_argument('--config',default='{}',help='JSON 格式排程參數')
+    s_add.add_argument('--disabled',action='store_true')
+    s_tog=sub.add_parser('schedule-toggle',help='啟用或停用指定排程')
+    s_tog.add_argument('id')
+    s_tog.add_argument('state',choices=('enable','disable'))
+    s_rm=sub.add_parser('schedule-remove',help='移除指定排程')
+    s_rm.add_argument('id')
+    s_run=sub.add_parser('schedule-run',help='手動立即執行一次指定排程')
+    s_run.add_argument('id')
+    s_hist=sub.add_parser('schedule-history',help='查詢排程執行紀錄')
+    s_hist.add_argument('--id',default=None)
+    s_hist.add_argument('--limit',type=int,default=20)
+    sub.add_parser('schedule-tick',help='掃描並執行到期排程（供 systemd timer 呼叫）')
     for name,(_,_,fields,help_text) in COMMANDS.items():
         command=sub.add_parser(name,help=help_text,description=help_text)
         for field in fields:
@@ -101,6 +121,26 @@ def run(argv=None, *, base=BASE):
             raise ValueError('不可混用開發模式與自訂 API 位址')
         port=studio.configure_development(path,port)
         base=f'http://127.0.0.1:{port}'
+    if name.startswith('schedule-'):
+        import scheduler15
+        if name=='schedule-list':
+            return scheduler15.list_schedules()
+        if name=='schedule-add':
+            return scheduler15.upsert(
+                args['id'], args['kind'], args['topic'],
+                interval_s=args['interval'], daily_at=args['daily'],
+                config=json.loads(args['config']), enabled=not args['disabled']
+            )
+        if name=='schedule-toggle':
+            return scheduler15.set_enabled(args['id'], args['state']=='enable')
+        if name=='schedule-remove':
+            return scheduler15.remove(args['id'])
+        if name=='schedule-run':
+            return scheduler15.run_one(args['id'], force=True)
+        if name=='schedule-history':
+            return scheduler15.history(args['id'], args['limit'])
+        if name=='schedule-tick':
+            return scheduler15.tick()
     if name=='agy-models':
         import accounts
         result=accounts.agy_models()
