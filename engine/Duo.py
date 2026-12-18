@@ -3737,9 +3737,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         try:self.wfile.write(payload)
         except OSError:pass
+    def _effective_host(self):
+        return (self.headers.get('X-Forwarded-Host') or self.headers.get('Host') or '').split(',')[0].strip()
+    def _is_trusted_host(self, req_host):
+        import os, re
+        if not req_host:return False
+        if req_host==host:return True
+        extra={h.strip() for h in os.environ.get('DUO_TRUSTED_HOSTS','').split(',') if h.strip()}
+        if req_host in extra:return True
+        return bool(re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.ts\.net(?::\d+)?', req_host))
+    def _host_ok(self):
+        return self._is_trusted_host(self._effective_host())
+    def _origin_ok(self):
+        req_host=self._effective_host()
+        origin=(self.headers.get('Origin') or '').strip()
+        if not self._is_trusted_host(req_host) or not origin:return False
+        if req_host==host:return origin=='http://'+host
+        return origin=='https://'+req_host or origin=='http://'+req_host
     def do_GET(self):
-        if self.headers.get('Host')==host and self.path=='/':return self.send(200,PAGE)
-        if self.headers.get('Host')==host and self.path.startswith('/math/'):
+        if self._host_ok() and self.path=='/':return self.send(200,PAGE)
+        if self._host_ok() and self.path.startswith('/math/'):
             root=pathlib.Path(__file__).resolve().parent/'math'
             f=(root/self.path[6:]).resolve()
             if root in f.parents and f.is_file() and f.suffix in ('.css','.js','.woff2','.woff','.ttf'):
@@ -3747,7 +3764,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404,{})
     def do_POST(self):
         if self.path=='/personal/source':
-            if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/octet-stream':
+            if not self._origin_ok() or self.headers.get('Content-Type')!='application/octet-stream':
                 return self.send(403,dict(error='來源不符'))
             try:
                 size=int(self.headers.get('Content-Length','0'))
@@ -3763,7 +3780,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection=True
                 return self.send(400,dict(error=str(error)))
         if self.path=='/chat-history/upload':
-            if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/octet-stream':
+            if not self._origin_ok() or self.headers.get('Content-Type')!='application/octet-stream':
                 return self.send(403,dict(error='來源不符'))
             try:
                 size=int(self.headers.get('Content-Length','0'))
@@ -3775,7 +3792,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection=True
                 return self.send(400,dict(error=str(error)))
         if self.path=='/workspace11/upload':
-            if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/octet-stream':
+            if not self._origin_ok() or self.headers.get('Content-Type')!='application/octet-stream':
                 return self.send(403,dict(error='來源不符'))
             try:
                 size=int(self.headers.get('Content-Length','0'))
@@ -3788,7 +3805,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection=True
                 return self.send(400,dict(error=str(e)))
         if self.path in ('/zip91/talk','/zip91/project'):
-            if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/zip':
+            if not self._origin_ok() or self.headers.get('Content-Type')!='application/zip':
                 return self.send(403,dict(error='來源不符'))
             try:
                 size=int(self.headers.get('Content-Length','0'))
@@ -3797,7 +3814,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])

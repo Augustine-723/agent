@@ -119,5 +119,44 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
             self.assertEqual(body['answer']['prefer'], 'g')
 
 
+    def test_tailscale_serve_host_and_origin_allowed_while_evil_rejected(self):
+        ts_host = 'augustine-pc.tail9a8b.ts.net'
+        req = urllib.request.Request(
+            f'http://127.0.0.1:{self.port}/',
+            headers={'Host': ts_host},
+            method='GET',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+
+        post_req = urllib.request.Request(
+            f'http://127.0.0.1:{self.port}/dispatch15',
+            data=json.dumps({'prompt': 'hi', 'has_files': False}).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'Host': f'127.0.0.1:{self.port}',
+                'X-Forwarded-Host': ts_host,
+                'Origin': f'https://{ts_host}',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(post_req, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+
+        evil_req = urllib.request.Request(
+            f'http://127.0.0.1:{self.port}/dispatch15',
+            data=json.dumps({'prompt': 'hi', 'has_files': False}).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'Host': 'evil.example',
+                'Origin': 'https://evil.example',
+            },
+            method='POST',
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(evil_req, timeout=10)
+        self.assertEqual(ctx.exception.code, 403)
+
+
 if __name__ == '__main__':
     unittest.main()
