@@ -556,13 +556,15 @@
 }
 
 @media screen {
+ html.zen15 #researchSetup{display:none!important}
  #zenModelBox15{
   margin:8px 0;padding:10px 11px;border-radius:14px;
   background:var(--paper);border:1px solid var(--line);
-  display:grid;gap:6px;
+  display:grid;gap:8px;
  }
- #zenModelBox15 label{margin:0;font-size:12.5px;font-weight:650;color:var(--muted)}
- #zenModelBox15 select{width:100%;font-size:13px}
+ #zenModelBox15 .zen-field15{display:grid;gap:4px}
+ #zenModelBox15 label{margin:0;font-size:12px;font-weight:650;color:var(--muted)}
+ #zenModelBox15 select,#zenModelBox15 input{width:100%;font-size:13px;margin:0;padding:7px 9px}
 }
 
 @media screen {

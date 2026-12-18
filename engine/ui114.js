@@ -611,18 +611,46 @@ function initZenAgent15(){
   }
  },true)
 
- const modelScope=el('workspaceModelScope'), schedPanel=el('scheduler15Panel')
+ const modelScope=el('workspaceModelScope'), gmEl=el('gm'), omEl=el('om'), cmEl=el('cm'), schedPanel=el('scheduler15Panel')
  if(aside&&modelScope&&!el('zenModelBox15')){
   const box=document.createElement('div')
   box.id='zenModelBox15'
   box.className='zen-only15'
-  const lbl=document.createElement('label')
-  lbl.setAttribute('for','workspaceModelScope')
-  lbl.textContent='模型切換'
-  box.append(lbl,modelScope)
+  const wrap=(text,node)=>{
+   const row=document.createElement('div')
+   row.className='zen-field15'
+   const lbl=document.createElement('label')
+   if(node.id)lbl.setAttribute('for',node.id)
+   lbl.textContent=text
+   row.append(lbl,node)
+   return row
+  }
+  box.append(wrap('模型授權',modelScope))
+  const gmRow=gmEl?wrap('Gemini 規格',gmEl):null
+  const omRow=omEl?wrap('Codex 規格（留空預設）',omEl):null
+  const cmRow=cmEl?wrap('Claude 規格',cmEl):null
+  if(gmRow)box.append(gmRow)
+  if(omRow)box.append(omRow)
+  if(cmRow)box.append(cmRow)
   if(schedPanel)schedPanel.after(box)
   else aside.append(box)
-  modelScope.addEventListener('change',()=>{el('saveWorkspace')?.click()})
+  const syncModelVisibility=()=>{
+   const v=modelScope.value
+   if(gmRow)gmRow.hidden=(v==='o'||v==='c'||v==='f')
+   if(omRow)omRow.hidden=(v==='g'||v==='c'||v==='f')
+   if(cmRow)cmRow.hidden=(v!=='c')
+   if(v==='g'){
+    if(el('prefer9'))el('prefer9').value='g'
+    if(el('judge'))el('judge').value='g'
+   }else if(v==='o'){
+    if(el('prefer9'))el('prefer9').value='o'
+    if(el('judge'))el('judge').value='o'
+   }else if(v==='c'){
+    if(el('third'))el('third').checked=true
+   }
+  }
+  modelScope.addEventListener('change',()=>{syncModelVisibility();el('saveWorkspace')?.click()})
+  syncModelVisibility()
  }
  const editWork=el('editWork128')
  editWork?.addEventListener('click',(ev)=>{
