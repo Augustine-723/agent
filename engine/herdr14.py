@@ -58,6 +58,11 @@ def start_once(folder, name, argv, *, transport='herdr', workspace=None):
         if transport=='orca':
             receipt=orca14.launch(folder,name,argv,workspace)
             journal.atomic(folder/'launch.json',{'terminal':name,'transport':transport,**receipt})
+            if receipt.get('request_sent') is False and not (folder/'worker.claim').exists():
+                try:
+                    (folder/'launch.claim').rmdir()
+                except OSError:
+                    pass
             return
         result = subprocess.run(
             [hc, 'run', '--bg', '--no-parent', '--name', name, '--cwd', str(folder), '--', *argv],
@@ -115,6 +120,12 @@ def result(root, pending):
         if answer.get('id')!=pending['id']:
             raise ValueError('Herdr 回覆識別碼不符')
         return answer
+    if not (folder/'worker.claim').exists() and (folder/'launch.json').exists():
+        launch = journal.read_json(folder/'launch.json', {})
+        if isinstance(launch, dict) and launch.get('request_sent') is False:
+            import execution11
+            detail = launch.get('detail') or (label(pending)+' 無法連線')
+            raise execution11.Blocked(detail+'（請求未送出；請確認服務運行後再續跑）', 'orca-unavailable')
     if time.time()-pending['created']>360:
         import execution11
         raise execution11.Blocked(label(pending)+' 回覆未確認。請核對終端 '+pending['terminal']+'；不會重複啟動。','herdr-pending')

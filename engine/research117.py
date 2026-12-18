@@ -98,7 +98,7 @@ def command(argv):
         if len(argv)<3 or argv[2] not in ('unittest','pytest'):
             raise ValueError('Python 模組入口只支援 unittest 或 pytest')
     elif not relative(argv[1]).endswith('.py'):
-        raise ValueError('指令須執行工作區內的 Python 檔案')
+        raise ValueError('指令須執行工作區內的 Python 檔案（不支援 python -c 或 shell；請將腳本寫入 changes 的 .py 檔再用 ["python","script.py"]，或用 ["python","-m","unittest",...]）')
     # Generated code stays in the Docker sandbox. The trusted host configuration
     # must explicitly allow an existing native entry; no shell command is used.
     if any(part.startswith('/') or re.match(r'^[A-Za-z]:',part) or '..' in part.replace('\\','/').split('/')
@@ -198,7 +198,7 @@ def make_spec(owner, payload, requirements, policy):
     else:
         bindings={}
     if not outputs:
-        raise ValueError('每項任務需定義可檢查的預期產出')
+        raise ValueError('每項任務需定義可檢查的預期產出（例如 expected_artifacts: ["out/result.json"]，並由程式實際寫入該檔案）')
     rule=criteria(payload.get('acceptance_criteria'))
     consumed={value['artifact'] for value in rule.values() if isinstance(value,dict)}
     consumed.update(rule[key]['model'] for key in ('training','model_load') if key in rule)
@@ -572,7 +572,19 @@ def input_identity(owner,spec,changes=None):
         raise ValueError('不可變更受保護原始檔案：'+'、'.join(sorted(protected.intersection(generated))))
     # A generated prerequisite is materialized in the isolated snapshot.
     # Keep hashing the original when the candidate replaces an existing file.
-    names=set(spec['prerequisites']).difference(generated.difference(entries))
+    raw_prereqs=set(spec['prerequisites']).difference(generated.difference(entries))
+    names=set()
+    for item in raw_prereqs:
+        clean = item.rstrip('/')
+        if clean in entries:
+            names.add(clean)
+        else:
+            prefix_dir = clean + '/'
+            matched = [k for k in entries if k.startswith(prefix_dir)]
+            if matched:
+                names.update(matched)
+            else:
+                names.add(item)
     if any(argv[0]=='python' for argv in spec['commands']):
         names.update(name for name in entries if ws.kind(name)=='model')
     names.update(argv[1] for argv in spec['commands'] if argv[0]=='python' and argv[1]!='-m' and argv[1] in entries)
@@ -684,7 +696,10 @@ def stage_snapshot(root, owner, task):
                 if n in entries and (ws.kind(n)=='model' or n in spec['acceptance_criteria']['protect'])}
     project_entries={n:work/n for n in fingerprints if (work/n).is_file()}
     project_entries.update({n:work/n for n in task['changes']})
-    profile=(execution11.identify(project_entries,{**cfg,'entry':''}) if project_entries else
+    py_entries = {argv[1] for argv in spec['commands'] if argv[0]=='python' and argv[1]!='-m'}
+    uses_test_runner = any(argv[0]=='python' and argv[1]=='-m' for argv in spec['commands'])
+    task_scope = (py_entries | set(task['changes'])) if (py_entries and not uses_test_runner) else None
+    profile=(execution11.identify(project_entries,{**cfg,'entry':''},scope=task_scope) if project_entries else
              dict(prefix='',family='python',requirements=[],modules=[]))
     for argv in spec['commands']:
         if argv[0]=='tool' or argv[1]=='-m':

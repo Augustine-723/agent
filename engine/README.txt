@@ -25,7 +25,7 @@ Duo 保留實測與失敗日誌。模型回覆格式無效時自動重新要求�
 Intersection 原版驗證沿用可信本機 Python；產生的候選與新程式在 Docker 工作副本執行。Docker 映像、依賴或資料缺少時，Duo 會保存阻塞原因。原版與候選照舊使用同一批開發 seeds 配對。
 
 Duo 11.1 ｜Intersection 接管與真實驗收
-在 Ubuntu 解壓 v11.1 後執行 python3 Duo.py --takeover-intersection 。使用原帳號、資料目錄和 http://127.0.0.1:18747/ 。先停止舊版服務。新版會建立或接管 Intersection DRQN + R2D2，預填 /home/augustine/cloud_computing/final_CC 與 /home/augustine/anaconda3/envs/final_cc/bin/python，無需重新上傳。重複啟動不會建立重複工作。
+在 Ubuntu 解壓 v11.1 後執行 python3 Duo.py --takeover-intersection 。使用原帳號、資料目錄和 http://127.0.0.1:18747/ 。先停止舊版服務。新版會建立或接管 Intersection DRQN + R2D2，預填 $HOME/cloud_computing/final_CC 與 $HOME/anaconda3/envs/final_cc/bin/python，無需重新上傳。重複啟動不會建立重複工作。
 接管後會檢查指定 Python、TensorFlow、Highway-env 與已存在的工作區檔案。遇到缺檔、GPU 未通過驗證、單元測試未執行或公開基準不一致，任務會標為等待處理（BLOCKED）。修正主機問題後按「恢復這筆研究」，會使用同一筆任務。相同路徑如果目前不存在，設定會保存。
 預設先檢查 TensorFlow GPU 實際矩陣乘法、專案 tests、原版 test_model.py 與 SHA256。若 GPU 未通過，會保存診斷及本機 CPU smoke test。GPU 驗證通過後會執行正式 30 局評測，確認基準一致才自動進入下一步。主機測試會記錄實際解譯器、裝置、套件版本、stdout、stderr、退出碼和耗時。獨立驗證時可使用 python3 takeover12.py --project /path/to/final_CC --python /path/to/python --state-dir /path/to/separate-state --verify-now 。只有明確允許在 CPU 做完整公開測試時才加 --allow-cpu-validation。
 自主研究會在 48300–48347 開發 seeds 執行 LSTM 狀態消融，在同一批種子保持相同路線及原始評測輸入。歷史 ZIP 以個別版本讀取，沒有解壓覆蓋工作區。Duo 只在相同 seeds、相同路線之間比較歷史逐局紀錄，若缺少同規格證據不認定全域歷史最優。碰撞率的補數不是到達率。

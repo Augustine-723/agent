@@ -8,7 +8,7 @@
 
 下載 ZIP 到 Ubuntu 的 Downloads。若檔案先在 Windows，可從 Windows PowerShell 傳送到 Ubuntu 家目錄。
 
-    scp "$env:USERPROFILE\Downloads\Duo_v11.7.zip" augustine@100.80.35.7:
+    scp "$env:USERPROFILE\Downloads\Duo_v11.7.zip" <user>@<tailscale-ip>:
 
 直接下載到 Ubuntu 時執行以下命令。
 
@@ -43,7 +43,7 @@
 
 Windows PowerShell 保持下方 SSH 指令執行，瀏覽器開啟 http://127.0.0.1:18747/。本機 18747 已由舊 Duo 佔用時，先停止 Windows 本機 Duo。
 
-    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18747:127.0.0.1:18747 augustine@100.80.35.7
+    ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18747:127.0.0.1:18747 <user>@<tailscale-ip>
 
 ## 模型生成程式所需的執行環境
 

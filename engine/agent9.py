@@ -1158,7 +1158,9 @@ def assistant_invoke(record, question, scope):
             answer=result['answer']
         else:
             answer=call_assistant_model(record,provider,question,names[provider]+' · '+actions[stage])
-    except execution11.Blocked:
+    except execution11.Blocked as error:
+        if getattr(error, 'code', None) == 'orca-unavailable' and assistant.get('pending_model14'):
+            assistant.pop('pending_model14', None)
         raise
     except (ValueError,OSError,TimeoutError,subprocess.SubprocessError) as error:
         if assistant.get('pending_model14'):

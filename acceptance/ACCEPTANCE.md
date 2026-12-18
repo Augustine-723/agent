@@ -78,7 +78,7 @@ Odoo 依 README 的既有模組升級流程，使用原有部署目錄及資料�
 Windows PowerShell（遠端使用，不需部署第二份網站）：
 
 ```powershell
-ssh -N -L 18747:127.0.0.1:18747 -L 8069:127.0.0.1:8069 augustine@100.80.35.7
+ssh -N -L 18747:127.0.0.1:18747 -L 8069:127.0.0.1:8069 <user>@<tailscale-ip>
 ```
 
 保持視窗運行，瀏覽 http://127.0.0.1:18747 或 http://127.0.0.1:8069。
@@ -90,7 +90,7 @@ ssh -N -L 18747:127.0.0.1:18747 -L 8069:127.0.0.1:8069 augustine@100.80.35.7
 為 Asia/Taipei 且你希望每日 19:45 收集時：
 
 ```cron
-45 19 * * * /usr/bin/python3 /home/augustine/Duo_Odoo_14_RC4/engine/duoctl.py collect TOPIC_ID fetch.twse-announcements $(TZ=Asia/Taipei date +\%Y\%m\%d)
+45 19 * * * /usr/bin/python3 $HOME/Duo_Odoo_14_RC4/engine/duoctl.py collect TOPIC_ID fetch.twse-announcements $(TZ=Asia/Taipei date +\%Y\%m\%d)
 ```
 
 以實際主題 ID、安裝路徑及 Python 路徑替換。先手動執行同一命令驗證。

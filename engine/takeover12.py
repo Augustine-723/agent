@@ -20,8 +20,9 @@ import workspace11 as ws
 TOPIC='intersection-drqn-r2d2'
 TITLE='Intersection DRQN + R2D2'
 GOAL='提升 DRQN + R2D2 的無碰撞左轉成功率。保留助教的 test_model.py、正式 Agent 介面及原本四幀影像觀測。'
-PROJECT='/home/augustine/cloud_computing/final_CC'
-PYTHON='/home/augustine/anaconda3/envs/final_cc/bin/python'
+import os
+PROJECT=os.environ.get('DUO_INTERSECTION_PROJECT', str(Path.home()/'cloud_computing'/'final_CC'))
+PYTHON=os.environ.get('DUO_INTERSECTION_PYTHON', str(Path.home()/'anaconda3'/'envs'/'final_cc'/'bin'/'python'))
 EXPECTED={'episodes':30,'crashes':9,'average_reward':35.755,'best_reward':50.0,'worst_reward':14.420,'average_steps':37.3}
 COURSE_FILES=('test_model.py','submission/agent.py','submission/models/best_model.keras')
 

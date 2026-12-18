@@ -45,6 +45,22 @@ def launch(folder, name, argv, workspace):
         output.seek(0)
         raw = output.read(128001)
     if proc.returncode:
+        try:
+            data = json.loads(raw) if len(raw) <= 128000 else {}
+        except ValueError:
+            data = {}
+        err = data.get("error") if isinstance(data, dict) and data.get("ok") is False else None
+        if isinstance(err, dict):
+            code = str(err.get("code") or "").strip()[:80]
+            msg = str(err.get("message") or "").strip()[:300]
+            sent = err.get("data", {}).get("requestSent") if isinstance(err.get("data"), dict) else None
+            detail = f"Orca 啟動失敗（{code}）：{msg}" if code and msg else (msg or "Orca launch 未確認；不自動重試")
+            out = {"exit": proc.returncode, "detail": detail}
+            if code:
+                out["code"] = code
+            if isinstance(sent, bool):
+                out["request_sent"] = sent
+            return out
         return {"exit": proc.returncode, "detail": "Orca launch 未確認；不自動重試"}
     try:
         data = json.loads(raw) if len(raw) <= 128000 else {}

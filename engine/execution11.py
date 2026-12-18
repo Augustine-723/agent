@@ -65,12 +65,42 @@ def requirements(entries,prefix):
     return lines
 
 
-def identify(entries,cfg):
+def _scoped_py_files(entries, prefix, scope):
+    """Collect .py files in scope plus transitively imported local .py modules."""
+    py_by_stem = {}
+    for name in entries:
+        if not name.endswith('.py') or (prefix and not name.startswith(prefix + '/')):
+            continue
+        stem = Path(name).stem
+        py_by_stem.setdefault(stem, []).append(name)
+    queue = [n for n in scope if n in entries and n.endswith('.py')]
+    visited = set()
+    while queue:
+        cur = queue.pop(0)
+        if cur in visited:
+            continue
+        visited.add(cur)
+        sample = ws.read_text(entries[cur], 16000)
+        for hit in re.finditer(r'(?m)^\s*(?:import|from)\s+([A-Za-z_][A-Za-z0-9_.]*)', sample):
+            mod = hit[1].split('.')[0]
+            for cand in py_by_stem.get(mod, ()):
+                if cand not in visited:
+                    queue.append(cand)
+    return visited
+
+
+def identify(entries,cfg,*,scope=None):
     if not entries:raise Blocked('工作區沒有檔案。請指定專案目錄或上傳附件。','files')
     prefix=project_prefix(entries,cfg)
-    declared=requirements(entries,prefix)
+    scoped = None
+    if scope:
+        scoped = _scoped_py_files(entries, prefix, set(scope))
+    use_scope = bool(scoped)
+    declared = [] if (use_scope and relative(prefix, 'requirements.txt') not in set(scope)) else requirements(entries, prefix)
     imports=set()
-    for name,path in entries.items():
+    scan_names = scoped if use_scope else entries.keys()
+    for name in scan_names:
+        path = entries[name]
         if not name.endswith('.py') or (prefix and not name.startswith(prefix+'/')):continue
         sample=ws.read_text(path,16000)
         for hit in re.finditer(r'(?m)^\s*(?:import|from)\s+(tensorflow|highway_env|torch|gymnasium|gym|traci|sumolib)\b',sample):
@@ -79,12 +109,13 @@ def identify(entries,cfg):
     modules=imports|{PACKAGES[name] for name in names if name in PACKAGES}
     intersection = 'highway_env' in modules and (
         relative(prefix,'test_model.py') in entries or any('intersection' in n.lower() for n in entries))
+    has_sumocfg = any(n.endswith('.sumocfg') for n in entries)
     if intersection:
         modules.update(('tensorflow','highway_env','gymnasium'))
         family='intersection'
     elif 'tensorflow' in modules:family='tensorflow'
     elif 'torch' in modules:family='torch'
-    elif modules.intersection(('traci','sumolib')) or any(n.endswith('.sumocfg') for n in entries):family='sumo'
+    elif modules.intersection(('traci','sumolib')) or has_sumocfg:family='sumo'
     elif modules.intersection(('gym','gymnasium','highway_env')):family='gym'
     else:family='python'
     return {'prefix':prefix,'requirements':declared,'modules':sorted(modules),'family':family}
