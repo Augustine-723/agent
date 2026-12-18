@@ -1,0 +1,100 @@
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest.mock import patch
+
+import Duo
+import scheduler15
+import studio
+
+
+class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(studio, 'ROOT', self.root / 'state'))
+        Duo.initialize_runtime()
+        self.server = Duo.ThreadingHTTPServer(('127.0.0.1', 0), Duo.Handler)
+        self.port = self.server.server_address[1]
+        self.enterContext(patch.object(Duo, 'host', f'127.0.0.1:{self.port}', create=True))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.server.server_close)
+
+    def _post(self, path, payload, origin=None):
+        host = f'127.0.0.1:{self.port}'
+        req = urllib.request.Request(
+            f'http://{host}{path}',
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'Host': host,
+                'Origin': origin or f'http://{host}',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, json.loads(resp.read().decode('utf-8'))
+
+    def test_page_embeds_polished_css_and_scheduler_panel_js(self):
+        self.assertIn('backdrop-filter:blur(12px)', Duo.PAGE)
+        self.assertIn('scheduler15Panel', Duo.PAGE)
+        self.assertIn('autoGrowQuestion15', Duo.PAGE)
+        self.assertIn('initZenAgent15', Duo.PAGE)
+        self.assertIn('detectIntent15', Duo.PAGE)
+        self.assertIn('html.zen15', Duo.PAGE)
+        self.assertIn('id="flow128"', Duo.PAGE)
+        self.assertIn('id="globalTools128"', Duo.PAGE)
+        self.assertIn('id="compose"', Duo.PAGE)
+
+    def test_scheduler15_http_list_toggle_run_and_history(self):
+        scheduler15.upsert(
+            'demo-quota',
+            'quota_monitor',
+            'ops',
+            interval_s=900,
+            config={'threshold_pct': 20},
+        )
+        status, body = self._post('/scheduler15', {'action': 'list'})
+        self.assertEqual(status, 200)
+        schedules = body['answer']['schedules']
+        self.assertEqual(len(schedules), 1)
+        self.assertEqual(schedules[0]['id'], 'demo-quota')
+        self.assertTrue(schedules[0]['enabled'])
+
+        status, body = self._post(
+            '/scheduler15', {'action': 'toggle', 'id': 'demo-quota', 'enabled': False}
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(body['answer']['schedule']['enabled'])
+
+        with patch.object(
+            scheduler15,
+            '_run_quota_monitor',
+            return_value={'status': 'ok', 'changed': False, 'fingerprint': 'fp1', 'summary': '額度狀態 o:40.0% · g:75.0%', 'detail': {}, 'notice_state': None},
+        ):
+            status, body = self._post('/scheduler15', {'action': 'run', 'id': 'demo-quota'})
+            self.assertEqual(status, 200)
+            self.assertEqual(body['answer']['run']['status'], 'ok')
+            self.assertIn('75.0%', body['answer']['run']['summary'])
+
+        status, body = self._post('/scheduler15', {'action': 'history', 'id': 'demo-quota', 'limit': 5})
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(body['answer']['history']), 1)
+
+    def test_scheduler15_rejects_bad_origin_and_unknown_action(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self._post('/scheduler15', {'action': 'list'}, origin='http://evil.example')
+        self.assertEqual(ctx.exception.code, 403)
+
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self._post('/scheduler15', {'action': 'drop_table'})
+        self.assertEqual(ctx.exception.code, 400)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,5 +1,9 @@
 import zip91, agent9, studio, lab, pathlib, mimetypes
 import chat114, sync114, chat_history, personal130
+try:
+    import scheduler15
+except Exception:
+    scheduler15=None
 import io, base64, json, webbrowser, threading, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -3793,7 +3797,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])
@@ -3835,6 +3839,28 @@ class Handler(BaseHTTPRequestHandler):
                 answer=chat_history.api(payload)
             elif self.path=='/chat114':
                 answer=chat114.api(payload)
+            elif self.path=='/scheduler15':
+                if scheduler15 is None:
+                    raise ValueError('排程模組未啟用')
+                action=payload.get('action','list')
+                if action=='list':
+                    answer={'schedules':scheduler15.list_schedules(),'history':scheduler15.history(limit=12)}
+                elif action=='toggle':
+                    sid=str(payload.get('id','')).strip()
+                    if not sid:raise ValueError('缺少排程 ID')
+                    item=scheduler15.set_enabled(sid,bool(payload.get('enabled',True)))
+                    answer={'schedule':item,'schedules':scheduler15.list_schedules(),'history':scheduler15.history(limit=12)}
+                elif action=='run':
+                    sid=str(payload.get('id','')).strip()
+                    if not sid:raise ValueError('缺少排程 ID')
+                    run_res=scheduler15.run_one(sid,force=True)
+                    answer={'run':run_res,'schedules':scheduler15.list_schedules(),'history':scheduler15.history(limit=12)}
+                elif action=='history':
+                    sid=payload.get('id') or None
+                    limit=max(1,min(50,int(payload.get('limit',12))))
+                    answer={'history':scheduler15.history(sid,limit=limit)}
+                else:
+                    raise ValueError('排程操作無效')
             elif self.path=='/takeover12':
                 action=payload.get('action')
                 if action=='status':

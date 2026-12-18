@@ -35,6 +35,7 @@ function topicMenu114(){
 function syncMessage114(message,problem=false){
  const indicator=el('syncStatus114')
  if(indicator.textContent!==message)indicator.textContent=message
+ indicator.title=message
  indicator.dataset.state=problem?'attention':'ready'
 }
 function cache114(){
@@ -283,5 +284,321 @@ window.sharedTopicSelected=()=>{
  paintChat114(null)
  schedule114(0)
 }
+
+function autoGrowQuestion15(){
+ const box=el('question')
+ if(!box)return
+ const fit=()=>{
+  box.style.height='auto'
+  box.style.height=Math.min(240,Math.max(78,box.scrollHeight))+'px'
+ }
+ box.addEventListener('input',fit)
+ fit()
+}
+function formatCadence15(item){
+ if(item.daily_at)return '每日 '+item.daily_at
+ const sec=Number(item.interval_s||0)
+ if(sec>=3600&&sec%3600===0)return '每 '+(sec/3600)+' 小時'
+ if(sec>=60&&sec%60===0)return '每 '+(sec/60)+' 分鐘'
+ return '每 '+sec+' 秒'
+}
+function initScheduler15(){
+ if(!shared114)return
+ const host=document.querySelector('#globalTools128 .support-tools')
+ if(!host||el('scheduler15Panel'))return
+ const panel=document.createElement('details')
+ panel.id='scheduler15Panel'
+ panel.className='support-group128'
+ const sum=document.createElement('summary')
+ sum.textContent='定期排程 (v15)'
+ const badge=document.createElement('small')
+ badge.id='sched15Count'
+ badge.style.marginLeft='6px'
+ sum.append(badge)
+ const head=document.createElement('div')
+ head.className='sched15-head'
+ const statusEl=document.createElement('small')
+ statusEl.id='sched15Status'
+ statusEl.textContent='點擊展開檢視排程'
+ const refreshBtn=document.createElement('button')
+ refreshBtn.type='button'
+ refreshBtn.textContent='重新整理'
+ head.append(statusEl,refreshBtn)
+ const listEl=document.createElement('div')
+ listEl.id='sched15List'
+ listEl.className='sched15-list'
+ panel.append(sum,head,listEl)
+ host.prepend(panel)
+
+ const render=(data)=>{
+  const items=data?.schedules||[]
+  const runs=data?.history||[]
+  const latestById=Object.create(null)
+  for(const r of runs){
+   if(r.schedule_id&&!latestById[r.schedule_id])latestById[r.schedule_id]=r
+  }
+  const activeCount=items.filter(s=>s.enabled).length
+  badge.textContent=items.length?`(${activeCount}/${items.length})`:''
+  statusEl.textContent=items.length?`啟用 ${activeCount} 項 · 共 ${items.length} 項`:'尚無定期排程'
+  listEl.replaceChildren()
+  if(!items.length){
+   const empty=document.createElement('p')
+   empty.className='sched15-empty'
+   empty.textContent='可用 duoctl.py schedule-add 建立排程任務。'
+   listEl.append(empty)
+   return
+  }
+  for(const item of items){
+   const card=document.createElement('div')
+   card.className='sched15-card'
+   const top=document.createElement('div')
+   top.className='sched15-top'
+   const title=document.createElement('strong')
+   title.textContent=item.id
+   const statePill=document.createElement('span')
+   statePill.className='sched15-badge'
+   const lastRun=latestById[item.id]
+   if(!item.enabled){
+    statePill.dataset.state='paused'
+    statePill.textContent='已暫停'
+   }else if(lastRun?.status==='error'){
+    statePill.dataset.state='error'
+    statePill.textContent='異常'
+   }else{
+    statePill.dataset.state='active'
+    statePill.textContent='啟用中'
+   }
+   top.append(title,statePill)
+   const meta=document.createElement('div')
+   meta.className='sched15-meta'
+   meta.textContent=`${item.kind} · ${formatCadence15(item)}`+(lastRun?.finished_at?` · 最近 ${lastRun.status}`:'')
+   card.append(top,meta)
+   if(lastRun?.summary){
+    const summary=document.createElement('div')
+    summary.className='sched15-summary'
+    summary.textContent=lastRun.summary
+    card.append(summary)
+   }
+   const actions=document.createElement('div')
+   actions.className='sched15-actions'
+   const runBtn=document.createElement('button')
+   runBtn.type='button'
+   runBtn.textContent='立即執行'
+   runBtn.onclick=async()=>{
+    runBtn.disabled=true
+    runBtn.textContent='執行中…'
+    statusEl.textContent=`正在執行 ${item.id}…`
+    try{
+     const res=await local('scheduler15',{action:'run',id:item.id})
+     render(res)
+     statusEl.textContent=`${item.id} 執行完成 (${res.run?.status||'ok'})`
+    }catch(e){
+     statusEl.textContent=e.message||'執行失敗'
+    }finally{
+     runBtn.disabled=false
+     runBtn.textContent='立即執行'
+    }
+   }
+   const toggleBtn=document.createElement('button')
+   toggleBtn.type='button'
+   toggleBtn.textContent=item.enabled?'暫停':'啟用'
+   toggleBtn.onclick=async()=>{
+    toggleBtn.disabled=true
+    try{
+     const res=await local('scheduler15',{action:'toggle',id:item.id,enabled:!item.enabled})
+     render(res)
+    }catch(e){
+     statusEl.textContent=e.message||'更新失敗'
+    }finally{
+     toggleBtn.disabled=false
+    }
+   }
+   actions.append(runBtn,toggleBtn)
+   card.append(actions)
+   listEl.append(card)
+  }
+ }
+ const load=async()=>{
+  statusEl.textContent='讀取排程中…'
+  try{
+   const res=await local('scheduler15',{action:'list'})
+   render(res)
+  }catch(e){
+   statusEl.textContent=e.message||'無法讀取排程'
+  }
+ }
+ refreshBtn.onclick=load
+ panel.addEventListener('toggle',()=>{if(panel.open)load()})
+}
+
+const AGENT_INTENT_RE15=/(幫我寫|寫一個|實作|修改程式|重構|修\s*bug|除錯|跑實驗|執行|訓練|測試程式|建立腳本|寫腳本|爬蟲|監控|分析檔案|分析\s*csv|整理檔案|產生報告|下載|部署|自動|script|implement|build\s|fix\s|run\s|train\s|scrape|benchmark)/i
+const EXPERIMENT_INTENT_RE15=/(跑實驗|實驗設計|訓練|benchmark|sumo|drqn|r2d2|ablation|超參數)/i
+const CSV_INTENT_RE15=/(csv\s*統計|配對\s*csv|只做\s*csv)/i
+
+function detectIntent15(text){
+ const hasFiles=Boolean(el('names83')?.textContent?.trim()||el('names9')?.textContent?.trim())
+ if(hasFiles||AGENT_INTENT_RE15.test(text||'')){
+  if(CSV_INTENT_RE15.test(text||''))return {route:'agent',method:'stats',label:'自動：資料統計'}
+  if(EXPERIMENT_INTENT_RE15.test(text||''))return {route:'agent',method:'agent',label:'自動：自主實驗'}
+  return {route:'agent',method:'assistant',label:'自動：自主執行'}
+ }
+ return {route:'chat',method:'assistant',label:'自動：智能對話'}
+}
+
+function initZenAgent15(){
+ const root=document.documentElement
+ const applyMode=(zen)=>{
+  root.classList.toggle('zen15',zen)
+  if(!zen)root.classList.remove('drawer-open')
+  const switchBtn=el('zenModeSwitch15')
+  if(switchBtn)switchBtn.textContent=zen?'切換完整進階面板':'切回極簡智能模式'
+ }
+ const setDrawer=(open)=>{
+  root.classList.toggle('drawer-open',open)
+  const bg=el('zenBackdrop15')
+  if(bg)bg.hidden=!open
+ }
+
+ const header=document.querySelector('main>header')
+ const qHeader=el('quota-header')
+ const aside=document.querySelector('.layout>aside')
+ if(header&&!el('zenMenuBtn15')){
+  const menuBtn=document.createElement('button')
+  menuBtn.id='zenMenuBtn15'
+  menuBtn.type='button'
+  menuBtn.className='zen-icon-btn zen-only15'
+  menuBtn.setAttribute('aria-label','開啟選單與排程')
+  menuBtn.title='選單、主題與排程'
+  menuBtn.textContent='☰'
+  menuBtn.onclick=()=>setDrawer(!root.classList.contains('drawer-open'))
+  header.prepend(menuBtn)
+ }
+ if(qHeader&&!el('zenNewBtn15')){
+  const newBtn=document.createElement('button')
+  newBtn.id='zenNewBtn15'
+  newBtn.type='button'
+  newBtn.className='zen-icon-btn zen-only15'
+  newBtn.textContent='＋ 新對話'
+  newBtn.onclick=()=>{el('new')?.click();setDrawer(false);el('question')?.focus()}
+  const themeBtn=document.createElement('button')
+  themeBtn.id='zenThemeBtn15'
+  themeBtn.type='button'
+  themeBtn.className='zen-icon-btn zen-only15'
+  const syncThemeIcon=()=>{themeBtn.textContent=root.classList.contains('night')?'☀':'☾'}
+  syncThemeIcon()
+  themeBtn.title='切換深淺色主題'
+  themeBtn.onclick=()=>{el('theme')?.click();syncThemeIcon()}
+  qHeader.append(newBtn,themeBtn)
+ }
+ if(!el('zenBackdrop15')){
+  const bg=document.createElement('div')
+  bg.id='zenBackdrop15'
+  bg.hidden=true
+  bg.onclick=()=>setDrawer(false)
+  document.body.append(bg)
+ }
+ if(aside&&!el('zenDrawerHead15')){
+  const dHead=document.createElement('div')
+  dHead.id='zenDrawerHead15'
+  dHead.className='zen-drawer-head zen-only15'
+  const dTitle=document.createElement('strong')
+  dTitle.textContent='Duo 選單'
+  const closeBtn=document.createElement('button')
+  closeBtn.type='button'
+  closeBtn.textContent='✕'
+  closeBtn.setAttribute('aria-label','關閉選單')
+  closeBtn.onclick=()=>setDrawer(false)
+  dHead.append(dTitle,closeBtn)
+  aside.prepend(dHead)
+
+  const switchBtn=document.createElement('button')
+  switchBtn.id='zenModeSwitch15'
+  switchBtn.type='button'
+  switchBtn.className='zen-mode-switch'
+  switchBtn.onclick=()=>{
+   const nextZen=!root.classList.contains('zen15')
+   try{localStorage.setItem('duo15-advanced',nextZen?'0':'1')}catch{}
+   applyMode(nextZen)
+  }
+  aside.append(switchBtn)
+ }
+
+ const blank=el('blank')
+ const emptyLabel=el('emptyLabel')
+ if(blank&&emptyLabel&&!el('zenHeroSub15')){
+  emptyLabel.textContent='想讓 Duo 幫你做什麼？'
+  const sub=document.createElement('p')
+  sub.id='zenHeroSub15'
+  sub.className='zen-hero-sub zen-only15'
+  sub.textContent='直接輸入需求、貼上網址或拖入檔案，Duo 會自動決定直接回答或自主執行。'
+  emptyLabel.after(sub)
+ }
+
+ const qBox=el('question')
+ if(qBox)qBox.placeholder='輸入任何需求、網址或拖入檔案，Enter 送出…'
+
+ const sendBar=el('send83')
+ let routeOverride='auto'
+ const routePill=document.createElement('button')
+ routePill.id='zenRoutePill15'
+ routePill.type='button'
+ routePill.className='zen-route-pill zen-only15'
+ routePill.title='Duo 會自動判斷；點擊可手動切換'
+
+ const updateRoutePill=()=>{
+  const detected=detectIntent15(qBox?.value||'')
+  const activeRoute=routeOverride==='auto'?detected.route:routeOverride
+  routePill.dataset.route=activeRoute
+  if(routeOverride==='auto'){
+   routePill.textContent=(activeRoute==='agent'?'⚡ ':'✦ ')+detected.label
+  }else if(routeOverride==='agent'){
+   routePill.textContent='⚡ 指定：自主執行'
+  }else{
+   routePill.textContent='✦ 指定：智能對話'
+  }
+ }
+ routePill.onclick=()=>{
+  routeOverride=routeOverride==='auto'?'agent':routeOverride==='agent'?'chat':'auto'
+  updateRoutePill()
+ }
+ if(sendBar&&!el('zenRoutePill15')){
+  const attachBtn=el('attach83')
+  if(attachBtn){attachBtn.textContent='＋ 檔案';attachBtn.after(routePill)}
+  else sendBar.prepend(routePill)
+ }
+ qBox?.addEventListener('input',updateRoutePill)
+ updateRoutePill()
+
+ const sendMain=el('sendMain')
+ sendMain?.addEventListener('click',()=>{
+  if(!root.classList.contains('zen15'))return
+  const text=qBox?.value?.trim()||''
+  if(!text)return
+  const detected=detectIntent15(text)
+  const chosen=routeOverride==='auto'?detected.route:routeOverride
+  const cMode=el('composerMode')
+  const m9=el('mode9')
+  if(chosen==='agent'){
+   if(m9)m9.value=detected.method
+   if(cMode&&cMode.value!=='run'){cMode.value='run';cMode.dispatchEvent(new Event('change'))}
+  }else{
+   if(cMode&&cMode.value!=='chat'){cMode.value='chat';cMode.dispatchEvent(new Event('change'))}
+  }
+  routeOverride='auto'
+  setTimeout(updateRoutePill,120)
+ },true)
+
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&root.classList.contains('drawer-open'))setDrawer(false)
+ })
+
+ const wantAdvanced=(()=>{try{return localStorage.getItem('duo15-advanced')==='1'}catch{return false}})()
+ applyMode(!wantAdvanced)
+}
+
+autoGrowQuestion15()
+initScheduler15()
+initZenAgent15()
+
 if(shared114)start114()
 else syncMessage114('瀏覽器本機模式')
