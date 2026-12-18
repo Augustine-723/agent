@@ -3797,7 +3797,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])
@@ -3839,6 +3839,8 @@ class Handler(BaseHTTPRequestHandler):
                 answer=chat_history.api(payload)
             elif self.path=='/chat114':
                 answer=chat114.api(payload)
+            elif self.path=='/dispatch15':
+                answer=smart_dispatch15(payload)
             elif self.path=='/scheduler15':
                 if scheduler15 is None:
                     raise ValueError('排程模組未啟用')
@@ -3884,6 +3886,31 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200,dict(answer=answer))
         except ValueError as e:self.send(400,dict(error=str(e)))
         except Exception:self.send(502,dict(error='請檢查檔案、專案分支、查詢額度或 Docker 狀態'))
+
+
+def smart_dispatch15(payload):
+    import re
+    text=(payload.get('prompt') or '').strip()
+    has_files=bool(payload.get('has_files'))
+    agent_re=re.compile(r'(幫我寫|寫一個|實作|修改程式|重構|修\s*bug|除錯|跑實驗|執行|訓練|測試程式|建立腳本|寫腳本|爬蟲|監控|分析檔案|分析\s*csv|整理檔案|產生報告|下載|部署|自動|script|implement|build\s|fix\s|run\s|train\s|scrape|benchmark)',re.I)
+    exp_re=re.compile(r'(跑實驗|實驗設計|訓練|benchmark|sumo|drqn|r2d2|ablation|超參數)',re.I)
+    csv_re=re.compile(r'(csv\s*統計|配對\s*csv|只做\s*csv)',re.I)
+    deep_re=re.compile(r'(架構設計|深度比較|論文審查|程式碼審查|規劃|trade-?off|評測)',re.I)
+    prefer='o'
+    try:
+        snap_o=usage.snapshot('o')
+        o_ex=any(bool(r.get('exhausted')) for r in (snap_o.get('rows') or []))
+        if o_ex:prefer='g'
+    except Exception:
+        pass
+    if has_files or agent_re.search(text):
+        if csv_re.search(text):
+            return {'route':'agent','method':'stats','prefer':prefer,'rounds':0}
+        if exp_re.search(text):
+            return {'route':'agent','method':'agent','prefer':prefer,'rounds':0}
+        return {'route':'agent','method':'assistant','prefer':prefer,'rounds':0}
+    rounds=1 if deep_re.search(text) else 0
+    return {'route':'chat','method':'assistant','prefer':prefer,'rounds':rounds}
 
 def initialize_runtime(intersection_preset=False):
     global open_preset

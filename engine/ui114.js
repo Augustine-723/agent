@@ -431,19 +431,7 @@ function initScheduler15(){
  panel.addEventListener('toggle',()=>{if(panel.open)load()})
 }
 
-const AGENT_INTENT_RE15=/(幫我寫|寫一個|實作|修改程式|重構|修\s*bug|除錯|跑實驗|執行|訓練|測試程式|建立腳本|寫腳本|爬蟲|監控|分析檔案|分析\s*csv|整理檔案|產生報告|下載|部署|自動|script|implement|build\s|fix\s|run\s|train\s|scrape|benchmark)/i
-const EXPERIMENT_INTENT_RE15=/(跑實驗|實驗設計|訓練|benchmark|sumo|drqn|r2d2|ablation|超參數)/i
-const CSV_INTENT_RE15=/(csv\s*統計|配對\s*csv|只做\s*csv)/i
 
-function detectIntent15(text){
- const hasFiles=Boolean(el('names83')?.textContent?.trim()||el('names9')?.textContent?.trim())
- if(hasFiles||AGENT_INTENT_RE15.test(text||'')){
-  if(CSV_INTENT_RE15.test(text||''))return {route:'agent',method:'stats',label:'自動：資料統計'}
-  if(EXPERIMENT_INTENT_RE15.test(text||''))return {route:'agent',method:'agent',label:'自動：自主實驗'}
-  return {route:'agent',method:'assistant',label:'自動：自主執行'}
- }
- return {route:'chat',method:'assistant',label:'自動：智能對話'}
-}
 
 function initZenAgent15(){
  const root=document.documentElement
@@ -518,13 +506,15 @@ function initZenAgent15(){
   }
   addQuick('模型用量',()=>{goTab?.('usage')})
   addQuick('背景工作',()=>{goTab?.('studio')})
-  addQuick('回到對話',()=>{goTab?.('talk')})
   addQuick('匯出 MD',()=>{el('save')?.click()})
   const intro=el('intro')
   if(intro)intro.after(quick)
   else aside.append(quick)
   const tools=el('globalTools128')
   if(tools)tools.open=true
+
+  const brandTitle=document.querySelector('main>header strong')
+  if(brandTitle){brandTitle.title='回到對話';brandTitle.onclick=()=>goTab?.('talk')}
  }
 
  const blank=el('blank')
@@ -539,24 +529,36 @@ function initZenAgent15(){
  }
 
  const qBox=el('question')
- if(qBox)qBox.placeholder='輸入任何需求、網址或拖入檔案，Enter 送出…'
+ if(qBox)qBox.placeholder='輸入需求、貼上網址，或直接拖入檔案／ZIP（上限 128 MB）…'
 
  const attachBtn=el('attach83')
- if(attachBtn)attachBtn.textContent='＋ 檔案'
+ if(attachBtn)attachBtn.textContent='＋ 檔案 / ZIP'
 
  const sendMain=el('sendMain')
- sendMain?.addEventListener('click',()=>{
-  if(!root.classList.contains('zen15'))return
+ let dispatching15=false
+ sendMain?.addEventListener('click',async(ev)=>{
+  if(!root.classList.contains('zen15')||dispatching15)return
   const text=qBox?.value?.trim()||''
   if(!text)return
-  const detected=detectIntent15(text)
-  const cMode=el('composerMode')
-  const m9=el('mode9')
-  if(detected.route==='agent'){
-   if(m9)m9.value=detected.method
-   if(cMode&&cMode.value!=='run'){cMode.value='run';cMode.dispatchEvent(new Event('change'))}
-  }else{
-   if(cMode&&cMode.value!=='chat'){cMode.value='chat';cMode.dispatchEvent(new Event('change'))}
+  ev.stopImmediatePropagation()
+  dispatching15=true
+  try{
+   const hasFiles=Boolean(el('names83')?.textContent?.trim()||el('names9')?.textContent?.trim())
+   let plan={route:'chat',method:'assistant',prefer:'o',rounds:0}
+   if(shared114){
+    try{plan=await local('dispatch15',{prompt:text,has_files:hasFiles,topic:current})}catch{}
+   }
+   const cMode=el('composerMode'), m9=el('mode9'), p9=el('prefer9')
+   if(p9&&plan.prefer)p9.value=plan.prefer
+   if(plan.route==='agent'){
+    if(m9&&plan.method)m9.value=plan.method
+    if(cMode&&cMode.value!=='run'){cMode.value='run';cMode.dispatchEvent(new Event('change'))}
+   }else{
+    if(cMode&&cMode.value!=='chat'){cMode.value='chat';cMode.dispatchEvent(new Event('change'))}
+   }
+   sendMain.click()
+  }finally{
+   dispatching15=false
   }
  },true)
 

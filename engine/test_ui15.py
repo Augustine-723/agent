@@ -45,7 +45,7 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
         self.assertIn('scheduler15Panel', Duo.PAGE)
         self.assertIn('autoGrowQuestion15', Duo.PAGE)
         self.assertIn('initZenAgent15', Duo.PAGE)
-        self.assertIn('detectIntent15', Duo.PAGE)
+        self.assertNotIn('detectIntent15', Duo.PAGE)
         self.assertIn('html.zen15', Duo.PAGE)
         self.assertNotIn('zenRoutePill15', Duo.PAGE)
         self.assertNotIn('zenModeSwitch15', Duo.PAGE)
@@ -97,6 +97,26 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self._post('/scheduler15', {'action': 'drop_table'})
         self.assertEqual(ctx.exception.code, 400)
+
+
+    def test_dispatch15_backend_routing_and_quota_failover(self):
+        with patch.object(Duo.usage, 'snapshot', return_value={'rows': [{'exhausted': False}]}):
+            status, body = self._post('/dispatch15', {'prompt': '今天台北天氣如何', 'has_files': False})
+            self.assertEqual(status, 200)
+            self.assertEqual(body['answer']['route'], 'chat')
+            self.assertEqual(body['answer']['prefer'], 'o')
+
+            status, body = self._post('/dispatch15', {'prompt': '幫我寫一個爬蟲腳本並測試', 'has_files': False})
+            self.assertEqual(status, 200)
+            self.assertEqual(body['answer']['route'], 'agent')
+            self.assertEqual(body['answer']['method'], 'assistant')
+
+        with patch.object(Duo.usage, 'snapshot', return_value={'rows': [{'exhausted': True}]}):
+            status, body = self._post('/dispatch15', {'prompt': '幫我跑實驗比較 DRQN', 'has_files': True})
+            self.assertEqual(status, 200)
+            self.assertEqual(body['answer']['route'], 'agent')
+            self.assertEqual(body['answer']['method'], 'agent')
+            self.assertEqual(body['answer']['prefer'], 'g')
 
 
 if __name__ == '__main__':

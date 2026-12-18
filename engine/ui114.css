@@ -443,17 +443,28 @@
  }
  .zen-drawer-head strong{font-size:15px}
  .zen-quick15{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0 8px;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 8px;
  }
  .zen-quick15 button{
-  min-height:34px;padding:6px 8px;font-size:12.5px;font-weight:600;
+  min-height:34px;padding:6px 6px;font-size:12px;font-weight:600;
   background:var(--page);border:1px solid var(--line);color:var(--ink);border-radius:10px;
  }
  .zen-quick15 button:hover{background:var(--tint);border-color:var(--focus);color:var(--accent)}
  html.zen15 #globalTools128{margin-top:4px;padding:0}
- html.zen15 #globalTools128>summary{display:none}
+ html.zen15 #globalTools128>summary,
  html.zen15 #globalTools128 #drawer83,
- html.zen15 #globalTools128 #quick{display:none}
+ html.zen15 #globalTools128 #quick,
+ html.zen15 #globalTools128 #legacyExperiments,
+ html.zen15 #globalTools128 .support-group128:not(#scheduler15Panel){display:none!important}
+ html.zen15 #models83,
+ html.zen15 #syncStatus114,
+ html.zen15 #chatState114,
+ html.zen15 #chatElapsed114,
+ html.zen15 #progressBox,
+ html.zen15 #pulse93{display:none!important}
+ html.zen15 #chatFeedback114{padding:8px 12px;border-style:dashed}
+ html.zen15 #chatFeedback114 nav{justify-content:flex-end}
+ html.zen15 header strong{cursor:pointer}
 
  html.zen15 .workspace{
   min-height:calc(100dvh - 82px);display:flex;flex-direction:column;
