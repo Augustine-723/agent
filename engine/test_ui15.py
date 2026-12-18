@@ -112,6 +112,14 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
             self.assertEqual(body['answer']['route'], 'agent')
             self.assertEqual(body['answer']['method'], 'assistant')
 
+            status, body = self._post('/dispatch15', {
+                'prompt': '檢查上一輪為什麼缺少預期產出檔且 passed=0，確認 final_CC_submission_2026/mpc_dagger.py 的輸出路徑、加上 SDL_VIDEODRIVER=dummy，修好後重跑驗證。',
+                'has_files': False,
+            })
+            self.assertEqual(status, 200)
+            self.assertEqual(body['answer']['route'], 'agent')
+            self.assertEqual(body['answer']['method'], 'agent')
+
         with patch.object(Duo.usage, 'snapshot', return_value={'rows': [{'exhausted': True}]}):
             status, body = self._post('/dispatch15', {'prompt': '幫我跑實驗比較 DRQN', 'has_files': True})
             self.assertEqual(status, 200)

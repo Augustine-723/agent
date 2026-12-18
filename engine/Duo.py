@@ -3939,9 +3939,13 @@ class Handler(BaseHTTPRequestHandler):
 def smart_dispatch15(payload):
     import re
     text=(payload.get('prompt') or '').strip()
+    topic=(payload.get('topic') or '').strip()
     has_files=bool(payload.get('has_files'))
-    agent_re=re.compile(r'(幫我寫|寫一個|實作|修改程式|重構|修\s*bug|除錯|跑實驗|執行|訓練|測試程式|建立腳本|寫腳本|爬蟲|監控|分析檔案|分析\s*csv|整理檔案|產生報告|下載|部署|自動|script|implement|build\s|fix\s|run\s|train\s|scrape|benchmark)',re.I)
-    exp_re=re.compile(r'(跑實驗|實驗設計|訓練|benchmark|sumo|drqn|r2d2|ablation|超參數)',re.I)
+    agent_re=re.compile(
+        r'(幫我寫|寫一個|實作|修改|重構|修好|修復|修正|修\s*bug|除錯|排查|跑實驗|重跑|續跑|補跑|跑一下|跑看看|直接跑|執行|訓練|測試|驗證|建立腳本|寫腳本|爬蟲|監控|分析檔案|分析\s*csv|整理檔案|產生報告|下載|部署|自動|加上|改一下|上一輪|輸出路徑|產出檔|passed\s*=|stderr|stdout|docker|cuda|\.py\b|\.npz\b|\.csv\b|\.zip\b|\.sh\b|script|implement|build\s|fix\s|run\s|rerun|train\s|scrape|benchmark)',
+        re.I,
+    )
+    exp_re=re.compile(r'(跑實驗|實驗設計|訓練|重跑驗證|產出檔|passed\s*=|mpc_dagger|benchmark|sumo|drqn|r2d2|ablation|超參數)',re.I)
     csv_re=re.compile(r'(csv\s*統計|配對\s*csv|只做\s*csv)',re.I)
     deep_re=re.compile(r'(架構設計|深度比較|論文審查|程式碼審查|規劃|trade-?off|評測)',re.I)
     prefer='o'
@@ -3951,10 +3955,18 @@ def smart_dispatch15(payload):
         if o_ex:prefer='g'
     except Exception:
         pass
-    if has_files or agent_re.search(text):
+    has_topic_jobs=False
+    if topic:
+        try:
+            listed=agent9.api({'action':'list','topic':topic})
+            items=listed.get('items',[]) if isinstance(listed,dict) else (listed or [])
+            has_topic_jobs=bool(items)
+        except Exception:
+            pass
+    if has_files or agent_re.search(text) or (has_topic_jobs and re.search(r'(檢查|修|改|跑|繼續|確認|解決|處理)',text)):
         if csv_re.search(text):
             return {'route':'agent','method':'stats','prefer':prefer,'rounds':0}
-        if exp_re.search(text):
+        if exp_re.search(text) or has_topic_jobs:
             return {'route':'agent','method':'agent','prefer':prefer,'rounds':0}
         return {'route':'agent','method':'assistant','prefer':prefer,'rounds':0}
     rounds=1 if deep_re.search(text) else 0
