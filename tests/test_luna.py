@@ -49,3 +49,25 @@ class LunaTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await luna_duo.poll(bot)
             cli.assert_not_called()
+
+    async def test_blocked_only_filter_and_plain_language_format(self):
+        events=[
+            {'id':'1'*32,'state':'done','job':'c'*32,'detail':'done'},
+            {'id':'2'*32,'state':'blocked','job':'5e77fd5c9999','goal':'跑 8591 監控','plain_reason':'目前使用的 AI 帳號額度用完了，等額度重置或換另一個還有額度的模型就能繼續。'},
+        ]
+        messages=[]
+        bot=NS(user=NS(id=10))
+        class Channel:
+            guild=NS(default_role=object())
+            def permissions_for(self,role): return NS(view_channel=False)
+            async def history(self,limit):
+                for message in messages: yield message
+            async def send(self,text):
+                messages.append(NS(author=bot.user,content=text))
+        bot.get_channel=lambda key:Channel()
+        with patch.dict(os.environ,{'DUO_LUNA_ENABLED':'1','DUO_LUNA_CHANNEL_ID':'32','DUO_LUNA_PORT':'18748','DUO_LUNA_STATES':'blocked'}),patch('duoctl.run',side_effect=lambda args, **kwargs: events if args[0]=='notices' else {'acknowledged':True}):
+            self.assertEqual(await luna_duo.poll(bot),1)
+            self.assertEqual(len(messages),1)
+            self.assertIn('工作卡住了',messages[0].content)
+            self.assertIn('額度用完了',messages[0].content)
+            self.assertIn('[duo:'+'2'*32+']',messages[0].content)

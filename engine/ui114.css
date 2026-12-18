@@ -458,12 +458,15 @@
  html.zen15 #globalTools128 .support-group128:not(#scheduler15Panel){display:none!important}
  html.zen15 #models83,
  html.zen15 #syncStatus114,
- html.zen15 #chatState114,
  html.zen15 #chatElapsed114,
  html.zen15 #progressBox,
- html.zen15 #pulse93{display:none!important}
- html.zen15 #chatFeedback114{padding:8px 12px;border-style:dashed}
- html.zen15 #chatFeedback114 nav{justify-content:flex-end}
+ html.zen15 #elapsed93,
+ html.zen15 #guide93{display:none!important}
+ html.zen15 #chatFeedback114{padding:10px 14px;border-style:solid}
+ html.zen15 #chatFeedback114 nav{display:flex;align-items:center;gap:8px}
+ html.zen15 #chatState114{font-size:13.5px;font-weight:600;color:var(--accent)}
+ html.zen15 #pulse93{padding:6px 2px}
+ html.zen15 #headline93{font-size:13.5px;font-weight:600;color:var(--accent)}
  html.zen15 header strong{cursor:pointer}
 
  html.zen15 .workspace{

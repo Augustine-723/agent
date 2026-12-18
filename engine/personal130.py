@@ -280,6 +280,29 @@ def import_source(topic,filename,raw):
     raise ValueError('請選擇 .ics 行事曆或 .eml 信件檔')
 
 
+
+def plain_block_reason(raw, block_code=''):
+    text = (raw or '').strip()
+    code = (block_code or '').strip().lower()
+    low = (text + ' ' + code).lower()
+    if 'orca-unavailable' in low or ('orca' in low and any(k in low for k in ('refused', 'unavailable', '連線', '連不上', 'timeout'))):
+        return '底層派工服務（Orca）暫時連不上或沒回應，檢查一下 duo-orca-dev 服務是否在跑就能繼續。'
+    if any(k in low for k in ('quota', 'exhausted', 'usage limit', 'rate limit', 'rate_limit', '429', '額度')):
+        return '目前使用的 AI 帳號額度用完了，等額度重置或換另一個還有額度的模型就能繼續。'
+    if any(k in low for k in ('docker', 'permission denied', 'no such file', '找不到檔案', '環境')):
+        return '程式要用的執行環境、Docker 映像或資料夾權限有缺，補齊環境設定後即可重跑。'
+    if any(k in low for k in ('timeout', 'timed out', '逾時')):
+        return '這一步執行時間超過上限被系統中斷了，可以縮小範圍或提高逾時秒數再試。'
+    if 'waiting_user' in low or '決定' in text or '確認' in text:
+        return 'Duo 卡在一個需要你拍板的選擇，打開 Duo 回答一下就能繼續跑。'
+    if any(k in low for k in ('format', 'json', 'schema', '格式')):
+        return '模型回傳的格式不合規定，這一步無法自動執行，請打開 Duo 檢視或重試。'
+    if any(k in low for k in ('git', 'branch', 'worktree', 'merge', 'conflict', '衝突')):
+        return '程式碼分支或檔案發生衝突，需要你確認後再繼續。'
+    if any(k in low for k in ('test', 'assert', 'exit', '測試', '失敗')):
+        return '自動測試沒通過，任務已停下等你確認要怎麼修。'
+    return '任務執行時遇到問題暫時卡住了，請打開 Duo 頁面查看詳細原因並決定下一步。'
+
 def api(data):
     from sync114 import topic_id
 
@@ -293,8 +316,31 @@ def api(data):
             return memory_runtime14.status(topic_id(data.get('topic')))
         if action=='luna-list':
             keys=('id','topic','job','state','created')
-            rows=c.execute('SELECT id,topic,job,state,created FROM duo_luna_outbox WHERE ack=0 ORDER BY rowid LIMIT 40')
-            return [dict(zip(keys,row)) for row in rows]
+            rows=c.execute('SELECT id,topic,job,state,created FROM duo_luna_outbox WHERE ack=0 ORDER BY rowid LIMIT 40').fetchall()
+            out=[]
+            for row in rows:
+                item=dict(zip(keys,row))
+                inbox_row=c.execute(
+                    'SELECT title,detail FROM duo_inbox WHERE topic=? AND job=? ORDER BY rowid DESC LIMIT 1',
+                    (item['topic'],item['job'])
+                ).fetchone()
+                title=inbox_row[0] if inbox_row else ''
+                detail=inbox_row[1] if inbox_row else ''
+                goal=''
+                block_code=''
+                try:
+                    import agent9
+                    rec=agent9.get(item['job']) if hasattr(agent9,'get') else None
+                    if isinstance(rec,dict):
+                        goal=(rec.get('goal') or '')[:120]
+                        if not detail:
+                            detail=rec.get('note') or (rec.get('outcome') or {}).get('reason') or ''
+                        block_code=rec.get('blockCode') or ''
+                except Exception:
+                    pass
+                item['plain_reason']=plain_block_reason(detail,block_code)
+                out.append(item)
+            return out
         if action=='luna-ack':
             key=data.get('id')
             if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{32}',key):
