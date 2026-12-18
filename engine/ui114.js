@@ -468,7 +468,19 @@ function initZenAgent15(){
   syncThemeIcon()
   themeBtn.title='切換深淺色主題'
   themeBtn.onclick=()=>{el('theme')?.click();syncThemeIcon()}
-  qHeader.append(newBtn,themeBtn)
+  const swapBtn=document.createElement('button')
+  swapBtn.id='zenSwapSplit15'
+  swapBtn.type='button'
+  swapBtn.className='zen-icon-btn zen-only15'
+  swapBtn.textContent='⇄ 左右互換'
+  swapBtn.title='切換討論與任務的左右位置'
+  const applySwap=(swapped)=>{
+   root.classList.toggle('split-swap15',swapped)
+   try{localStorage.setItem('duo15-split-swap',swapped?'1':'0')}catch{}
+  }
+  try{if(localStorage.getItem('duo15-split-swap')==='1')root.classList.add('split-swap15')}catch{}
+  swapBtn.onclick=()=>applySwap(!root.classList.contains('split-swap15'))
+  qHeader.append(swapBtn,newBtn,themeBtn)
  }
  if(!el('zenBackdrop15')){
   const bg=document.createElement('div')
