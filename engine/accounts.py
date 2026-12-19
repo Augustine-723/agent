@@ -94,7 +94,7 @@ def invoke_fable(model, prompt):
         return answer
 
 
-def invoke(provider,model='',prompt=None,emit=None,*,effort=None):
+def invoke(provider,model='',prompt=None,emit=None,*,effort=None,json_schema=None):
     if effort is not None and (provider!='o' or effort not in ('low','medium','high','xhigh')):
         raise ValueError('不支援的模型推理設定')
     tool,cmd,env=resolve(provider)
@@ -114,16 +114,27 @@ def invoke(provider,model='',prompt=None,emit=None,*,effort=None):
         opts=['--model',model] if model else []
         import stream
         if provider=='c' and not model.startswith('claude-'):raise ValueError('請選擇 Claude 模型')
+        schema_opts=[]
+        if json_schema is not None and not emit:
+            schema_file=os.path.join(folder,'schema.json')
+            with open(schema_file,'w',encoding='utf-8') as sf:
+                json.dump(json_schema,sf,ensure_ascii=False)
+            schema_opts=['--output-schema',schema_file] if tool=='codex' else ['--json-schema',schema_file]
+        schema_err_re=re.compile(r'(?:unknown|unrecognized|unsupported|invalid).*(?:schema|option|flag)|cannot be (?:used|combined) with.*schema',re.I)
         if tool=='codex':
             if effort:
                 opts+=['-c', 'model_reasoning_effort='+json.dumps(effort)]
             if emit:return stream.run(cmd+['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts,prompt.encode(),folder,env,provider,emit)
-            rc,diagnostic,answer=run(['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts+['-'],prompt.encode(),CLI_TIMEOUT)
+            rc,diagnostic,answer=run(['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts+schema_opts+['-'],prompt.encode(),CLI_TIMEOUT)
+            if schema_opts and rc and schema_err_re.search(diagnostic):
+                rc,diagnostic,answer=run(['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts+['-'],prompt.encode(),CLI_TIMEOUT)
         else:
             if provider=='g' and not model.lower().startswith('gemini'):raise ValueError('請從 agy models 選擇 Gemini 模型 ID')
             data=json.dumps({'event':'user','message':{'content':prompt}})+'\n'
             if emit:return stream.run(cmd+['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),folder,env,provider,emit)
-            rc,diagnostic,out=run(['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),CLI_TIMEOUT)
+            rc,diagnostic,out=run(['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts+schema_opts,data.encode(),CLI_TIMEOUT)
+            if schema_opts and rc and schema_err_re.search(diagnostic):
+                rc,diagnostic,out=run(['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),CLI_TIMEOUT)
             answer=''
             for line in out.splitlines():
                 try:item=json.loads(line)

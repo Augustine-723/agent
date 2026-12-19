@@ -55,4 +55,40 @@ class Test(unittest.TestCase):
         self.assertIsNone(p)
         self.assertIn('冷卻中',reason)
         self.assertNotIn('暫無可用額度',reason)
+
+    def test_json_schema_flag_and_fallback(self):
+        import json as _json
+        seen=[]
+        ok_line=_json.dumps({'event':'result','result':{'status':'SUCCESS','response':'{"action":"finish","reason":"ok"}'}}).encode()
+        fb_line=_json.dumps({'event':'result','result':{'status':'SUCCESS','response':'{"action":"finish","reason":"fallback"}'}}).encode()
+        def run_ok(cmd,**kwargs):
+            if 'login' in cmd:
+                return subprocess.CompletedProcess(cmd,0,b'Signed in as test@example.com (Google OAuth).',b'')
+            seen.append(list(cmd))
+            idx=cmd.index('--json-schema')
+            self.assertTrue(cmd[idx+1].endswith('schema.json'))
+            return subprocess.CompletedProcess(cmd,0,ok_line,b'')
+        with patch('shutil.which',return_value='agy'),patch('subprocess.run',side_effect=run_ok):
+            out=accounts.invoke('g','gemini-test','go',json_schema={'type':'object','required':['action']})
+        self.assertIn('"action":"finish"',out)
+        self.assertTrue(any('--json-schema' in c for c in seen))
+        def run_fb(cmd,**kwargs):
+            if 'login' in cmd:
+                return subprocess.CompletedProcess(cmd,0,b'Signed in as test@example.com (Google OAuth).',b'')
+            if '--json-schema' in cmd:
+                return subprocess.CompletedProcess(cmd,2,b'',b'error: unknown option --json-schema')
+            return subprocess.CompletedProcess(cmd,0,fb_line,b'')
+        with patch('shutil.which',return_value='agy'),patch('subprocess.run',side_effect=run_fb):
+            out2=accounts.invoke('g','gemini-test','go',json_schema={'type':'object','required':['action']})
+        self.assertIn('fallback',out2)
+
+    def test_clip_lines_preserves_boundaries_and_static_prefix_order(self):
+        import agent9
+        txt='第一行中文規則\n第二行重要設定\n第三行結尾內容'
+        clipped=agent9.clip_lines(txt,14)
+        self.assertIn('第一行中文規則',clipped)
+        self.assertIn('已略去',clipped)
+        self.assertFalse(clipped.startswith('第一行中文規則\n第'))
+        tail=agent9.clip_lines('L1\nL2\nTraceback: KeyError',20,from_end=True)
+        self.assertIn('Traceback: KeyError',tail)
 if __name__=='__main__':unittest.main()
