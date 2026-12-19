@@ -211,10 +211,16 @@ def snapshot(provider=None):
         _cache[provider]={'at':time.time(),provider:data}
         return _cache[provider]
 
-_auth_cache={'at':0.0,'alerts':[]}
+_auth_cache={'at':0.0,'alerts':[],'busy':False}
 def auth_alerts(force=False):
     now=time.time()
-    if not force and now-_auth_cache['at']<60:
+    if not force:
+        if now-_auth_cache['at']>=60 and not _auth_cache['busy']:
+            _auth_cache['busy']=True
+            def _bg():
+                try:auth_alerts(force=True)
+                finally:_auth_cache['busy']=False
+            threading.Thread(target=_bg,daemon=True).start()
         return list(_auth_cache['alerts'])
     alerts=[]
     for p,label,cmd_hint in (('g','Gemini（Antigravity）','agy login'),('o','Codex（GPT）','codex login')):

@@ -229,7 +229,7 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
                         ('job-cool', 'waiting', 0, json.dumps({
                             'id': 'job-cool', 'topic': 't-cool', 'state': 'waiting',
                             'note': '模型暫時冷卻中（約 120 秒後自動重試），目前並非額度不足',
-                            'events': [{'at': 1000}],
+                            'events': [{'at': int(__import__('time').time() * 1000)}],
                         }, ensure_ascii=False)),
                     )
                     c.execute(
@@ -237,7 +237,7 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
                         ('job-blk', 'blocked', 0, json.dumps({
                             'id': 'job-blk', 'topic': 't-blk', 'state': 'blocked',
                             'note': '缺少必要設定檔',
-                            'events': [{'at': 2000}],
+                            'events': [{'at': int(__import__('time').time() * 1000)}],
                         }, ensure_ascii=False)),
                     )
                 fake_auth = [{'provider': 'g', 'label': 'Gemini CLI (agy)', 'command': 'agy login', 'message': '請重新登入'}]

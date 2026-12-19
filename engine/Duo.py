@@ -3977,7 +3977,11 @@ def system_health15(force=False):
             prev=latest_by_topic.get(topic)
             if prev is None or ts>=prev[0]:
                 latest_by_topic[topic]=(ts,jid,st,body)
+        cutoff_ms=int((time.time()-86400)*1000)
+        job_count=0
         for ts,jid,st,body in sorted(latest_by_topic.values(),key=lambda x:x[0],reverse=True):
+            if ts<cutoff_ms or job_count>=3:
+                continue
             note=str(body.get('note') or '').strip()
             if st=='waiting' and '冷卻中' in note:
                 continue
@@ -3993,6 +3997,7 @@ def system_health15(force=False):
                     'message':reason,
                     'topic':str(body.get('topic') or ''),
                 })
+                job_count+=1
     except Exception as exc:
         alerts.append({'kind':'job','level':'error','priority':2,'title':'工作狀態讀取失敗','message':str(exc)[:80]})
     try:
