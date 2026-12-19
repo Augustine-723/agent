@@ -68,6 +68,6 @@ class LunaTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ,{'DUO_LUNA_ENABLED':'1','DUO_LUNA_CHANNEL_ID':'32','DUO_LUNA_PORT':'18748','DUO_LUNA_STATES':'blocked'}),patch('duoctl.run',side_effect=lambda args, **kwargs: events if args[0]=='notices' else {'acknowledged':True}):
             self.assertEqual(await luna_duo.poll(bot),1)
             self.assertEqual(len(messages),1)
-            self.assertIn('工作卡住了',messages[0].content)
+            self.assertIn('工作受阻',messages[0].content)
             self.assertIn('額度用完了',messages[0].content)
             self.assertIn('[duo:'+'2'*32+']',messages[0].content)

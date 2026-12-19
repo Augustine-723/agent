@@ -660,6 +660,44 @@ function initZenAgent15(){
   el('workspaceModelScope')?.focus()
  },true)
 
+ if(shared114&&header&&!el('zenAuthBanner15')){
+  const banner=document.createElement('div')
+  banner.id='zenAuthBanner15'
+  banner.setAttribute('role','alert')
+  banner.hidden=true
+  const msg=document.createElement('span')
+  const acts=document.createElement('div')
+  acts.className='zen-auth-actions'
+  const copyBtn=document.createElement('button')
+  copyBtn.type='button'
+  copyBtn.textContent='複製指令'
+  const retryBtn=document.createElement('button')
+  retryBtn.type='button'
+  retryBtn.textContent='重新檢查'
+  acts.append(copyBtn,retryBtn)
+  banner.append(msg,acts)
+  header.after(banner)
+  let currentCmd='agy login'
+  copyBtn.onclick=async()=>{
+   try{await navigator.clipboard.writeText(currentCmd);copyBtn.textContent='已複製'}
+   catch{copyBtn.textContent=currentCmd}
+   setTimeout(()=>{copyBtn.textContent='複製指令'},1800)
+  }
+  const checkAuth=async(force=false)=>{
+   try{
+    const res=await local('auth-check15',{force})
+    const alerts=res?.alerts||[]
+    if(!alerts.length){banner.hidden=true;return}
+    currentCmd=alerts[0].command||'agy login'
+    msg.textContent='⚠️ '+alerts.map(a=>a.message).join(' ｜ ')
+    banner.hidden=false
+   }catch{}
+  }
+  retryBtn.onclick=()=>checkAuth(true)
+  setTimeout(()=>checkAuth(false),1500)
+  setInterval(()=>{if(!document.hidden)checkAuth(false)},90000)
+ }
+
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&root.classList.contains('drawer-open'))setDrawer(false)
  })
