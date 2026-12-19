@@ -108,3 +108,20 @@ class MemoryTest(unittest.TestCase):
             self.assertIn('paired success 7/16',result)
             self.assertIn('summary-only',result)
             self.assertNotIn('recorded-validated-task',result)
+
+    def test_zh_tw_bigram_fts5_rrf_and_chunking(self):
+        import sqlite3
+        c = sqlite3.connect(':memory:')
+        memory14.init(c)
+        memory14.api(c, {'action': 'memory-save', 'scope': 'global', 'key': '額度規則', 'body': '目前只開 Gemini 模型，GPT 暫時停用。', 'revision': 0})
+        memory14.api(c, {'action': 'memory-save', 'scope': 'global', 'key': '網路設定', 'body': '家裡路由器 5GHz 頻段已鎖定固定頻道。', 'revision': 0})
+        memory14.api(c, {'action': 'memory-save', 'scope': 'global', 'key': '終端指令', 'body': '所有 bash 與 PowerShell 指令禁止附帶 # 註解。', 'revision': 0})
+        hits = memory14.search_fts(c, '', '額度')
+        self.assertEqual(hits[0]['key'], '額度規則')
+        hits_special = memory14.search_fts(c, '', 'C++ "額度" (5GHz)')
+        self.assertTrue(len(hits_special) >= 1)
+        long_zh = '第一段說明系統目標。' * 30 + '\n\n' + '第二段說明測試驗收標準。' * 30
+        chunks = memory14.chunk_zh_tw(long_zh, max_chars=120, overlap=20)
+        self.assertGreater(len(chunks), 2)
+        self.assertTrue(chunks[0][1].endswith('。'))
+        c.close()
