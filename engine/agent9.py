@@ -498,6 +498,8 @@ def api(d, *, ci_repair=None):
             r.update(state='queued',note='',due=0)
             if not (quota_pause or project_pause):r['report']=''
             r.pop('formatFailures113',None)
+            r.pop('stall15',None)
+            r['blocked']={}
             r.pop('executionFailures113',None)
             if r.get('assistant118'):
                 r['assistant118'].pop('handoff',None)
@@ -582,6 +584,12 @@ def clip_lines(text, limit, *, from_end=False):
     if nl >= len(head) // 3:
         head = head[:nl]
     return head + f'\n[…已略去後 {dropped} 字]'
+
+def check_stall15(r, sig):
+    prev = r.get('stall15') or {}
+    count = (prev.get('count', 0) + 1) if prev.get('sig') == sig else 1
+    r['stall15'] = {'sig': sig, 'count': count}
+    return count >= 4
 
 def _invoke_decision(p, model, query, schema=None):
     if schema is None:
@@ -1395,7 +1403,7 @@ def step(r):
         purpose=(project116.REVIEW_STAGES[checkpoint['stage']] if checkpoint else
                  '關鍵決策獨立審查' if review else '檢閱實驗結果' if r['versions'] else '分析專案與研究目標')
         target=r['config'][p+'m'] or 'CLI 預設模型'
-        if not publish(r,model+' · '+purpose,target+'。正在呼叫本機 CLI，等待回覆後會檢查程式變更或整理結論。'):
+        if not publish(r,model+' · '+purpose,target+' · 處理中'):
             r['calls']-=1
             return
         with studio.db() as c:
@@ -1443,6 +1451,7 @@ def step(r):
             r.pop('technicalError',None)
             r.pop('decisionError117',None)
             r.pop('formatFailures113',None)
+            r.pop('stall15',None)
             if r['phase'] in ('run','workspace-generated') and r['state']=='queued':
                 changed=r['history'][-1]['changed']
                 event(r,'程式版本已準備好',('更新 '+ '、'.join(changed)[:200] if changed else '沿用原程式')+'。等待 Docker 執行。')
@@ -1457,6 +1466,11 @@ def step(r):
                 return
             failures = r.get('formatFailures113', 0) + 1
             r['formatFailures113'] = failures
+            if check_stall15(r, 'fmt:' + r.get('decisionError117', '')[:120]):
+                r.update(state='blocked', blockCode='model-format',
+                         note='連續 4 輪決策格式未通過，已自動停止避免空轉：' + r['technicalError'][:180])
+                event(r, '自動熔斷 · 進度停滯', r['note'])
+                return
             if failures >= 4:
                 r.update(state='blocked',blockCode='model-format',
                          note='Duo 已自動重新產生決策，仍無法解析或驗證。已保存成果，可對同一筆工作按「繼續」。')

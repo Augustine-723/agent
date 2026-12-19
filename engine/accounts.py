@@ -11,6 +11,11 @@ class ModelTimeout(ValueError):
 
 
 def checked_run(*args, phase='回覆', timeout, **kwargs):
+    if not kwargs.get('input') and 'stdin' not in kwargs:
+        kwargs.pop('input', None)
+        kwargs['stdin'] = subprocess.DEVNULL
+    if os.name != 'nt' and 'start_new_session' not in kwargs:
+        kwargs['start_new_session'] = True
     try:
         return subprocess.run(*args,timeout=timeout,**kwargs)
     except subprocess.TimeoutExpired:
