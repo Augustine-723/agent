@@ -66,7 +66,10 @@ def publish(r,title,hint=''):
 def finish_event(r):
     s=r['state']
     if s=='waiting':
-        event(r,'等候可用額度',r['note']+'。可到「用量」檢查登入及額度。')
+        if '冷卻中' in (r.get('note') or ''):
+            event(r,'模型冷卻中',r['note'])
+        else:
+            event(r,'等候可用額度',r['note']+'。可到「用量」檢查登入及額度。')
     elif s=='blocked':
         event(r,'需要處理',r['note'])
     elif s=='error':
@@ -1328,7 +1331,12 @@ def step(r):
                 r.update(state='paused',note=routing.FIVE_HOUR_PAUSE,due=0,
                          quotaPause={'resets':reason.resets},report=previous_report)
             else:
-                r.update(state='waiting',note=reason,due=time.time()+60)
+                now_ts=time.time()
+                next_due=now_ts+60
+                if '冷卻中' in str(reason):
+                    unblocks=[t for t in (r.get('blocked') or {}).values() if t>now_ts]
+                    if unblocks:next_due=min(next_due,max(now_ts+2,min(unblocks)+1))
+                r.update(state='waiting',note=reason,due=next_due)
             return
         with studio.db() as c:
             if get(c,r['id'])['state']!='busy' or (p=='o' and studio.paused(c)):return

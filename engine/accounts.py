@@ -17,6 +17,7 @@ def checked_run(*args, phase='回覆', timeout, **kwargs):
         # Never surface raw argv or partial provider data as a status message.
         raise ModelTimeout(phase,timeout) from None
 
+CLI_TIMEOUT=max(60,int(os.environ.get('DUO_CLI_TIMEOUT','900')))
 QUOTA_ERROR=r"quota.{0,30}(exceeded|exhausted|reached)|usage limit|rate.limit.{0,20}(exceeded|reached)|resource_exhausted|insufficient_quota"
 
 def resolve(provider):
@@ -83,7 +84,7 @@ def invoke_fable(model, prompt):
             raise ValueError('請在 Duo 主機執行 claude auth login')
         result=checked_run(cmd+['-p','--model',model,'--tools','','--no-session-persistence',
                                   '--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--disallowedTools','mcp__*'],
-                              input=prompt.encode(),capture_output=True,cwd=folder,env=env,timeout=300)
+                              input=prompt.encode(),capture_output=True,cwd=folder,env=env,timeout=CLI_TIMEOUT)
         answer=result.stdout.decode(errors='replace').strip()
         if result.returncode or not answer:
             detail=result.stderr.decode(errors='replace').strip()[-350:]
@@ -117,12 +118,12 @@ def invoke(provider,model='',prompt=None,emit=None,*,effort=None):
             if effort:
                 opts+=['-c', 'model_reasoning_effort='+json.dumps(effort)]
             if emit:return stream.run(cmd+['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts,prompt.encode(),folder,env,provider,emit)
-            rc,diagnostic,answer=run(['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts+['-'],prompt.encode(),300)
+            rc,diagnostic,answer=run(['exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only']+opts+['-'],prompt.encode(),CLI_TIMEOUT)
         else:
             if provider=='g' and not model.lower().startswith('gemini'):raise ValueError('請從 agy models 選擇 Gemini 模型 ID')
             data=json.dumps({'event':'user','message':{'content':prompt}})+'\n'
             if emit:return stream.run(cmd+['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),folder,env,provider,emit)
-            rc,diagnostic,out=run(['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),300)
+            rc,diagnostic,out=run(['--sandbox','--input-format','stream-json','--output-format','stream-json']+opts,data.encode(),CLI_TIMEOUT)
             answer=''
             for line in out.splitlines():
                 try:item=json.loads(line)

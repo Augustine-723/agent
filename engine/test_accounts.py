@@ -20,7 +20,7 @@ class Test(unittest.TestCase):
             accounts.invoke('g','gemini','plan',effort='low')
 
     def test_model_timeout_classification(self):
-        for phase,seconds in [('登入檢查',20),('回覆',300)]:
+        for phase,seconds in [('登入檢查',20),('回覆',accounts.CLI_TIMEOUT)]:
             def run(cmd,**kwargs):
                 if 'login' in cmd and phase=='回覆':
                     return subprocess.CompletedProcess(cmd,0,b'Logged in using ChatGPT',b'')
@@ -46,4 +46,13 @@ class Test(unittest.TestCase):
             for p in 'og':self.assertEqual(accounts.invoke(p,'gemini-test' if p=='g' else '','question'),'OK')
         with patch('shutil.which',return_value='codex'),patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,b'Logged in using API key',b'')):
             with self.assertRaises(ValueError):accounts.invoke('o','','question')
+
+    def test_routing_cooldown_distinguished_from_quota(self):
+        import routing, time
+        snap={'g':{'rows':[{'group':'Gemini Models','bucket':'gemini-5h','left':99.0,'exhausted':False}]}}
+        with patch('routing.usage.snapshot',return_value=snap):
+            p,reason=routing.choose({'third':False,'disabled':['o']},'g',{'g':time.time()+120})
+        self.assertIsNone(p)
+        self.assertIn('冷卻中',reason)
+        self.assertNotIn('暫無可用額度',reason)
 if __name__=='__main__':unittest.main()

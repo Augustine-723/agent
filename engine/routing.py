@@ -76,10 +76,15 @@ def choose(config, wanted, blocked, off=False):
         return None, '沒有可用的已授權模型 CLI'
     snapshot = usage.snapshot()
     now = time.time()
-    status = {p: available(snapshot, p) if blocked.get(p, 0) <= now else False for p in team}
+    raw_status = {p: available(snapshot, p) for p in team}
+    status = {p: raw_status[p] if blocked.get(p, 0) <= now else False for p in team}
     for p in dict.fromkeys([wanted] + team):
         if status.get(p):
             return p, ''
+    cooling = [p for p in team if blocked.get(p, 0) > now and raw_status[p] is not False]
+    if cooling:
+        wait_s = max(1, int(min(blocked[p] for p in cooling) - now))
+        return None, f'模型暫時冷卻中（約 {wait_s} 秒後自動重試），目前並非額度不足'
     pause = confirmed_pause(snapshot, team, now)
     if pause:
         return None, pause

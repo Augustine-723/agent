@@ -16,7 +16,7 @@ def run(cmd,data,cwd,env,provider,emit):
         def send():
             try:proc.stdin.write(data);proc.stdin.close()
             except OSError:pass
-        timer=threading.Timer(300,stop);timer.start()
+        timer=threading.Timer(max(60,int(os.environ.get('DUO_CLI_TIMEOUT','900'))),stop);timer.start()
         threading.Thread(target=send,daemon=True).start()
         end=''
         try:
