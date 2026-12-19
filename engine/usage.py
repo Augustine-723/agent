@@ -210,3 +210,28 @@ def snapshot(provider=None):
         data=fetch(provider)
         _cache[provider]={'at':time.time(),provider:data}
         return _cache[provider]
+
+_auth_cache={'at':0.0,'alerts':[]}
+def auth_alerts(force=False):
+    now=time.time()
+    if not force and now-_auth_cache['at']<60:
+        return list(_auth_cache['alerts'])
+    alerts=[]
+    for p,label,cmd_hint in (('g','Gemini（Antigravity）','agy login'),('o','Codex（GPT）','codex login')):
+        try:
+            snap=snapshot(p).get(p,{})
+            if snap.get('auth_expired'):
+                alerts.append({'provider':p,'label':label,'command':cmd_hint,'message':f'{label} 登入憑證已過期，請在 Ubuntu 終端執行 {cmd_hint} 重新登入。'})
+                continue
+            if not snap.get('rows'):
+                _,command,env=accounts.resolve(p)
+                check_args=['login','--status'] if p=='g' else ['login','status']
+                proc=subprocess.run(command+check_args,env=env,capture_output=True,timeout=8)
+                combined=(proc.stdout+proc.stderr).decode(errors='replace')
+                if proc.returncode!=0 or re.search(r'not signed in|not logged in|please sign in|expired',combined,re.I):
+                    alerts.append({'provider':p,'label':label,'command':cmd_hint,'message':f'{label} 登入憑證已過期，請在 Ubuntu 終端執行 {cmd_hint} 重新登入。'})
+        except Exception:
+            pass
+    _auth_cache['at']=now
+    _auth_cache['alerts']=alerts
+    return list(alerts)

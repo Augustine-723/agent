@@ -538,7 +538,7 @@ function initZenAgent15(){
   const sub=document.createElement('p')
   sub.id='zenHeroSub15'
   sub.className='zen-hero-sub zen-only15'
-  sub.textContent='直接輸入需求、貼上網址或拖入檔案／ZIP，Duo 會自動安排並執行。'
+  sub.textContent='輸入需求、貼上網址或拖入檔案，Duo 自動處理。'
   emptyLabel.after(sub)
   const ideasBox=el('ideas')
   if(ideasBox){
@@ -546,7 +546,6 @@ function initZenAgent15(){
     ['分析檔案 / ZIP','請幫我分析我附上的檔案或 ZIP，整理重點與下一步建議。'],
     ['寫程式並驗證','請幫我寫一段可執行的程式並附上自動測試驗證結果。'],
     ['整理進度與待辦','請幫我整理目前專案進度、待解問題與最優先的下一步。'],
-    ['規劃任務與分工','請幫我拆解這個目標的執行步驟與驗收條件：'],
    ]
    ideasBox.replaceChildren(...starters.map(([label,prompt])=>{
     const b=document.createElement('button')
@@ -578,7 +577,7 @@ function initZenAgent15(){
  }
 
  const qBox=el('question')
- if(qBox)qBox.placeholder='輸入需求、貼上網址，或直接拖入檔案／ZIP（上限 128 MB）…'
+ if(qBox)qBox.placeholder='輸入需求、網址或拖入檔案 / ZIP…'
 
  const attachBtn=el('attach83')
  if(attachBtn)attachBtn.textContent='＋ 檔案 / ZIP'
@@ -595,7 +594,7 @@ function initZenAgent15(){
    const hasFiles=Boolean(el('names83')?.textContent?.trim()||el('names9')?.textContent?.trim())
    let plan={route:'chat',method:'assistant',prefer:'o',rounds:0}
    if(shared114){
-    try{plan=await local('dispatch15',{prompt:text,has_files:hasFiles,topic:current})}catch{}
+    try{plan=await local('dispatch15',{prompt:text,has_files:hasFiles,topic:current});window.__duoClearDispatchErr15?.()}catch{window.__duoReportDispatchErr15?.()}
    }
    const cMode=el('composerMode'), m9=el('mode9'), p9=el('prefer9')
    if(p9&&plan.prefer)p9.value=plan.prefer
@@ -632,8 +631,28 @@ function initZenAgent15(){
   if(gmRow)box.append(gmRow)
   if(omRow)box.append(omRow)
   if(cmRow)box.append(cmRow)
-  if(schedPanel)schedPanel.after(box)
-  else aside.append(box)
+  let fold=el('zenSystemFold15')
+  if(!fold){
+   fold=document.createElement('details')
+   fold.id='zenSystemFold15'
+   fold.className='zen-only15'
+   const sum=document.createElement('summary')
+   sum.textContent='系統與排程'
+   const dot=document.createElement('span')
+   dot.id='zenSystemDot15'
+   dot.className='zen-dot15'
+   dot.hidden=true
+   sum.append(dot)
+   const body=document.createElement('div')
+   body.className='zen-fold-body15'
+   fold.append(sum,body)
+   aside.append(fold)
+  }
+  const foldBody=fold.querySelector('.zen-fold-body15')
+  if(foldBody){
+   foldBody.append(box)
+   if(schedPanel)foldBody.append(schedPanel)
+  }
   const syncModelVisibility=()=>{
    const v=modelScope.value
    if(gmRow)gmRow.hidden=(v==='o'||v==='c'||v==='f')
@@ -652,50 +671,115 @@ function initZenAgent15(){
   modelScope.addEventListener('change',()=>{syncModelVisibility();el('saveWorkspace')?.click()})
   syncModelVisibility()
  }
- const editWork=el('editWork128')
- editWork?.addEventListener('click',(ev)=>{
-  if(!root.classList.contains('zen15'))return
-  ev.stopImmediatePropagation()
-  setDrawer(true)
-  el('workspaceModelScope')?.focus()
- },true)
 
  if(shared114&&header&&!el('zenAuthBanner15')){
   const banner=document.createElement('div')
   banner.id='zenAuthBanner15'
   banner.setAttribute('role','alert')
   banner.hidden=true
+  const mainRow=document.createElement('div')
+  mainRow.className='zen-auth-row'
   const msg=document.createElement('span')
+  msg.className='zen-auth-msg'
+  const moreBtn=document.createElement('button')
+  moreBtn.type='button'
+  moreBtn.className='zen-auth-more'
+  moreBtn.hidden=true
   const acts=document.createElement('div')
   acts.className='zen-auth-actions'
-  const copyBtn=document.createElement('button')
-  copyBtn.type='button'
-  copyBtn.textContent='複製指令'
+  const primaryBtn=document.createElement('button')
+  primaryBtn.type='button'
+  primaryBtn.hidden=true
   const retryBtn=document.createElement('button')
   retryBtn.type='button'
   retryBtn.textContent='重新檢查'
-  acts.append(copyBtn,retryBtn)
-  banner.append(msg,acts)
+  acts.append(moreBtn,primaryBtn,retryBtn)
+  mainRow.append(msg,acts)
+  const extraList=document.createElement('div')
+  extraList.className='zen-auth-list'
+  extraList.hidden=true
+  banner.append(mainRow,extraList)
   header.after(banner)
-  let currentCmd='agy login'
-  copyBtn.onclick=async()=>{
-   try{await navigator.clipboard.writeText(currentCmd);copyBtn.textContent='已複製'}
-   catch{copyBtn.textContent=currentCmd}
-   setTimeout(()=>{copyBtn.textContent='複製指令'},1800)
+
+  let transientAlert=null
+  let lastAlerts=[]
+  moreBtn.onclick=()=>{extraList.hidden=!extraList.hidden}
+
+  const renderAlerts=(list)=>{
+   const all=transientAlert?[transientAlert,...list]:list
+   lastAlerts=all
+   if(!all.length){
+    banner.hidden=true
+    extraList.hidden=true
+    return
+   }
+   const top=all[0]
+   banner.dataset.level=top.level||'warn'
+   msg.textContent=`⚠️ ${top.title} · ${top.message}`
+   if(all.length>1){
+    moreBtn.hidden=false
+    moreBtn.textContent=`+${all.length-1}`
+    extraList.replaceChildren(...all.slice(1).map(a=>{
+     const row=document.createElement('div')
+     row.textContent=`• ${a.title} · ${a.message}`
+     return row
+    }))
+   }else{
+    moreBtn.hidden=true
+    extraList.hidden=true
+   }
+   if(top.kind==='auth'){
+    const cmd=top.command||'agy login'
+    primaryBtn.hidden=false
+    primaryBtn.textContent='複製指令'
+    primaryBtn.onclick=async()=>{
+     try{await navigator.clipboard.writeText(cmd);primaryBtn.textContent='已複製'}
+     catch{primaryBtn.textContent=cmd}
+     setTimeout(()=>{if(primaryBtn.textContent==='已複製'||primaryBtn.textContent===cmd)primaryBtn.textContent='複製指令'},1800)
+    }
+   }else if(top.kind==='job'){
+    primaryBtn.hidden=false
+    primaryBtn.textContent='查看工作'
+    primaryBtn.onclick=()=>{goTab?.('studio')}
+   }else if(top.kind==='scheduler'){
+    primaryBtn.hidden=false
+    primaryBtn.textContent='查看排程'
+    primaryBtn.onclick=()=>{
+     setDrawer(true)
+     const fold=el('zenSystemFold15')
+     if(fold)fold.open=true
+    }
+   }else{
+    primaryBtn.hidden=true
+    primaryBtn.onclick=null
+   }
+   banner.hidden=false
   }
-  const checkAuth=async(force=false)=>{
+
+  window.__duoReportDispatchErr15=()=>{
+   transientAlert={kind:'dispatch',level:'warn',title:'自動路由暫時失敗',message:'已改用一般對話'}
+   renderAlerts(lastAlerts.filter(a=>a.kind!=='dispatch'))
+  }
+  window.__duoClearDispatchErr15=()=>{
+   if(transientAlert){transientAlert=null;renderAlerts(lastAlerts.filter(a=>a.kind!=='dispatch'))}
+  }
+
+  const checkHealth=async(force=false)=>{
    try{
-    const res=await local('auth-check15',{force})
+    const res=await local('health15',{force})
     const alerts=res?.alerts||[]
-    if(!alerts.length){banner.hidden=true;return}
-    currentCmd=alerts[0].command||'agy login'
-    msg.textContent='⚠️ '+alerts.map(a=>a.message).join(' ｜ ')
-    banner.hidden=false
-   }catch{}
+    const dot=el('zenSystemDot15')
+    if(dot)dot.hidden=!(res?.scheduler_errors>0)
+    if(transientAlert&&transientAlert.kind==='offline')transientAlert=null
+    renderAlerts(alerts)
+   }catch{
+    transientAlert={kind:'offline',level:'error',title:'後端無回應',message:'請確認 duo-engine 服務狀態'}
+    renderAlerts([])
+   }
   }
-  retryBtn.onclick=()=>checkAuth(true)
-  setTimeout(()=>checkAuth(false),1500)
-  setInterval(()=>{if(!document.hidden)checkAuth(false)},90000)
+  retryBtn.onclick=()=>checkHealth(true)
+  setTimeout(()=>checkHealth(false),1200)
+  setInterval(()=>{if(!document.hidden)checkHealth(false)},30000)
  }
 
  document.addEventListener('keydown',e=>{

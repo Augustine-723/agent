@@ -214,5 +214,46 @@ class FrontendPolishAndSchedulerApiTests(unittest.TestCase):
                 self.assertIn('max-age=86400', resp.headers.get('Cache-Control', ''))
 
 
+
+    def test_health15_priority_and_excludes_cooldown(self):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            old_root = Duo.studio.ROOT
+            try:
+                Duo.studio.ROOT = Path(td)
+                Duo.agent9.init()
+                with Duo.studio.db() as c:
+                    c.execute(
+                        "INSERT INTO agent9(id,state,due,body) VALUES (?,?,?,?)",
+                        ('job-cool', 'waiting', 0, json.dumps({
+                            'id': 'job-cool', 'topic': 't-cool', 'state': 'waiting',
+                            'note': '模型暫時冷卻中（約 120 秒後自動重試），目前並非額度不足',
+                            'events': [{'at': 1000}],
+                        }, ensure_ascii=False)),
+                    )
+                    c.execute(
+                        "INSERT INTO agent9(id,state,due,body) VALUES (?,?,?,?)",
+                        ('job-blk', 'blocked', 0, json.dumps({
+                            'id': 'job-blk', 'topic': 't-blk', 'state': 'blocked',
+                            'note': '缺少必要設定檔',
+                            'events': [{'at': 2000}],
+                        }, ensure_ascii=False)),
+                    )
+                fake_auth = [{'provider': 'g', 'label': 'Gemini CLI (agy)', 'command': 'agy login', 'message': '請重新登入'}]
+                fake_sched = [{'id': 's1', 'name': '8591監控', 'enabled': True, 'last_status': 'error'}]
+                with patch.object(Duo.usage, 'auth_alerts', return_value=fake_auth), \
+                     patch.object(Duo.scheduler15, 'list_schedules', return_value=fake_sched):
+                    res = Duo.system_health15(force=False)
+            finally:
+                Duo.studio.ROOT = old_root
+        self.assertTrue(res['ok'])
+        self.assertEqual(res['scheduler_errors'], 1)
+        kinds = [a['kind'] for a in res['alerts']]
+        self.assertEqual(kinds, ['auth', 'job', 'scheduler'])
+        self.assertNotIn('冷卻中', json.dumps(res['alerts'], ensure_ascii=False))
+        self.assertIn('zenSystemFold15', Duo.PAGE)
+        self.assertIn('health15', Duo.PAGE)
+
 if __name__ == '__main__':
     unittest.main()

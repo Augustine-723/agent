@@ -3845,7 +3845,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])
@@ -3889,6 +3889,10 @@ class Handler(BaseHTTPRequestHandler):
                 answer=chat114.api(payload)
             elif self.path=='/dispatch15':
                 answer=smart_dispatch15(payload)
+            elif self.path=='/auth-check15':
+                answer={'alerts':usage.auth_alerts(force=bool(payload.get('force')))}
+            elif self.path=='/health15':
+                answer=system_health15(force=bool(payload.get('force')))
             elif self.path=='/scheduler15':
                 if scheduler15 is None:
                     raise ValueError('排程模組未啟用')
@@ -3935,6 +3939,81 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:self.send(400,dict(error=str(e)))
         except Exception:self.send(502,dict(error='請檢查檔案、專案分支、查詢額度或 Docker 狀態'))
 
+
+def system_health15(force=False):
+    alerts=[]
+    sched_errors=0
+    try:
+        for item in usage.auth_alerts(force=force):
+            alerts.append({
+                'kind':'auth',
+                'level':'error',
+                'priority':1,
+                'title':f"{item.get('label') or 'CLI'} 登入已過期",
+                'message':f"請在終端執行 {item.get('command') or 'agy login'}",
+                'command':item.get('command') or 'agy login',
+            })
+    except Exception as exc:
+        alerts.append({
+            'kind':'auth',
+            'level':'error',
+            'priority':1,
+            'title':'授權檢查異常',
+            'message':str(exc)[:80],
+            'command':'agy login',
+        })
+    try:
+        latest_by_topic={}
+        with studio.db() as c:
+            rows=c.execute('select id, state, body from agent9').fetchall()
+        for jid, st, raw in rows:
+            try:body=json.loads(raw)
+            except Exception:continue
+            topic=str(body.get('topic') or jid)
+            ts=0
+            evs=body.get('events') or []
+            if evs and isinstance(evs[-1],dict):ts=int(evs[-1].get('at') or 0)
+            ts=max(ts,int(body.get('updated') or body.get('created') or 0))
+            prev=latest_by_topic.get(topic)
+            if prev is None or ts>=prev[0]:
+                latest_by_topic[topic]=(ts,jid,st,body)
+        for ts,jid,st,body in sorted(latest_by_topic.values(),key=lambda x:x[0],reverse=True):
+            note=str(body.get('note') or '').strip()
+            if st=='waiting' and '冷卻中' in note:
+                continue
+            if st in ('blocked','error') or (st=='paused' and body.get('quotaPause')):
+                reason=personal130.plain_block_reason(note) if hasattr(personal130,'plain_block_reason') else (note[:60] or '需要處理')
+                if len(reason)>48:reason=reason[:47]+'…'
+                title='背景工作受阻' if st=='blocked' else ('五小時額度已暫停' if st=='paused' else '背景工作失敗')
+                alerts.append({
+                    'kind':'job',
+                    'level':'error' if st=='error' else 'warn',
+                    'priority':2,
+                    'title':title,
+                    'message':reason,
+                    'topic':str(body.get('topic') or ''),
+                })
+    except Exception as exc:
+        alerts.append({'kind':'job','level':'error','priority':2,'title':'工作狀態讀取失敗','message':str(exc)[:80]})
+    try:
+        if scheduler15 is not None:
+            for item in scheduler15.list_schedules():
+                if item.get('enabled') and item.get('last_status')=='error':
+                    sched_errors+=1
+                    name=str(item.get('name') or item.get('id') or '排程')[:24]
+                    alerts.append({
+                        'kind':'scheduler',
+                        'level':'warn',
+                        'priority':3,
+                        'title':'排程執行失敗',
+                        'message':f'{name} 上次執行失敗',
+                        'schedule_id':str(item.get('id') or ''),
+                    })
+    except Exception as exc:
+        sched_errors+=1
+        alerts.append({'kind':'scheduler','level':'warn','priority':3,'title':'排程模組異常','message':str(exc)[:80]})
+    alerts.sort(key=lambda x:x.get('priority',9))
+    return {'ok':True,'alerts':alerts,'scheduler_errors':sched_errors}
 
 def smart_dispatch15(payload):
     import re
