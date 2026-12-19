@@ -158,7 +158,7 @@ def env_for(cfg,home=None):
     env={k:os.environ[k] for k in keep if k in os.environ}
     if home:
         env.update(HOME=str(home),USERPROFILE=str(home),TMPDIR=str(home),TMP=str(home),TEMP=str(home))
-    env.update(PYTHONUNBUFFERED='1',PYTHONNOUSERSITE='1',SDL_VIDEODRIVER='dummy',SDL_AUDIODRIVER='dummy',
+    env.update(PYTHONUNBUFFERED='1',PYTHONNOUSERSITE='1',SDL_VIDEODRIVER='offscreen',SDL_AUDIODRIVER='dummy',
                PYGAME_HIDE_SUPPORT_PROMPT='1',TF_CPP_MIN_LOG_LEVEL='2')
     if cfg['gpu']=='cpu':env['CUDA_VISIBLE_DEVICES']='-1'
     return env
@@ -177,7 +177,7 @@ def docker_base(name,gpu,*,image=None,small=False):
     cmd=['docker','run','--rm','--pull=never','--name',name,'--network=none','--read-only',
          '--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=256','--memory=12g','--shm-size=1g',
          '--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=512m','--env','HOME=/tmp',
-         '--env','PYTHONUNBUFFERED=1','--env','SDL_VIDEODRIVER=dummy','--env','SDL_AUDIODRIVER=dummy',
+         '--env','PYTHONUNBUFFERED=1','--env','SDL_VIDEODRIVER=offscreen','--env','SDL_AUDIODRIVER=dummy',
          '--env','TF_CPP_MIN_LOG_LEVEL=2']
     if small:
         cmd[cmd.index('--pids-limit=256')]='--pids-limit=32'
