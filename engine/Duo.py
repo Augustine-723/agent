@@ -3977,7 +3977,8 @@ def system_health15(force=False):
             prev=latest_by_topic.get(topic)
             if prev is None or ts>=prev[0]:
                 latest_by_topic[topic]=(ts,jid,st,body)
-        cutoff_ms=int((time.time()-86400)*1000)
+        import time as _time
+        cutoff_ms=int((_time.time()-86400)*1000)
         job_count=0
         for ts,jid,st,body in sorted(latest_by_topic.values(),key=lambda x:x[0],reverse=True):
             if ts<cutoff_ms or job_count>=3:
