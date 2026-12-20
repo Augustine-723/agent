@@ -217,6 +217,9 @@ def _take(available, project_filter=None, quota_status=None):
             if protocol:
                 route.update(role=protocol["role"], skill=protocol["skill"], eligible=eligible,
                              previous_agent=previous_agent)
+                for key in ("requested_agent", "requested_model", "requested_effort", "execution_mode"):
+                    if protocol.get(key):
+                        route[key] = protocol[key]
             store.event(db, "dispatch", route, project, task, identity=token)
             return dict(row) | {"agent_id": agent, "run_token": token, "timeout": timeout}
     return None
@@ -272,6 +275,7 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             Path(cwd, "result.schema.json").write_text(schema, encoding="utf-8")
             command = [exe, "exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
                        "--json", "--output-schema", "result.schema.json"]
+            command += agent_protocol19.cli_model_args(agent, context.get("runtime19"))
             if (context.get("runtime19") or {}).get("cli_restricted191"):
                 command += ["--ignore-user-config", "--disable", "shell_tool", "--disable", "hooks"]
             command.append("-")
@@ -280,10 +284,8 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             command = [exe, "--no-server", "--sandbox", "--mode", "plan", "--disable-slash-commands",
                        "--print-timeout", f"{timeout}s", "--output-format", "stream-json",
                        "--json-schema", schema]
-            if agent == "claude":
-                command += ["--model", "claude-sonnet-5-5-low"]
-            elif context.get("peer181"):
-                command += ["--model", "gemini-4-hydrogen-low"]
+            command += agent_protocol19.cli_model_args(agent, context.get("runtime19"),
+                                                       peer_default=bool(context.get("peer181")))
             command += ["-p", prompt]
             input_text = None
         command = [supervisor, "--kill-after=5s", f"{timeout}s", *command]
@@ -314,6 +316,21 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
                     proc.communicate()
                     return None, None, "execution cancelled" if cancelled else "CLI timed out", None
             return parse_result(agent, stdout, stderr, proc.returncode, response_schema=response_schema)
+
+
+def extract_verified_model(stdout):
+    """Extract an execution model identifier only when explicitly reported by CLI JSON."""
+    for line in stdout.splitlines():
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        for candidate in (item.get("model"), (item.get("result") or {}).get("model") if isinstance(item.get("result"), dict) else None):
+            if isinstance(candidate, str) and agent_protocol19.SAFE_MODEL.fullmatch(candidate):
+                return candidate
+    return None
 
 
 def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
@@ -358,9 +375,10 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
                 and all("enum" not in definition or value[key] in definition["enum"]
                         for key, definition in response_schema["properties"].items()))
 
+    verified = extract_verified_model(stdout)
     for candidate in (result, fallback):
         if validate(candidate):
-            return candidate, session, "", code
+            return (dict(candidate, _verified_model=verified) if verified else candidate), session, "", code
         if isinstance(candidate, str):
             decoder = json.JSONDecoder()
             text = candidate[-16000:]
@@ -370,12 +388,13 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
                 except ValueError:
                     continue
                 if validate(data):
-                    return data, session, "", code
+                    return (dict(data, _verified_model=verified) if verified else data), session, "", code
     return None, session, "invalid structured response", code
 
 
 def _finish(row, result, session, reason, code):
     project, task, token = row["project_id"], row["task_id"], row["run_token"]
+    verified_model = result.pop("_verified_model", None) if isinstance(result, dict) else None
     with store.transaction() as db:
         init(db)
         current = db.execute(
@@ -401,7 +420,8 @@ def _finish(row, result, session, reason, code):
             (state, json.dumps(result) if result else None, session, reason, code,
              time.time() + (300 if reason == "quota exhausted" else 30), project, task),
         )
-        store.event(db, "watch", dict(state=state, reason=reason, exit_code=code), project, task, identity=token)
+        store.event(db, "watch", dict(state=state, reason=reason, exit_code=code,
+                    verified_model=verified_model), project, task, identity=token)
         if context.get("tool191"):
             store.event(db, "tool_completion", {"tool_id": context["tool191"]["id"], "state": state,
                          "reason": reason, "exit_code": code, "artifacts": (result or {}).get("artifacts", [])},
