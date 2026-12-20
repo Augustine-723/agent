@@ -3720,7 +3720,7 @@ window.connectIntersection114=connectIntersection
 import gzip, hashlib
 UI_ROOT=pathlib.Path(__file__).resolve().parent
 PAGE=PAGE.replace('/* DUO114_CSS */',(UI_ROOT/'ui114.css').read_text(encoding='utf-8'))
-PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8'))
+PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8')+'\n'+(UI_ROOT/'ui19.js').read_text(encoding='utf-8'))
 PAGE_BYTES=PAGE.encode('utf-8')
 PAGE_GZIP=gzip.compress(PAGE_BYTES,compresslevel=6)
 PAGE_ETAG='"'+hashlib.sha256(PAGE_BYTES).hexdigest()[:16]+'"'
@@ -3784,7 +3784,7 @@ class Handler(BaseHTTPRequestHandler):
         try:self.wfile.write(payload)
         except OSError:pass
     def do_GET(self):
-        if self._host_ok() and self.path=='/':return self._send_page()
+        if self._host_ok() and self.path.partition('?')[0]=='/':return self._send_page()
         if self._host_ok() and self.path=='/favicon.ico':
             self.send_response(204);self.send_header('Cache-Control','public, max-age=86400');self.end_headers();return
         if self._host_ok() and self.path.startswith('/math/'):
@@ -3849,7 +3849,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/orchestrator16','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/orchestrator16','/runtime19','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])
@@ -3897,6 +3897,9 @@ class Handler(BaseHTTPRequestHandler):
                 answer={'alerts':usage.auth_alerts(force=bool(payload.get('force')))}
             elif self.path=='/health15':
                 answer=system_health15(force=bool(payload.get('force')))
+            elif self.path=='/runtime19':
+                import runtime19
+                answer=runtime19.api(payload)
             elif self.path=='/orchestrator16':
                 if orchestrator16 is None:
                     raise ValueError('Research Orchestrator 模組未啟用')

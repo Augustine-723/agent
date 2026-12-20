@@ -10,12 +10,18 @@ import tempfile
 import time
 import uuid
 
+import agent_protocol19
 import orchestrator16 as orch
 import research17 as store
 import research117
 import studio
 
-AGENTS = {"codex": "o", "agy": "g"}
+AGENTS = {"codex": "o", "agy": "g", "claude": "c"}
+
+
+def executable(agent):
+    return "agy" if agent == "claude" else agent
+
 TRIGGERS = {"experiment_completed", "anomaly", "stagnation", "new_strategy"}
 SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -139,7 +145,7 @@ def cancel(project, task):
         store.event(db, "cancelled", {}, project, task)
 
 
-def _take(available, project_filter=None):
+def _take(available, project_filter=None, quota_status=None):
     now = time.time()
     with store.transaction() as db:
         init(db)
@@ -181,18 +187,27 @@ def _take(available, project_filter=None):
                 continue
             budget = json.loads(row["resource_budget"])
             previous_agent = row["agent_id"] if row["attempts"] else (context.get("previous_round") or {}).get("agent")
-            candidates = sorted(policy["agents"], key=lambda item: item == previous_agent)
-            agent = next((agent for agent in candidates
-                          if agent in budget["agents"] and available.get(agent) and agent not in busy_agents), None)
+            protocol = context.get("runtime19")
+            if protocol and not previous_agent:
+                previous_agent = protocol.get("previous_agent")
+            eligible = [agent for agent in agent_protocol19.candidates(policy["agents"], protocol, previous=previous_agent)
+                        if agent in budget["agents"]]
+            agent = next((agent for agent in eligible if available.get(agent) and agent not in busy_agents), None)
             if not agent:
-                db.execute("UPDATE dispatch17 SET reason='agent busy, unavailable, or quota exhausted' WHERE project_id=? AND task_id=?", (project, task))
+                reason = (agent_protocol19.distinguish_quota(available, eligible, busy_agents, quota_status)
+                          if protocol else "agent busy, unavailable, or quota exhausted")
+                db.execute("UPDATE dispatch17 SET reason=? WHERE project_id=? AND task_id=?", (reason, project, task))
                 continue
             token = uuid.uuid4().hex
             timeout = int(min(row["timeout"], policy["seconds"], remaining))
             db.execute(
                 """UPDATE dispatch17 SET state='DISPATCHED',agent_id=?,run_token=?,expires=?,attempts=attempts+1,reason=''
                    WHERE project_id=? AND task_id=?""", (agent, token, now + timeout + 30, project, task))
-            store.event(db, "dispatch", {"agent": agent}, project, task, identity=token)
+            route = {"agent": agent}
+            if protocol:
+                route.update(role=protocol["role"], skill=protocol["skill"], eligible=eligible,
+                             previous_agent=previous_agent)
+            store.event(db, "dispatch", route, project, task, identity=token)
             return dict(row) | {"agent_id": agent, "run_token": token, "timeout": timeout}
     return None
 
@@ -206,7 +221,7 @@ def execute_cli(row, *, response_schema=SCHEMA):
     import fcntl
     lease_root = studio.ROOT / "cli-leases"
     lease_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (lease_root / agent).open("a") as lock:
+    with (lease_root / executable(agent)).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -216,7 +231,7 @@ def execute_cli(row, *, response_schema=SCHEMA):
 
 def _execute_cli(row, *, response_schema, lease_fd=None):
     agent = row["agent_id"]
-    exe = shutil.which(agent)
+    exe = shutil.which(executable(agent))
     if not exe:
         raise OSError(f"{agent} executable unavailable")
     context = json.loads(row["context"])
@@ -252,7 +267,9 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             command = [exe, "--no-server", "--sandbox", "--mode", "plan", "--disable-slash-commands",
                        "--print-timeout", f"{timeout}s", "--output-format", "stream-json",
                        "--json-schema", schema]
-            if context.get("peer181"):
+            if agent == "claude":
+                command += ["--model", "claude-sonnet-5-5-low"]
+            elif context.get("peer181"):
                 command += ["--model", "gemini-4-hydrogen-low"]
             command += ["-p", prompt]
             input_text = None
@@ -289,7 +306,7 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
         message = item.get("item") or {}
         if agent == "codex" and item.get("type") == "item.completed" and message.get("type") == "agent_message":
             result = message.get("text")
-        if agent == "agy" and item.get("event") == "result" and isinstance(item.get("result"), dict):
+        if agent in {"agy", "claude"} and item.get("event") == "result" and isinstance(item.get("result"), dict):
             payload = item["result"]
             session = payload.get("conversation_id")
             agy_status = payload.get("status")
@@ -341,7 +358,7 @@ def _finish(row, result, session, reason, code):
         if not current:
             return {"state": "STALE", "task": task}
         context = json.loads(row["context"])
-        deferred = context.get("peer181") and reason in {"agent busy", "quota exhausted"}
+        deferred = (context.get("peer181") or context.get("runtime19")) and reason in {"agent busy", "quota exhausted"}
         state = "COMPLETED" if result else "QUEUED" if deferred or current["attempts"] <= current["retry_limit"] else "FAILED"
         if deferred:
             db.execute("UPDATE dispatch17 SET attempts=attempts-1 WHERE project_id=? AND task_id=?", (project, task))
@@ -361,7 +378,7 @@ def _finish(row, result, session, reason, code):
             policy = None
         context["previous_round"] = {"task_id": task, "agent": row["agent_id"], "session_id": session, "result": result}
         next_task = None
-        if policy and not context.get("peer181") and (context["deadline"] is None or context["deadline"] > time.time()):
+        if policy and not (context.get("peer181") or context.get("runtime19")) and (context["deadline"] is None or context["deadline"] > time.time()):
             next_task = insert(
                 db, project, research117.fingerprint([task, "next-round"]),
                 "Independently check the prior recommendation against the original evidence. "
@@ -408,14 +425,17 @@ def tick(*, execute=None, availability=None, project=None):
         _watch_experiments()
     if not any(row["state"] in {"QUEUED", *ACTIVE} for row in status(project)):
         return {"state": "IDLE"}
+    quota_routes = None
     if availability is None:
         quota = orch.quota_status()
+        quota_routes = {agent: False if quota["all_exhausted"] else quota["available"].get(provider)
+                        for agent, provider in AGENTS.items()}
         availability = {
-            agent: bool(shutil.which(agent)) and quota["available"].get(provider) is not False
+            agent: bool(shutil.which(executable(agent))) and quota["available"].get(provider) is not False
             and not quota["all_exhausted"] and (agent != "codex" or not studio.paused())
             for agent, provider in AGENTS.items()
         }
-    row = _take(availability, project)
+    row = _take(availability, project, quota_routes)
     if not row:
         return {"state": "IDLE"}
     with store.transaction() as db:

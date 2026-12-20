@@ -10,6 +10,7 @@ import sys
 import time
 import uuid
 
+import agent_protocol19
 import chat114
 import chat_history
 import director18
@@ -19,6 +20,7 @@ import personal130
 import research17 as store
 import research117
 import studio
+import skills19
 import sync114
 
 FIELDS = ("accepted_findings", "rejected_claims", "unresolved_questions", "next_hypotheses",
@@ -67,7 +69,7 @@ def policy(db, project):
     return row, rules, dispatch
 
 
-def start(project, *, mode="AUTONOMOUS", rounds=3, models=None, target=0.0001):
+def start(project, *, mode="AUTONOMOUS", rounds=3, models=None, target=0.0001, runtime=False):
     sync114.topic_id(project)
     if project.casefold() == store.PROTECTED:
         raise ValueError("Intersection cannot be enrolled")
@@ -87,8 +89,8 @@ def start(project, *, mode="AUTONOMOUS", rounds=3, models=None, target=0.0001):
         init(db)
         if db.execute("SELECT 1 FROM orch_projects WHERE id=?", (project,)).fetchone():
             raise ValueError("use a fresh isolated project")
-        rules = {"models": models, "rounds": rounds, "deadline": time.time() + 3600}
-        dispatch = {"mode": mode, "agents": ["agy"], "seconds": 140, "retry_limit": 1,
+        rules = {"models": models, "rounds": rounds, "deadline": time.time() + 3600, "runtime19": runtime}
+        dispatch = {"mode": mode, "agents": ["codex", "agy"] if runtime else ["agy"], "seconds": 140, "retry_limit": 1,
                     "max_rounds": rounds + 1, "max_tasks": rounds + 1}
         config = json.dumps({"peer181": rules, "dispatch17": dispatch})
         now = time.time()
@@ -129,6 +131,11 @@ def enqueue(db, project, data, row, rules, dispatch):
     prompt = compile_prompt(row["goal"], data["plan"], data.get("evidence"), data.get("decision"))
     context = {"deadline": rules["deadline"], "peer181": True,
                "previous_round": data.get("receipt"), "plan": data["plan"]}
+    if rules.get("runtime19"):
+        previous = (data.get("receipt") or {}).get("agent_id")
+        context["runtime19"] = agent_protocol19.metadata(
+            "paired-research", agent_protocol19.research_role(data["iteration"], previous),
+            goal=row["goal"], previous_agent=previous)
     task = dispatch17.insert(db, project, research117.fingerprint([project, data["iteration"], data["plan"]]),
                              prompt, context, data["iteration"] + 1, 50, dispatch)
     if not task:
@@ -137,7 +144,7 @@ def enqueue(db, project, data, row, rules, dispatch):
     data.update(task=task, prompt=prompt, trial_phase=None, discussion=None, discussion_attempts=0,
                 trial_claim=None, trial_expires=0, receipt=None)
     sync114.seed(db, project, row["goal"], "Auto Peer Review · " + project)
-    sync114.append(db, project, ["agy · 派發指令", prompt, "s"])
+    sync114.append(db, project, ["Agent · 派發指令" if rules.get("runtime19") else "agy · 派發指令", prompt, "s"])
     save(db, project, "DISPATCHING" if dispatch["mode"] == "AUTONOMOUS" else "BLOCKED_APPROVAL", data)
 
 
@@ -336,9 +343,10 @@ def step(project):
                 if result.get("next_step", "").strip() != data["plan"] or dispatch_row["exit_code"] != 0:
                     save(db, project, "FAILED", data, "Agent receipt does not match the approved trial")
                 else:
-                    data.update(agent_result=result, trial_phase="STAGE",
+                    data.update(agent_result=result, trial_phase="STAGE", agent_backend=dispatch_row["agent_id"],
                                 agent_session=dispatch_row["session_id"])
-                    sync114.append(db, project, ["agy · 成果", result["finding"], "g"])
+                    backend = data["agent_backend"]
+                    sync114.append(db, project, [backend + " · 成果", result["finding"], "o" if backend == "codex" else "g"])
                     save(db, project, "COLLECTING_EVIDENCE", data)
             elif dispatch_row["state"] in {"FAILED", "CANCELLED"}:
                 reason = dispatch_row["reason"]
@@ -479,12 +487,12 @@ def advance_trial(project, data):
             metrics = (result.get("result") or {}).get("metrics", {})
             job = director18.job_path(project, data["task"])
             director18.training.atomic_json(job / "peer-report.json", {
-                "agy": data["agent_result"], "session": data["agent_session"], "project": project,
+                "agent": data["agent_result"], "backend": data.get("agent_backend", "agy"), "session": data["agent_session"], "project": project,
                 "iteration": data["iteration"], "plan": data["plan"], "design": data["version"]["design"],
                 "metrics": metrics, "failure": result.get("failure"),
             })
             artifacts = [result["artifact"], director18.worker17.checkpoint(job, "peer-report.json")]
-            manifest = {"project_id": project, "task_id": data["task"], "agent_id": "agy",
+            manifest = {"project_id": project, "task_id": data["task"], "agent_id": data.get("agent_backend", "agy"),
                         "session_id": data["agent_session"] or "", "iteration_id": data["iteration"],
                         "status": "SUCCEEDED" if metrics else "FAILED",
                         "result_summary": data["agent_result"]["finding"], "artifact_paths": artifacts,
@@ -532,6 +540,12 @@ def accept_evidence(db, project, row, rules, data):
     if not data.get("external_iteration") and (data.get("best") is None or mse < data["best"]["metrics"]["mean_mse"]):
         data["best"] = receipt
     store.event(db, "peer_evidence", evidence, project, data["task"], identity=receipt["idempotency_key"])
+    if rules.get("runtime19") and not data.get("external_iteration"):
+        competition = skills19.rankings(db, project)
+        if competition:
+            data["runtime_selected"] = competition[0]
+            store.event(db, "runtime_selection", {"winner": competition[0], "candidates": len(competition)},
+                        project, data["task"], identity=receipt["idempotency_key"])
     if not data.get("external_iteration") and mse <= row["target_value"]:
         save(db, project, "GOAL_REACHED", data)
     elif data["iteration"] >= rules["rounds"] or time.time() >= rules["deadline"]:
@@ -616,10 +630,11 @@ def main():
     parser.add_argument("--mode", default="AUTONOMOUS")
     parser.add_argument("--task")
     parser.add_argument("--models", type=json.loads)
+    parser.add_argument("--runtime19", action="store_true")
     args = parser.parse_args()
     studio.configure_development(args.dev_state, 18760)
     if args.action == "start":
-        result = start(args.project, mode=args.mode, models=args.models)
+        result = start(args.project, mode=args.mode, models=args.models, runtime=args.runtime19)
     elif args.action == "run":
         while True:
             result = step(args.project)

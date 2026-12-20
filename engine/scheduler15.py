@@ -17,7 +17,7 @@ import studio
 
 SCHEDULE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 DAILY_RE = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
-KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch', 'research_watchdog', 'research_worker_health', 'research_agent_dispatch', 'research_execution18', 'research_peer181')
+KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch', 'research_watchdog', 'research_worker_health', 'research_agent_dispatch', 'research_execution18', 'research_peer181', 'agent_runtime19')
 DEFAULT_MAX_FAILURES = 3
 
 
@@ -362,6 +362,16 @@ def run_one(schedule_id, *, slot=None, force=False, now=None):
         elif schedule['kind'] == 'web_watch':
             import web_watch15
             outcome = web_watch15.run_watch(schedule['id'], schedule['config'])
+        elif schedule['kind'] == 'agent_runtime19':
+            import runtime19
+            runtime = runtime19.step()
+            detail = {'skills': runtime['skills'],
+                      'dispatch': {key: value['state'] for key, value in runtime.get('dispatch', {}).items()}}
+            outcome = {
+                'status': 'ok', 'changed': bool(detail.get('skills') or any(value != 'IDLE' for value in detail['dispatch'].values())),
+                'detail': detail, 'fingerprint': research117.fingerprint(detail),
+                'summary': 'Agent Runtime 已巡檢', 'notice_state': None,
+            }
         elif schedule['kind'] == 'research_peer181':
             import peer181
             detail = peer181.tick_all()

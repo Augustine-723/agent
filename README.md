@@ -2,6 +2,8 @@
 
 > **v16 Additive 升級**：DuoAI 現已新增 **AI Research Operating System** 控制層（零 LLM 雙主機 Watchdog、持久化佇列、單一所有權鎖、自適應額度路由、5 種工作模式與 Attention-Layered 監控 UI），並以唯讀模式整合 `final_CC_2026`（不中斷現有 Antigravity 訓練任務）。詳見 [RESEARCH_ORCHESTRATOR.md](RESEARCH_ORCHESTRATOR.md)。
 
+v19 提供統一任務入口、動態 Agent 路由與 Projects／Conversation／Activity 工作區。詳見 [架構審查](ARCHITECTURE_AUDIT_V19.md)、[實測紀錄](RUNTIME_V19_VALIDATION.md)及[部署與回退](RUNTIME_V19_DEPLOYMENT.md)。
+
 v18.1 將 agy 完成事件、原有多模型討論及下一輪派發串成有界限的自動互評循環。詳見 [Auto Peer Review](PEER_REVIEW_V181.md)。
 
 v18 加入可恢復的研究執行閉環、隔離訓練與獨立審查。操作方式與授權範圍請見 [v18 架構與部署](RESEARCH_EXECUTION_V18.md)。
