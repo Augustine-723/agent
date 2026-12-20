@@ -15,3 +15,5 @@ No provider response or majority vote could authorize a scope change. A final re
 After an isolated preview restart, the existing timer progressed a real project outside the limited Dashboard page to `BLOCKED_APPROVAL`. Its dispatch row has zero attempts, confirming the scheduler found it without bypassing supervised approval. Headless Chrome recovered both the original candidate and the real HTTPS result from the same Workspace.
 
 [Full task, candidate, review, diff, verification and scheduler receipts](acceptance/duo192_runtime_receipts.json)
+
+A follow-up Chrome smoke submitted the JSON summary tool through the rendered Workspace control. The existing schedule completed task `0fe9c090d6c34622bb542765a61c69d0`, and the three-item output matched its artifact hash.

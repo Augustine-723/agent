@@ -610,5 +610,54 @@
     "tasks": 4,
     "active": "active"
   },
-  "quota_measurement": "Attempt and duration are recorded. Per-turn token counts are absent from the canonical CLI receipt."
+  "quota_measurement": "Attempt and duration are recorded. Per-turn token counts are absent from the canonical CLI receipt.",
+  "workspace_tool_followup": {
+    "task": "0fe9c090d6c34622bb542765a61c69d0",
+    "browser_state": "QUEUED",
+    "origin": "Workspace tool form",
+    "state": "COMPLETED",
+    "agent": "tool",
+    "exit_code": 0,
+    "result": {
+      "finding": "native.json-summary completed",
+      "next_step": "Inspect the verified structured receipt.",
+      "tool_receipt": {
+        "tool_id": "native.json-summary",
+        "adapter": "native",
+        "status": "SUCCEEDED",
+        "result": {
+          "tool": "json.summary",
+          "output": "out/summary.json",
+          "sha256": "5396e17cf3688ddf086c2db06ff65ddb7de6c9b85be532bca3c6af99abcdec91",
+          "config_sha256": "49cf6fd5c468f842a41c7f667db155223a301f9b9d6b9961dfbf51916a44888d",
+          "evidence": [
+            {
+              "path": "out/summary.json",
+              "sha256": "5396e17cf3688ddf086c2db06ff65ddb7de6c9b85be532bca3c6af99abcdec91",
+              "bytes": 28
+            }
+          ]
+        },
+        "finding": "native.json-summary completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "completed_at": 1797762660.918019
+      },
+      "artifacts": [
+        {
+          "path": "receipt.json",
+          "sha256": "08c7ed248f1ba601be312d699fed74a2b97f5e264a4f2683156f26fdb2f20e60",
+          "bytes": 578
+        }
+      ]
+    }
+  },
+  "gpu_recheck": {
+    "host_a_free_vram_mib": 7219,
+    "host_a_external_busy": true,
+    "host_b_free_vram_mib": 6459,
+    "host_b_external_busy": true,
+    "host_b_ssh_online": true,
+    "host_b_external_training_detected": false,
+    "dual_host_execution": "BLOCKED"
+  }
 }
