@@ -2058,7 +2058,59 @@ def api(payload):
             action.removeprefix('workspace-'),
             rel_path=payload.get('path'),
         )
+    if action == 'evolution':
+        return evolution_status()
     raise ValueError('未知 orchestrator16 操作：' + str(action))
+
+
+def evolution_status():
+    """Return honest, read-only status of DuoAI controlled self-evolution."""
+    repo_root = Path(__file__).resolve().parent.parent
+    def _git(args):
+        try:
+            p = subprocess.run(
+                ['git', '-C', str(repo_root)] + args,
+                capture_output=True, text=True, timeout=6, stdin=subprocess.DEVNULL,
+            )
+            return p.returncode, p.stdout.strip()
+        except Exception:
+            return -1, ''
+
+    _, branch = _git(['rev-parse', '--abbrev-ref', 'HEAD'])
+    _, commit = _git(['rev-parse', '--short', 'HEAD'])
+    _, log_out = _git(['log', '-n', '10', '--oneline'])
+    _, worktrees = _git(['worktree', 'list', '--porcelain'])
+    wt_count = sum(1 for ln in worktrees.splitlines() if ln.startswith('worktree '))
+    q = quota_status()
+    all_exhausted = bool(q.get('all_exhausted'))
+    pilot_file = repo_root / 'SELF_EVOLUTION_PILOT.md'
+    return {
+        'repository': 'Augustine-723/agent',
+        'current_branch': branch or 'unknown',
+        'current_commit': commit or 'unknown',
+        'worktree_count': wt_count,
+        'status': 'paused_quota' if all_exhausted else 'controlled_manual_gate',
+        'status_label': '額度耗盡，暫停 AI 演進' if all_exhausted else '受控模式（待人工核准晉升）',
+        'lifecycle': ['Observe', 'Diagnose', 'Improve', 'Validate', 'Promote'],
+        'pilot': {
+            'present': pilot_file.is_file(),
+            'commit': 'fd4f001',
+            'summary': '已驗證受控演進試點（isolated worktree + 雙模型交叉審查 + 離線 Docker 驗收）。',
+        },
+        'policies': {
+            'user_tasks_priority': True,
+            'pause_on_quota_exhausted': True,
+            'isolated_worktree': True,
+            'autonomous_daemon': False,
+            'production_gate': '需人工核准後才會晉升至正式站',
+        },
+        'quota_all_exhausted': all_exhausted,
+        'release_history': [ln for ln in log_out.splitlines() if ln.strip()],
+        'blockers': [
+            '尚未啟用常駐自動自我升級守護程序（維持受控核准制）。',
+            '正式合併與重啟 production 仍需使用者明確授權。',
+        ] + (['目前所有已啟用模型額度耗盡，AI 演進暫停。'] if all_exhausted else []),
+    }
 
 
 def _resolve_project_dir(project_id):

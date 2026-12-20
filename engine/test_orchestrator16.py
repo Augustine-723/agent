@@ -317,6 +317,14 @@ class Orchestrator16Tests(unittest.TestCase):
         git_info = orchestrator16.inspect_project_workspace('ws', 'git')
         self.assertFalse(git_info['is_repo'])
 
+    def test_evolution_status_honest_lifecycle(self):
+        ev = orchestrator16.evolution_status()
+        self.assertEqual(ev['repository'], 'Augustine-723/agent')
+        self.assertEqual(ev['lifecycle'], ['Observe', 'Diagnose', 'Improve', 'Validate', 'Promote'])
+        self.assertTrue(ev['policies']['user_tasks_priority'])
+        self.assertTrue(ev['policies']['pause_on_quota_exhausted'])
+        self.assertFalse(ev['policies']['autonomous_daemon'])
+
 
 if __name__ == '__main__':
     unittest.main()
