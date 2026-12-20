@@ -1,0 +1,588 @@
+{
+  "outcomes": [
+    {
+      "project_id": "software-window",
+      "task_id": "a514c4b16a854a9d95f8889467bba365",
+      "agent_id": "codex",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": "01a292b1-d0e1-7db0-8ffa-9fc807924afc",
+      "exit_code": 0,
+      "result": {
+        "finding": "A deque holds accepted timestamps and removes them once they reach the window age. The limiter tracks the latest timestamp from both accepted and rejected requests so any later decrease raises ValueError.",
+        "next_step": "from collections import deque\n\n\nclass Limiter:\n    \"\"\"Limit accepted requests within a sliding window.\"\"\"\n\n    def __init__(self, limit, window):\n        if limit <= 0 or window <= 0:\n            raise ValueError(\"limit and window must be positive\")\n        self._limit = limit\n        self._window = window\n        self._accepted = deque()\n        self._last_seen = None\n\n    def allow(self, now):\n        \"\"\"Return whether a request at now is accepted.\"\"\"\n        if self._last_seen is not None and now < self._last_seen:\n            raise ValueError(\"timestamps must be nondecreasing\")\n        self._last_seen = now\n\n        while self._accepted and now - self._accepted[0] >= self._window:\n            self._accepted.popleft()\n\n        if len(self._accepted) >= self._limit:\n            return False\n\n        self._accepted.append(now)\n        return True\n"
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null,
+        "priority": 50
+      }
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "070844af91a64e1c86e1445ad6c6dc4b",
+      "agent_id": "tool",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "script.verify-limiter completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "script.verify-limiter",
+          "adapter": "custom-script",
+          "status": "SUCCEEDED",
+          "result": {
+            "git_commit": "a8455177b7a6a19ac7e85558cfce6c8a334e81af",
+            "image": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+            "suite": "boundary, rejected-request, constructor and monotonic-time checks",
+            "evidence": [
+              {
+                "path": "engineering/candidate.py",
+                "sha256": "d7e388f14f03cb11b786e30bad3464fc3d7a2597381c5f84923132e00d7a3e37",
+                "bytes": 860
+              },
+              {
+                "path": "engineering/verify_candidate.py",
+                "sha256": "f95dd91f94940aa0961fddc1e57b88f8cc8065a06bce15369243169003a04083",
+                "bytes": 491
+              }
+            ]
+          },
+          "finding": "script.verify-limiter completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797757575.168246
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "965e6babbd1a381b752f8687de3d3b2920b81141c5bec4076f50b92f5861deae",
+            "bytes": 738
+          }
+        ]
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "script.verify-limiter"
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "aefb43a62b6f4de7a55aec2222bc2641",
+      "agent_id": "codex",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": "01a292b4-28c3-7ef2-b5a9-968579818a33",
+      "exit_code": 0,
+      "result": {
+        "finding": "A deque stores only accepted timestamps. Expired entries are removed before checking capacity, and every attempt updates the monotonic timestamp check. Operations take amortized O(1) time and O(limit) space. Verified by inspection only.",
+        "next_step": "from collections import deque\n\n\nclass Limiter:\n    def __init__(self, limit, window):\n        if limit <= 0 or window <= 0:\n            raise ValueError('limit and window must be positive')\n        self._limit = limit\n        self._window = window\n        self._accepted = deque()\n        self._last_now = None\n\n    def allow(self, now):\n        if self._last_now is not None and now < self._last_now:\n            raise ValueError('timestamps must be nondecreasing')\n        self._last_now = now\n\n        cutoff = now - self._window\n        while self._accepted and self._accepted[0] <= cutoff:\n            self._accepted.popleft()\n\n        if len(self._accepted) >= self._limit:\n            return False\n\n        self._accepted.append(now)\n        return True\n"
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null,
+        "priority": 50,
+        "cli_restricted191": true
+      }
+    },
+    {
+      "project_id": "ml-parity",
+      "task_id": "ddc3cf9db1764d31b9da13beff9dbbb1",
+      "agent_id": "codex",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": "01a292b4-7e9e-79d2-b918-1e836a657895",
+      "exit_code": 0,
+      "result": {
+        "finding": "Test raising the learning rate from 0.05 to 0.06 with the same seeds, evaluator, and 35-step budget, predicting lower mean held-out MSE from faster convergence. Feature scaling can change how stable the higher rate is, so keep preprocessing fixed and accept the variant only if it completes within budget and lowers mean held-out MSE across seeds 85 and 103 versus the matched baseline.",
+        "next_step": "baseline"
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "paired-research",
+        "role": "builder",
+        "goal": "Improve a synthetic linear regression baseline under matched seeds and a fixed step budget.",
+        "previous_agent": null
+      }
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "64639aa569ff459a9d2efdecbd886181",
+      "agent_id": "tool",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "script.verify-limiter completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "script.verify-limiter",
+          "adapter": "custom-script",
+          "status": "SUCCEEDED",
+          "result": {
+            "git_commit": "1e351acfd730188df17356bed4c7b1fe5db88fee",
+            "image": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+            "suite": "boundary, rejected-request, constructor and monotonic-time checks",
+            "evidence": [
+              {
+                "path": "engineering/candidate.py",
+                "sha256": "f3e0420bd9fa5f3fb2a4ebbd565cdf520fba1ab76eabe43a0eb39e650ec70c12",
+                "bytes": 761
+              },
+              {
+                "path": "engineering/verify_candidate.py",
+                "sha256": "f95dd91f94940aa0961fddc1e57b88f8cc8065a06bce15369243169003a04083",
+                "bytes": 491
+              }
+            ]
+          },
+          "finding": "script.verify-limiter completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797757685.4619067
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "4cfa64f749f5caf5fe83444a1854939fb92dd2eb22f57ecda1da2a2707e83eba",
+            "bytes": 739
+          }
+        ]
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "script.verify-limiter",
+      "wall_seconds": 2.066
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "72b0d0293a674828b265469680bc49e5",
+      "agent_id": "tool",
+      "state": "FAILED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": 1,
+      "result": null,
+      "reason": "tool worker failed",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "native.json-summary",
+      "wall_seconds": 0.195
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "557bef76c0214b6cab594b273ee304ab",
+      "agent_id": "tool",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "cli.git-version completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "cli.git-version",
+          "adapter": "cli",
+          "status": "SUCCEEDED",
+          "result": {
+            "version": "git version 2.43.0"
+          },
+          "finding": "cli.git-version completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797757686.3419423
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "2ac651f9880eac2e2c832d7103b80a47eb5ee6da1b9b1f2fa4ddfca79a00aa00",
+            "bytes": 249
+          }
+        ]
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "cli.git-version",
+      "wall_seconds": 0.165
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "c86965f9963f4d07a222387a966451a4",
+      "agent_id": "tool",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "mcp.memory-status completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "mcp.memory-status",
+          "adapter": "mcp",
+          "status": "SUCCEEDED",
+          "result": {
+            "meta": null,
+            "content": [
+              {
+                "type": "text",
+                "text": "{\n  \"entries\": 0,\n  \"heads\": [],\n  \"missing_parents\": [],\n  \"pending\": 0\n}",
+                "annotations": null,
+                "meta": null
+              }
+            ],
+            "structuredContent": null,
+            "isError": false
+          },
+          "finding": "mcp.memory-status completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797757687.4375536
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "4542772b00a4e5612535f0a322471031ac523ff1978b81d0263645dcd3490686",
+            "bytes": 444
+          }
+        ]
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "mcp.memory-status",
+      "wall_seconds": 1.055
+    },
+    {
+      "project_id": "ml-parity",
+      "task_id": "87d5ae537efc4b7a9526d134d33aa592",
+      "agent_id": "agy",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": "07dd9e34-755d-489a-8223-3d89e38f9c3c",
+      "exit_code": 0,
+      "result": {
+        "finding": "Testing rate-010 (learning rate 0.1 vs. the 0.05 baseline) over 35 steps with fixed training seeds 24/42 and validation seeds 85/103 is predicted to lower mean held-out MSE by accelerating convergence, though unmeasured feature scaling is a key confound that could cause update instability or overshooting. The variant will be accepted only if it completes within the 1 CPU, 256 MiB, and 30-second budget and achieves a mean held-out MSE strictly below the baseline 1.3731434604596822 on the same four seed pairs.",
+        "next_step": "rate-010"
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "paired-research",
+        "role": "investigator",
+        "goal": "Improve a synthetic linear regression baseline under matched seeds and a fixed step budget.",
+        "previous_agent": "codex"
+      }
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "f9665edeb7c04030bacac6c0b6696a71",
+      "agent_id": "tool",
+      "state": "COMPLETED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "native.json-summary completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "native.json-summary",
+          "adapter": "native",
+          "status": "SUCCEEDED",
+          "result": {
+            "tool": "json.summary",
+            "output": "out/summary.json",
+            "sha256": "f0faed6564bc7817390b38e6c9b64d6696bad8ce7cf433e8aab2d0ad057a6935",
+            "config_sha256": "49cf6fd5c468f842a41c7f667db155223a301f9b9d6b9961dfbf51916a44888d",
+            "evidence": [
+              {
+                "path": "out/summary.json",
+                "sha256": "f0faed6564bc7817390b38e6c9b64d6696bad8ce7cf433e8aab2d0ad057a6935",
+                "bytes": 28
+              }
+            ]
+          },
+          "finding": "native.json-summary completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797757837.9243765
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "b14cbdd6afb53e34722c1a487e42a9445186d4b95184ed787fd80322196323fc",
+            "bytes": 579
+          }
+        ]
+      },
+      "reason": "",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "native.json-summary",
+      "wall_seconds": 0.198
+    },
+    {
+      "project_id": "software-window",
+      "task_id": "732a5c53996c49839debb661b54ab670",
+      "agent_id": "tool",
+      "state": "CANCELLED",
+      "attempts": 1,
+      "session_id": null,
+      "exit_code": null,
+      "result": null,
+      "reason": "execution cancelled",
+      "protocol": {
+        "version": 19,
+        "skill": "structured-analysis",
+        "role": "builder",
+        "goal": "Implement and independently verify a bounded sliding-window rate limiter.",
+        "previous_agent": null
+      },
+      "tool_id": "mcp.memory-status",
+      "wall_seconds": 0.313
+    }
+  ],
+  "ml_parity_receipts": [
+    {
+      "agent_id": "codex",
+      "artifact_paths": [
+        {
+          "bytes": 692,
+          "path": "receipt.json",
+          "sha256": "606933db95d0a7e4750f5fcaf4194254a7af35d55b0e7a20acf5bb1ffd214db6"
+        },
+        {
+          "bytes": 2056,
+          "path": "peer-report.json",
+          "sha256": "567a53798cbc67dfd39454c5f4bb9014e2101a962237a99615fe2d70c9a88d78"
+        }
+      ],
+      "completed_at": 1797757643.4762912,
+      "failure_reason": "",
+      "git_commit": "8deecc7df7b810613d46fe62af6c88add9033510",
+      "idempotency_key": "606933db95d0a7e4750f5fcaf4194254a7af35d55b0e7a20acf5bb1ffd214db6",
+      "iteration_id": 0,
+      "metrics": {
+        "mean_mse": 1.3731434604596822,
+        "paired": [
+          {
+            "mse": 1.2301341858259465,
+            "train_seed": 24,
+            "validation_seed": 85
+          },
+          {
+            "mse": 1.1751817849218131,
+            "train_seed": 24,
+            "validation_seed": 103
+          },
+          {
+            "mse": 1.6104554411099399,
+            "train_seed": 42,
+            "validation_seed": 85
+          },
+          {
+            "mse": 1.4768024299810296,
+            "train_seed": 42,
+            "validation_seed": 103
+          }
+        ]
+      },
+      "project_id": "ml-parity",
+      "result_summary": "Test raising the learning rate from 0.05 to 0.06 with the same seeds, evaluator, and 35-step budget, predicting lower mean held-out MSE from faster convergence. Feature scaling can change how stable the higher rate is, so keep preprocessing fixed and accept the variant only if it completes within budget and lowers mean held-out MSE across seeds 85 and 103 versus the matched baseline.",
+      "session_id": "01a292b4-7e9e-79d2-b918-1e836a657895",
+      "status": "SUCCEEDED",
+      "task_id": "ddc3cf9db1764d31b9da13beff9dbbb1"
+    },
+    {
+      "agent_id": "agy",
+      "artifact_paths": [
+        {
+          "bytes": 691,
+          "path": "receipt.json",
+          "sha256": "474ac7773fa53c9d17858e3184428504c2896762956b9fea688e0c3383411035"
+        },
+        {
+          "bytes": 2436,
+          "path": "peer-report.json",
+          "sha256": "7edd289cf3d4b2d7aed8384a89a16121ac0afe67654c1422531d62995a7ee461"
+        }
+      ],
+      "completed_at": 1797757722.1302478,
+      "failure_reason": "",
+      "git_commit": "59843da9e707394d59ec826841955962698a48d2",
+      "idempotency_key": "474ac7773fa53c9d17858e3184428504c2896762956b9fea688e0c3383411035",
+      "iteration_id": 1,
+      "metrics": {
+        "mean_mse": 0.4351055865942328,
+        "paired": [
+          {
+            "mse": 0.3003569533651737,
+            "train_seed": 24,
+            "validation_seed": 85
+          },
+          {
+            "mse": 0.28828642386306225,
+            "train_seed": 24,
+            "validation_seed": 103
+          },
+          {
+            "mse": 0.6010325712306854,
+            "train_seed": 42,
+            "validation_seed": 85
+          },
+          {
+            "mse": 0.5507463979180099,
+            "train_seed": 42,
+            "validation_seed": 103
+          }
+        ]
+      },
+      "project_id": "ml-parity",
+      "result_summary": "Testing rate-010 (learning rate 0.1 vs. the 0.05 baseline) over 35 steps with fixed training seeds 24/42 and validation seeds 85/103 is predicted to lower mean held-out MSE by accelerating convergence, though unmeasured feature scaling is a key confound that could cause update instability or overshooting. The variant will be accepted only if it completes within the 1 CPU, 256 MiB, and 30-second budget and achieves a mean held-out MSE strictly below the baseline 1.3731434604596822 on the same four seed pairs.",
+      "session_id": "07dd9e34-755d-489a-8223-3d89e38f9c3c",
+      "status": "SUCCEEDED",
+      "task_id": "87d5ae537efc4b7a9526d134d33aa592"
+    }
+  ],
+  "ml_discussions": [
+    {
+      "id": "12cf8ff20df10147bb51bf36e0aee602",
+      "state": "done",
+      "calls": [
+        {
+          "at": 1797757657775,
+          "duration": 12.1,
+          "input": 15455,
+          "model": "gpt-6.2-sol",
+          "output": 366,
+          "p": "o",
+          "state": "完成",
+          "title": "獨立分析",
+          "tokens": null
+        },
+        {
+          "at": 1797757666382,
+          "duration": 8.6,
+          "input": 14107,
+          "model": "gemini-4-hydrogen-low",
+          "output": 968,
+          "p": "g",
+          "state": "完成",
+          "title": "獨立分析",
+          "tokens": 15075
+        },
+        {
+          "at": 1797757676882,
+          "duration": 10.5,
+          "input": 15846,
+          "model": "gpt-6.2-sol",
+          "output": 286,
+          "p": "o",
+          "state": "完成",
+          "title": "交叉互評",
+          "tokens": null
+        },
+        {
+          "at": 1797757685230,
+          "duration": 8.3,
+          "input": 14347,
+          "model": "gemini-4-hydrogen-low",
+          "output": 1008,
+          "p": "g",
+          "state": "完成",
+          "title": "交叉互評",
+          "tokens": 15355
+        },
+        {
+          "at": 1797757701663,
+          "duration": 16.0,
+          "input": null,
+          "model": "gpt-6.2-sol",
+          "output": null,
+          "p": "o",
+          "state": "完成",
+          "title": "研究決策",
+          "tokens": null
+        }
+      ]
+    }
+  ],
+  "restart": {
+    "task": "f9665edeb7c04030bacac6c0b6696a71",
+    "before_restart": "QUEUED",
+    "after_restart": "QUEUED",
+    "after_schedule": "COMPLETED"
+  },
+  "migration": {
+    "source": "v17.5 real Sandbox SQLite read-only backup",
+    "scope": "sandbox-variance",
+    "compatible_fields": [
+      "task_id",
+      "session_id",
+      "state",
+      "idempotency_key",
+      "result",
+      "approval_state"
+    ],
+    "rows": [
+      {
+        "task_id": "49c967f90db5427b8315f001236b0362",
+        "session_id": "01a291b2-1d17-7f03-aede-6d30e665833f",
+        "state": "COMPLETED"
+      },
+      {
+        "task_id": "73c074f416cb419eb2d99971e954431c",
+        "session_id": "6a58b5a0-c556-4e31-b4c7-1c2f5a708aeb",
+        "state": "COMPLETED"
+      },
+      {
+        "task_id": "628d066525ba4e2480ae0b1d1b3414b1",
+        "session_id": "01a291b4-02cd-7292-831e-3f1a91b1f57c",
+        "state": "COMPLETED"
+      }
+    ]
+  },
+  "cancel": {
+    "task": "732a5c53996c49839debb661b54ab670",
+    "state": "CANCELLED",
+    "reason": "execution cancelled"
+  }
+}
