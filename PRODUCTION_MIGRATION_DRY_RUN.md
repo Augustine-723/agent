@@ -1,41 +1,58 @@
-# Production Migration Dry Run Guide & Evidence
+# Production Migration Dry Run Report — v14.0 → v19.2
 
-## 1. 目前狀態
+## 1. 執行摘要
 
-- **已完成**：以 v19.1 隔離 Sandbox 資料庫（唯讀來源）進行一致性線上備份、v19.2 與回退版本（`4d6eca6`）雙副本還原、SQLite `integrity_check` 以及 **49 張資料表** 內容比對（全數一致，詳見 `MIGRATION_AND_ROLLBACK.md` 與 `acceptance/duo192_runtime_receipts.json`）。
-- **尚未執行（等待明確授權）**：正式資料庫（目前由 `duo-engine.service` 使用）的唯讀存取、一致性備份與遷移演練。
+- **執行狀態**：**PASS（已完成真實正式資料庫唯讀線上備份、隔離遷移演練、安全補充驗證與回退演練）**
+- **收據檔案**：[duo192_prod_migration_dry_run.json](acceptance/duo192_prod_migration_dry_run.json)
+- **現行正式服務**：`duo-engine.service`（port `18747`，`v14.0`）**未停止、未修改、未重啟**
+- **副作用驗證**：隔離遷移與 `runtime19.step()` 皆為 NO-OP（`{"skills": {}, "dispatch": {}}`），0 次任務派發、0 次 LLM 呼叫、0 GPU 使用
 
-## 2. Schema 相容性確認
+## 2. 正式資料一致性備份
 
-- `v19.2`（`3b0e6f3`）相比 `v19.1`（`4d6eca6`）**未新增或修改任何資料表結構**，不改寫既有 Task ID／Session ID，亦不需要 backfill。
-- 若從 `v14.0`（現行 `duo-engine.service`）升級至 `v19.2`，新增功能資料表（如 `dispatch17`、`peer181`、`peer181_completion`、`research17_*`）皆採 `CREATE TABLE IF NOT EXISTS` 延遲初始化，不會覆蓋既有 `v14` 資料表。
+| 項目 | 實測結果 |
+| --- | --- |
+| 正式資料庫路徑 | `/home/augustine/.duo-research/studio.sqlite` |
+| Journal 模式 | `wal`（使用唯讀 URI + SQLite Online Backup API） |
+| 備份存放目錄（僅本機 `chmod 700`） | `/home/augustine/.duo192-prod-backup-20261220-202014/studio.sqlite`（`chmod 600`） |
+| 備份時間 | `2026-12-20 20:20:14` |
+| 檔案大小 | `24,567,808` bytes（約 23.4 MiB） |
+| SHA-256 | `b387840bf333f77ba9d19c250549f93c2ee4ff7f5f3024f9b6ab36274e65c8be` |
+| 備份耗時 | `0.4361s` |
+| `PRAGMA integrity_check` | `ok` |
+| `PRAGMA foreign_key_check` | `0` 錯誤 |
+| 原始資料表數量 | `43` |
 
-## 3. 取得授權後的標準演練步驟（Dry Run）
+## 3. 隔離遷移演練結果（v14.0 → v19.2）
 
-1. **唯讀一致性備份**（不中斷正式服務、不複製憑證）：
-   ```bash
-   SRC="$HOME/<prod-state>/studio.sqlite"
-   BAK="$HOME/.duo192-dryrun-$(date +%Y%m%d-%H%M%S)/studio.sqlite"
-   mkdir -p "$(dirname "$BAK")"
-   python3 -c "import sqlite3; s=sqlite3.connect('file:$SRC?mode=ro', uri=True); d=sqlite3.connect('$BAK'); s.backup(d); d.close(); s.close()"
-   sha256sum "$BAK"
-   ```
-2. **建立隔離測試目錄與完整性檢查**：
-   ```bash
-   STATE="$(mktemp -d "$HOME/.duo192-migration-test.XXXXXX")"
-   cp "$BAK" "$STATE/studio.sqlite"
-   sqlite3 "$STATE/studio.sqlite" "PRAGMA integrity_check;"
-   ```
-3. **以 v19.2 程式碼啟動隔離唯讀驗證**（不啟動排程器派發真實模型任務）：
-   ```bash
-   ~/DuoAI-dev/.venv/bin/python ~/DuoAI-v19.2-rc/engine/runtime19.py \
-     --dev-state "$STATE" --port 18764 workspace <<< '{}'
-   ```
-4. **資料表內容比對**：逐表比對備份前後所有既有資料表列數與雜湊。
-5. **回退驗證**：將另一份副本以原版程式碼開啟，確認 `integrity_check` 通過且舊任務紀錄可讀。
-6. **保留備份、清除暫存敏感副本**。
+- **遷移耗時**：`0.2349s`
+- **資料表變化**：`43 → 50`（新增 7 張 `CREATE TABLE IF NOT EXISTS` 空表：`dispatch17`、`peer181`、`peer181_completion`、`research17_events`、`research17_hosts`、`research17_retired_sessions`、`research17_tasks`）
+- **原始 43 張資料表比對**：**0 筆差異**（逐表筆數與 SHA-256 內容雜湊完全一致）
+- **遷移後檢查**：`PRAGMA integrity_check = ok`、`foreign_key_check = 0`
+- **關鍵資料筆數與相容性**：
+  - 專案與鎖：`orch_projects=1`（`mode='read_only'`、`owner='antigravity'`，`skills=[]`，未被接管）、`orch_locks=1`、`orch_hosts=2`
+  - 佇列與歷史任務：`orch_queue=47`、`agent9=21`（進行中 `0`）、`tasks117=11`、`hypotheses117=11`、`requirements116=7`、`project116=21`、`project_rounds116=4`
+  - 討論紀錄：`topics114=9`、`chat114=6`
+  - 排程與收據：`schedules15=3`（啟用 `2`）、`schedule_runs15=467`、`orch_events=51`、`orch_decisions=6`、`failure_receipts117=3`、`failures117=4`
+  - 通知與監控：`duo_inbox=21`、`duo_luna_outbox=21`、`web_watch_seen15=10`
+- **Workspace 讀取驗證**：成功回傳 1 個專案、2 個內建 Skill、5 個工具 Schema、3 筆排程（2 筆啟用）
 
-## 4. 回退條件與注意
+## 4. 安全補充驗收
 
-- 若 `v19.2` 期間曾建立 `tool191` 或 `runtime19` 的排隊任務，回退至舊版程式碼前須先暫停或取消該類排隊任務（舊版無 `tool191` claim guard）。
-- 既有已完成之任務與收據可保留在 SQLite 中，不影響舊版讀取。
+1. **`dispatch17` / `tool_runtime191` 僅以 `task_id` 查詢之跨專案越權驗證**：**無安全漏洞（維持 `NON_BLOCKING` 防禦深度建議）**
+   - 所有外部 API（`runtime19.control`、`runtime19.artifact`、`runtime19.adopt_completed`、`dispatch17.cancel`）皆以 `WHERE project_id=? AND task_id=?` 限制範圍；5 項跨專案存取實測全部被 `ValueError` 阻擋。
+   - 僅有 4 處內部查詢／更新使用 `task_id=?`（`dispatch17.py:190`、`dispatch17.py:305` [另綁定 `run_token`]、`tool_runtime191.py:137`、`tool_runtime191.py:146`），皆操作內部產生之 UUID4 hex `task_id`。
+2. **缺乏 `revoke-tool` CLI 時之工具權限撤銷驗證**：**完整且有效（維持 `NON_BLOCKING` 操作便利項）**
+   - 透過專案設定移除 `$.runtime19.tools191` 後，三道關卡皆即時生效：
+     - 新提交 `submit_tool()` → `BLOCKED: tool has no authorization for this project`
+     - 已排隊任務於 `_take()` → 拒絕領取並更新為 `FAILED`（`tool authority changed`）
+     - 已領取任務於 `execute()` → 回傳 `tool validation or authorization failed`
+   - HTTP API `grant-tool` 實測回傳 `BLOCKED: unsupported Runtime action`。
+
+## 5. 回退演練與停機時間預估
+
+| 演練情境 | 實測耗時 | 原始 43 表比對 | 完整性檢查 |
+| --- | --- | --- | --- |
+| 僅回退程式碼（v14.0 讀取遷移後 50 表 DB） | `0.2189s` | 0 差異 | `ok` / FK `0` |
+| 完整還原備份 DB 副本 | `0.3475s` | 100% 精確一致 | `ok` / FK `0` |
+
+- **預估正式停機時間**：**約 10–30 秒**（含停止 timer、停止 `duo-engine.service`、線上備份、切換執行路徑、啟動與健康檢查；實際 DB 備份與遷移各不到 0.5 秒）。

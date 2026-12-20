@@ -34,7 +34,9 @@
 ## 4. 本次實際修改
 
 - 原始碼：**無修改**（Release Freeze 期間未發現需要更動程式邏輯的 `RELEASE_BLOCKER`，保留 `3b0e6f3` 既有驗收收據一致性）。
-- 新增 Release Readiness 交付文件：
+- 完成正式資料庫唯讀 Online Backup（保存於本機 `~/.duo192-prod-backup-20261220-202014/studio.sqlite`，未上傳 Git）、隔離 `v14.0 → v19.2` 遷移演練、回退演練與兩項安全補充驗證。
+- 新增／更新交付文件與去識別收據：
+  - `acceptance/duo192_prod_migration_dry_run.json`
   - `AGY_HANDOFF_STATUS.md`
   - `RELEASE_READINESS_V192.md`
   - `RELEASE_BLOCKERS.md`
@@ -45,10 +47,9 @@
 
 ## 5. 未完成工作與阻礙
 
-- 正式生產資料庫唯讀備份與遷移演練（需使用者明確授權）。
-- 正式服務切換與部署（需使用者明確授權，目前仍運行 `v14.0` 於 port 18747）。
-- 雙主機實體 GPU 派工驗收（`FEATURE_BLOCKER`：Host A／Host B GPU 曾回報外部占用，避免干擾現有訓練）。
-- `runtime19.py` 缺乏 `revoke-tool` CLI 子命令（`NON_BLOCKING`）。
+- 正式服務切換與部署（已達 **GO**，僅等待使用者明確授權；目前仍運行 `v14.0` 於 port `18747`）。
+- 雙主機實體 GPU 派工驗收（`FEATURE_BLOCKER`：Host A GPU 目前有外部占用，不干擾現有訓練）。
+- `runtime19.py` 缺乏 `revoke-tool` CLI 子命令（`NON_BLOCKING`，現有撤銷機制已驗證有效）。
 - 跨專案排程公平性（目前依 `project_id` 字典序選取，`NON_BLOCKING`）。
 
 ## 6. 下一個 Agent 可直接接續的指令
