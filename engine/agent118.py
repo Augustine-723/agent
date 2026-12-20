@@ -24,7 +24,7 @@ def plan_text(data, field, limit, *, allow_list=False):
         raise ValueError(f'規劃欄位 {field} 長度 {len(value)} 字元，超過 {limit} 字元上限')
     return value
 
-IMPLEMENTATION = ('Ponytail：優先重用現有程式、資料與測試。採用能驗證目標的最小變更。'
+IMPLEMENTATION = ('Ponytail 僅為偏好：優先正確性、可靠性與研究效率；可採用有證據支持的重構、依賴、抽象與平行化，記錄成本、測試及回退。'
                   '結論先交代結果，再列數字、證據範圍與一個下一步。')
 
 

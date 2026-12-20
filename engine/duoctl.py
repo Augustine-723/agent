@@ -84,10 +84,15 @@ def parser():
     revoke=sub.add_parser('recipe-revoke',help='撤銷指定主題與版本的工具授權')
     for field in ('topic','tool','sha256'):
         revoke.add_argument(field)
+    dual=sub.add_parser('dual-launch',help='Launch an operator-approved research profile asynchronously')
+    dual.add_argument('run_id');dual.add_argument('profile')
+    sub.add_parser('dual-status',help='Read durable dual-host run records')
+    watch=sub.add_parser('dual-watch',help='Reconcile one topic and enqueue terminal analysis')
+    watch.add_argument('topic')
     sub.add_parser('schedule-list',help='列出 v15 持久化排程')
     s_add=sub.add_parser('schedule-add',help='新增或更新 v15 排程（collection/quota_monitor/ci_watch/training_monitor）')
     s_add.add_argument('id')
-    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor','web_watch'))
+    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor','web_watch','dual_host_watch'))
     s_add.add_argument('topic')
     s_add.add_argument('--interval',type=int,default=900,help='執行間隔秒數（至少 60）')
     s_add.add_argument('--daily',default=None,help='每日固定時間 HH:MM（24 小時制）')
@@ -121,6 +126,11 @@ def run(argv=None, *, base=BASE):
             raise ValueError('不可混用開發模式與自訂 API 位址')
         port=studio.configure_development(path,port)
         base=f'http://127.0.0.1:{port}'
+    if name.startswith('dual-'):
+        import dual_host15
+        if name=='dual-launch':return dual_host15.dispatch(args['run_id'],args['profile'])
+        if name=='dual-status':return dual_host15.rows()
+        if name=='dual-watch':return dual_host15.watch(args['topic'])
     if name.startswith('schedule-'):
         import scheduler15
         if name=='schedule-list':

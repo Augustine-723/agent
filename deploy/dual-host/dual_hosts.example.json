@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "hosts": {
+    "host_a": {"transport":"local","python":"/home/operator/.venv/bin/python","worker":"/home/operator/DuoAI/engine/dual_worker15.py","workdir":"/home/operator/research","gpu":{"enabled":false,"device_id":"0","max_concurrent_jobs":1},"role_tags":["control","eval"],"max_jobs":2},
+    "host_b": {"transport":"ssh","ssh_alias":"gpu-worker","python":"/home/operator/miniconda3/envs/ml_env/bin/python","worker":"/home/operator/DuoAI/engine/dual_worker15.py","workdir":"/home/operator/research","gpu":{"enabled":true,"device_id":"0","max_concurrent_jobs":1},"role_tags":["learner","rollout","eval","ablation"],"max_jobs":2}
+  },
+  "profiles": {
+    "example-train": {"topic":"example-topic","role":"learner","gpu":true,"argv_by_host":{"host_b":["/home/operator/miniconda3/envs/ml_env/bin/python","train.py"]},"timeout_s":3600,"artifacts":["metrics.json","model.pt"],"summary":"metrics.json","frozen":{}}
+  }
+}

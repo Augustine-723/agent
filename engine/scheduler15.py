@@ -17,7 +17,7 @@ import studio
 
 SCHEDULE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 DAILY_RE = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
-KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch')
+KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch', 'dual_host_watch')
 DEFAULT_MAX_FAILURES = 3
 
 
@@ -359,6 +359,9 @@ def run_one(schedule_id, *, slot=None, force=False, now=None):
             outcome = _run_ci_watch(schedule, prev_state)
         elif schedule['kind'] == 'training_monitor':
             outcome = _run_training_monitor(schedule, prev_state)
+        elif schedule['kind'] == 'dual_host_watch':
+            import dual_host15
+            outcome = dual_host15.watch(schedule['topic'])
         elif schedule['kind'] == 'web_watch':
             import web_watch15
             outcome = web_watch15.run_watch(schedule['id'], schedule['config'])

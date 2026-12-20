@@ -1,0 +1,14 @@
+interface:
+  display_name: ML Experiment Preflight
+  short_description: Efficient, evidence-gated ML and RL experiments
+  default_prompt: Use $ml-experiment-preflight to plan and run the next experiment
+    within the available budget.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

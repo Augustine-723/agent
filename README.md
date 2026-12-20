@@ -253,3 +253,8 @@ CPU 1、RAM 256 MiB、PID 32、每筆最長 30 秒及受限 tmpfs。輸出最多
 See [SHARED_MEMORY_ROADMAP.md](SHARED_MEMORY_ROADMAP.md) for confirmed decisions,
 implemented MCP/Markdown components and integration/acceptance gaps. This is not
 a release; it builds on recovered RC4, with existing SQLite retained.
+
+## Optional dual-host research worker (development candidate)
+See [dual-host deployment and acceptance](deploy/dual-host/README.md).
+Existing execution paths are unchanged; operator-approved profiles opt in via
+`duoctl dual-launch` and the existing scheduler's `dual_host_watch` kind.
