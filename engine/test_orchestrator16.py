@@ -359,6 +359,53 @@ class Orchestrator16Tests(unittest.TestCase):
             self.assertTrue(r_skip['hosts'][0].get('skipped_backoff'))
             self.assertEqual(mock_probe.call_count, 2)
 
+    def test_incident_to_agent_active_workload_dedup_and_quota_pause(self):
+        t0 = 1800000000.0
+        orchestrator16.upsert_project('wl', 'Workload', 'Run on B', mode='managed', owner='duo')
+        orchestrator16.upsert_host('host-b', 'Host B', role='worker', transport='ssh',
+                                   ssh_alias='rtx4060-worker', config={'max_retries': 1})
+        t = orchestrator16.enqueue_task('wl', 'Active GPU job', task_id='job-b1', host_id='host-b', resource_lock='gpu:b')
+        orchestrator16.dispatch_next('wl', now=t0)
+        # Even though Tailscale says offline and tmux snapshot is empty, active job MUST block standby!
+        offline_peer = {'hostname': 'rtx4060-worker', 'os': 'linux', 'online': False, 'active': False}
+        healthy_q = {
+            'at': t0,
+            'o': {'rows': [{'limitId': 'codex', 'group': 'codex', 'window': '5 h', 'left': 80.0, 'exhausted': False}]},
+            'g': {'rows': [
+                {'group': 'Gemini Models', 'bucket': 'gemini-5h', 'window': '5h', 'left': 80.0, 'exhausted': False},
+                {'group': 'Claude and GPT models', 'bucket': '3p-5h', 'window': '5h', 'left': 80.0, 'exhausted': False},
+            ]},
+        }
+        with patch('orchestrator16.probe_host', return_value=(None, 5000.0, 'ssh: connect timed out')), \
+             patch('orchestrator16._tailscale_peer_info', return_value=offline_peer), \
+             patch('usage.snapshot', return_value=healthy_q):
+            orchestrator16.watchdog_tick(now=t0 + 10, sync_results=False)
+            hb = orchestrator16.get_host('host-b')
+            self.assertEqual(hb['status'], 'fault')
+            # Second tick must deduplicate -> still exactly 1 incident task!
+            orchestrator16.watchdog_tick(now=t0 + 20, sync_results=False)
+        inc_tasks = [x for x in orchestrator16.list_tasks('duo-incidents') if x['kind'] == 'incident_diagnosis']
+        self.assertEqual(len(inc_tasks), 1)
+        self.assertEqual(inc_tasks[0]['result_summary']['diagnosis']['expected_state'], 'active_workload')
+
+        # Exhausted quota pauses AI diagnosis while keeping deterministic backoff active
+        future_ms = int((t0 + 3600) * 1000)
+        ex_q = {
+            'at': t0,
+            'o': {'rows': [{'limitId': 'codex', 'group': 'codex', 'window': '5 h', 'left': 0.0, 'exhausted': True, 'reset': future_ms}]},
+            'g': {'rows': [
+                {'group': 'Gemini Models', 'bucket': 'gemini-5h', 'window': '5h', 'left': 0.0, 'exhausted': True, 'reset': future_ms},
+                {'group': 'Claude and GPT models', 'bucket': '3p-5h', 'window': '5h', 'left': 0.0, 'exhausted': True, 'reset': future_ms},
+            ]},
+        }
+        with patch('usage.snapshot', return_value=ex_q):
+            res_ex = orchestrator16.dispatch_incident_agent_task(
+                {'id': 'host-c', 'role': 'worker'}, 'gpu_unavailable',
+                {'code': 'gpu_unavailable', 'recommended_status': 'fault', 'summary': 'no gpu'}, now=t0 + 30,
+            )
+        self.assertFalse(res_ex['dispatched'])
+        self.assertEqual(res_ex['reason'], 'quota_exhausted')
+
 
 if __name__ == '__main__':
     unittest.main()

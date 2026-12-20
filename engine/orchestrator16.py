@@ -676,8 +676,72 @@ def _tailscale_peer_info(target):
         return None
 
 
-def diagnose_host_incident(host, fault, detail_msg, *, tailscale_fn=None):
+def classify_expected_host_state(host, *, now=None, stale_snapshot_s=600.0):
+    """Determine expected host state from ownership, jobs, locks, heartbeat, and intent."""
+    ts = time.time() if now is None else float(now)
+    hid = host['id']
+    cfg = host.get('config') or {}
+    snap = host.get('snapshot') or {}
+    snap_at = float(snap.get('at') or 0.0)
+    snap_fresh = bool(snap_at and (ts - snap_at) <= stale_snapshot_s)
+
+    with studio.db() as c:
+        init(c)
+        active_jobs = c.execute(
+            "SELECT COUNT(*) FROM orch_queue WHERE host_id=? AND status='running'", (hid,)
+        ).fetchone()[0]
+        queued_jobs = c.execute(
+            "SELECT COUNT(*) FROM orch_queue WHERE host_id=? AND status IN ('pending','ready')", (hid,)
+        ).fetchone()[0]
+        active_locks = c.execute(
+            "SELECT COUNT(*) FROM orch_locks WHERE host_id=? AND (expires_at IS NULL OR expires_at > ?)",
+            (hid, ts),
+        ).fetchone()[0]
+
+    if active_jobs > 0 or active_locks > 0:
+        return {
+            'state': 'active_workload',
+            'active_jobs': active_jobs,
+            'queued_jobs': queued_jobs,
+            'active_locks': active_locks,
+            'snapshot_fresh': snap_fresh,
+        }
+    if queued_jobs > 0:
+        return {
+            'state': 'queued_workload',
+            'active_jobs': 0,
+            'queued_jobs': queued_jobs,
+            'active_locks': 0,
+            'snapshot_fresh': snap_fresh,
+        }
+    if host.get('role') == 'controller' or cfg.get('expected_online'):
+        return {
+            'state': 'expected_online',
+            'active_jobs': 0,
+            'queued_jobs': 0,
+            'active_locks': 0,
+            'snapshot_fresh': snap_fresh,
+        }
+    if host.get('role') == 'worker' and not snap_fresh:
+        return {
+            'state': 'unknown_availability',
+            'active_jobs': 0,
+            'queued_jobs': 0,
+            'active_locks': 0,
+            'snapshot_fresh': False,
+        }
+    return {
+        'state': 'optional_standby',
+        'active_jobs': 0,
+        'queued_jobs': 0,
+        'active_locks': 0,
+        'snapshot_fresh': snap_fresh,
+    }
+
+
+def diagnose_host_incident(host, fault, detail_msg, *, tailscale_fn=None, now=None):
     """Deterministic Detect -> Classify -> Diagnose -> Recover -> Verify -> Learn receipt."""
+    expected = classify_expected_host_state(host, now=now)
     is_optional = (host.get('role') == 'worker')
     snap = host.get('snapshot') or {}
     had_active_tmux = bool(snap.get('tmux_sessions'))
@@ -686,11 +750,26 @@ def diagnose_host_incident(host, fault, detail_msg, *, tailscale_fn=None):
     if fault in ('ssh_timeout', 'ssh_unreachable'):
         peer = ts_lookup(host.get('ssh_alias') or host.get('id'))
 
+    # Never downgrade a host with active/queued jobs or locks to standby!
+    if expected['state'] in ('active_workload', 'queued_workload'):
+        return {
+            'code': f"{fault}_{expected['state']}",
+            'expected_state': expected['state'],
+            'recommended_status': 'fault',
+            'summary': f"主機仍有 {expected['active_jobs']} 筆執行中／{expected['queued_jobs']} 筆排隊任務或 {expected['active_locks']} 個資源鎖，不可視為待機。",
+            'recovery_action': 'escalate_diagnostic_agent',
+            'verification': '保留 checkpoint 與鎖；待診斷任務確認連線或恢復排程。',
+            'learned': '不得僅因舊 tmux 快照為空而將持有任務或資源鎖的節點標為待機。',
+            'tailscale_peer': peer,
+            'retry_paused': False,
+        }
+
     if fault in ('ssh_timeout', 'ssh_unreachable') and is_optional and peer and not peer.get('online') and not had_active_tmux:
         return {
             'code': 'wsl_standby',
+            'expected_state': 'optional_standby',
             'recommended_status': 'standby',
-            'summary': '選用 Worker 在 Tailscale 離線且無執行中 tmux（可能為 WSL2 閒置休眠）；已轉為待機，停止密集重試。',
+            'summary': '選用 Worker 在 Tailscale 離線且無活躍任務／資源鎖（可能為 WSL2 閒置休眠）；已轉為待機，停止密集重試。',
             'recovery_action': 'standby_backoff_300s',
             'verification': '每 300 秒低頻探測一次；恢復上線即自動轉回 online。',
             'learned': '不對閒置離線的選用 Worker 進行無上限重試或 LLM 診斷，且不嘗試未授權的遠端喚醒或重開機。',
@@ -700,23 +779,93 @@ def diagnose_host_incident(host, fault, detail_msg, *, tailscale_fn=None):
     if fault in ('ssh_timeout', 'ssh_unreachable') and peer and peer.get('online'):
         return {
             'code': 'ssh_service_unreachable',
+            'expected_state': expected['state'],
             'recommended_status': 'fault',
             'summary': 'Tailscale 節點在線但 SSH 逾時，可能為 sshd 停止或防火牆阻擋。',
-            'recovery_action': 'backoff_and_alert',
-            'verification': '依退避視窗重試 SSH；持續失敗則待人工或授權 Agent 檢視 sshd。',
+            'recovery_action': 'escalate_diagnostic_agent',
+            'verification': '依退避視窗重試 SSH；持續失敗則分派診斷任務檢視 sshd。',
             'learned': '網路層可達但 TCP/22 不可達，應歸類為 SSH 服務異常而非主機關機。',
             'tailscale_peer': peer,
             'retry_paused': False,
         }
     return {
         'code': fault,
+        'expected_state': expected['state'],
         'recommended_status': 'fault',
         'summary': detail_msg,
-        'recovery_action': 'bounded_retry_backoff',
+        'recovery_action': 'bounded_retry_backoff' if expected['state'] == 'optional_standby' else 'escalate_diagnostic_agent',
         'verification': '依指數退避重試並於恢復後記錄 watchdog_recovered 收據。',
         'learned': '保留有限重試上限，避免重複呼叫 LLM 診斷相同未解事件。',
         'tailscale_peer': peer,
         'retry_paused': False,
+    }
+
+
+def dispatch_incident_agent_task(host, fault, diagnosis, *, now=None):
+    """Deduplicated incident-to-agent dispatch reusing orch_queue & adaptive_route.
+
+    Never creates recursive incidents, never calls LLMs when quota is exhausted,
+    and never mutates read_only external projects or locks.
+    """
+    ts = time.time() if now is None else float(now)
+    hid = host.get('id')
+    if not hid or fault == 'ok' or diagnosis.get('recommended_status') == 'standby':
+        return {'dispatched': False, 'reason': 'no_escalation_needed'}
+
+    incident_key = f'incident:{hid}:{fault}'
+    # Ensure internal managed system project exists without touching any user/external project.
+    with studio.db() as c:
+        init(c)
+        if not c.execute("SELECT 1 FROM orch_projects WHERE id='duo-incidents'").fetchone():
+            c.execute(
+                '''INSERT INTO orch_projects
+                   (id, name, goal, metric_key, metric_op, target_value, mode, owner, config, best_result, last_eval, created, updated)
+                   VALUES ('duo-incidents', 'DuoAI Incidents', '自主故障診斷與證據保存', 'resolved', '>=', 1.0, 'managed', 'duo', '{}', NULL, NULL, ?, ?)''',
+                (ts, ts),
+            )
+        existing = c.execute(
+            "SELECT id, status FROM orch_queue WHERE project_id='duo-incidents' AND external_ref=?",
+            (incident_key,),
+        ).fetchone()
+        if existing and existing[1] in ('pending', 'ready', 'running', 'blocked'):
+            return {'dispatched': False, 'reason': 'deduplicated_existing', 'incident_id': incident_key, 'task_id': existing[0]}
+
+    route = adaptive_route('complex', project_id='duo-incidents')
+    if route.get('quota_all_exhausted'):
+        with studio.db() as c:
+            init(c)
+            _record_event(
+                c, 'incident_quota_paused', 'warn',
+                f'事件 {incident_key} 需診斷，但所有模型額度耗盡；維持決定性退避並暫停 AI 診斷。',
+                project_id='duo-incidents', host_id=hid, fault_class=fault,
+                detail={'incident_id': incident_key, 'diagnosis': diagnosis}, now=ts,
+            )
+        return {'dispatched': False, 'reason': 'quota_exhausted', 'incident_id': incident_key, 'route': route}
+
+    task = enqueue_task(
+        'duo-incidents',
+        f'[診斷] {hid} · {diagnosis["code"]}',
+        kind='incident_diagnosis',
+        owner='duo',
+        host_id=hid,
+        priority=90,
+        external_ref=incident_key,
+        result_summary={'incident_id': incident_key, 'diagnosis': diagnosis, 'route': route},
+    )
+    with studio.db() as c:
+        init(c)
+        _record_event(
+            c, 'incident_agent_dispatched', 'warn',
+            f'事件 {incident_key} 已自動派發診斷任務 {task["id"]}（策略：{route["strategy"]}）',
+            project_id='duo-incidents', host_id=hid, task_id=task['id'], fault_class=fault,
+            detail={'incident_id': incident_key, 'route': route, 'diagnosis': diagnosis}, now=ts,
+        )
+    return {
+        'dispatched': True,
+        'incident_id': incident_key,
+        'task_id': task['id'],
+        'route': route,
+        'diagnosis': diagnosis,
     }
 
 
@@ -868,9 +1017,11 @@ def watchdog_tick(now=None, *, sync_results=True, dispatch=False):
         else:
             new_fails = min(prev_fails + 1, max_retries)
             if new_fails >= max_retries:
-                diagnosis = diagnose_host_incident(host, fault, detail_msg)
+                diagnosis = diagnose_host_incident(host, fault, detail_msg, now=ts)
                 new_status = diagnosis['recommended_status']
                 retry_after = ts + 300.0
+                if new_status == 'fault' and diagnosis.get('recovery_action') == 'escalate_diagnostic_agent':
+                    dispatch_incident_agent_task(host, fault, diagnosis, now=ts)
             else:
                 new_status = 'degraded'
                 retry_after = ts + min(300.0, 30.0 * (2 ** (new_fails - 1)))
