@@ -30,7 +30,7 @@ function initRuntimeWorkspace19(){
  .dw-shell.dw-activity-collapsed{grid-template-columns:14.5rem minmax(0,1fr)}
  .dw-shell.dw-activity-collapsed .dw-activity{display:none}
 
- /* Calm left sidebar matching autonomous agent layout */
+ // Activity collapsed by default
  .dw-rail{
   background:var(--subtle);border-right:1px solid var(--line);
   padding:.9rem .7rem;display:flex;flex-direction:column;gap:.25rem;min-width:0;
@@ -89,6 +89,20 @@ function initRuntimeWorkspace19(){
  }
  .dw-recent-menu button:hover{background:var(--subtle)!important}
  .dw-recent-menu button.dw-danger{color:var(--danger)!important}
+ .dw-attach-bar{display:flex;flex-wrap:wrap;gap:.35rem;padding:0 .15rem}
+ .dw-attach-chip{
+  display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .5rem;
+  border:1px solid var(--line);border-radius:999px;background:var(--subtle);
+  font-family:var(--font-mono);font-size:.72rem;color:var(--ink)
+ }
+ .dw-attach-chip button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0;margin:0;font-size:.82rem;line-height:1}
+ .dw-state-chip{
+  display:inline-flex;align-items:center;gap:.4rem;padding:.26rem .65rem;
+  border:1px solid var(--line);border-radius:999px;background:var(--subtle);
+  font-family:var(--font-mono);font-size:.74rem;color:var(--ink);width:fit-content
+ }
+ .dw-state-chip[data-state="error"]{border-color:var(--danger);color:var(--danger)}
+ .dw-state-chip[data-state="done"]{border-color:var(--ok);color:var(--ok)}
  .dw-search-box{
   width:100%;box-sizing:border-box;padding:.36rem .55rem;margin:0 0 .35rem;
   border:0;border-radius:7px;background:transparent;color:var(--ink);font-size:.84rem;outline:none
@@ -310,6 +324,10 @@ function initRuntimeWorkspace19(){
  let showArchived=false
  let openMenuTopicId=null
  let activeChatTopic=null
+ let activeChatJob=null
+ let chatPollTimer=null
+ let submitting=false
+ let attachments=[]
  let draft=''
  let requestId=null
  let version=0
@@ -439,8 +457,39 @@ function initRuntimeWorkspace19(){
  const renderTopbar=()=>{
   const menuBtn=button('☰',()=>{navOpen=!navOpen;shell.classList.toggle('dw-nav-open',navOpen)},'dw-icon-btn dw-mobile-menu-btn')
   menuBtn.setAttribute('aria-label','切換選單')
+  const hasActive=Boolean(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state))||(lastData?.tasks||[]).some(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state))
+  const actBtn=button('◫',toggleActivity,'dw-icon-btn')
+  actBtn.setAttribute('aria-label',activityCollapsed?'展開活動與產物':'收合活動與產物')
+  actBtn.title=activityCollapsed?'展開活動與產物':'收合活動與產物'
+  if(hasActive)actBtn.style.color='var(--accent)'
   topLeft.replaceChildren(menuBtn)
-  topRight.replaceChildren()
+  topRight.replaceChildren(actBtn)
+ }
+
+ const CHAT_STATE_LABEL={
+  sending:'Sending · 送出中…',
+  queued:'Queued · 已接受，排隊等待模型',
+  running:'Executing · 模型執行中…',
+  stopping:'Cancelling · 正在停止…',
+  done:'Completed · 已完成',
+  stopped:'Cancelled · 已停止',
+  error:'Failed · 執行失敗',
+  interrupted:'Waiting · 服務曾重啟',
+ }
+ const stopChatPoll=()=>{if(chatPollTimer){clearTimeout(chatPollTimer);chatPollTimer=null}}
+ const syncActiveChatJob=async(tid)=>{
+  stopChatPoll()
+  if(!tid||activeView!=='conversation')return
+  try{
+   const res=await local('chat114',{action:'sync',topic:tid,known:{}})
+   if(activeChatTopic!==tid)return
+   activeChatJob=res?.chat||null
+   renderTopbar()
+   renderConversation(lastData)
+   if(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state)){
+    chatPollTimer=setTimeout(()=>syncActiveChatJob(tid),2500)
+   }
+  }catch{}
  }
 
  // Render artifact-first list (max 4 shown by default, expandable for additional artifacts!)
@@ -492,51 +541,98 @@ function initRuntimeWorkspace19(){
 
  const buildComposer=(data,compact=false)=>{
   const card=node('form');card.className='dw-composer-card'
-  const isReadOnly=data?.project?.mode==='read_only'
   const canSubmit=Boolean(data?.project?.skills?.includes('structured-analysis'))
+  const jobActive=Boolean(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state))
   const input=node('textarea',draft)
-  // Conversation-first: always allow creating a new chat114 conversation without requiring a project!
   input.placeholder='描述你的目標...'
   input.setAttribute('aria-label','描述你的目標')
   input.maxLength=6000
   input.oninput=()=>{draft=input.value;requestId=null}
+
+  // Attachment input (paperclip opens file picker)
+  const fileInput=node('input');fileInput.type='file';fileInput.multiple=true;fileInput.hidden=true
+  fileInput.accept='.txt,.md,.py,.json,.csv,.yaml,.yml,.log,.png,.jpg,.jpeg,.webp'
+  const attachBar=node('div');attachBar.className='dw-attach-bar'
+  const renderAttachChips=()=>{
+   attachBar.replaceChildren()
+   attachments.forEach((att,idx)=>{
+    const chip=node('span');chip.className='dw-attach-chip'
+    chip.append(document.createTextNode(`${att.name} (${(att.size/1024).toFixed(1)}K)`))
+    const rm=button('×',()=>{attachments.splice(idx,1);renderAttachChips()})
+    rm.setAttribute('aria-label',`移除附件 ${att.name}`)
+    chip.append(rm);attachBar.append(chip)
+   })
+   attachBar.hidden=!attachments.length
+  }
+  fileInput.onchange=async()=>{
+   for(const f of Array.from(fileInput.files||[]).slice(0,5)){
+    const isText=/\.(txt|md|py|json|csv|ya?ml|log)$/i.test(f.name)||f.type.startsWith('text/')
+    let text=''
+    if(isText&&f.size<=65536){try{text=(await f.text()).slice(0,16000)}catch{}}
+    attachments.push({name:f.name,size:f.size,type:f.type||'file',text})
+   }
+   fileInput.value=''
+   renderAttachChips()
+  }
+  renderAttachChips()
+
   const foot=node('div');foot.className='dw-composer-foot'
   const tools=node('div');tools.className='dw-composer-tools'
-  const attachBtn=button('📎',()=>navigate('tasks'),'dw-pill-btn')
-  attachBtn.setAttribute('aria-label','查看任務與交付產物');attachBtn.title='檢視任務與產物'
+  const attachBtn=button('📎',()=>fileInput.click(),'dw-pill-btn')
+  attachBtn.setAttribute('aria-label','附加檔案或圖片');attachBtn.title='附加檔案或圖片'
   const execSel=node('select');execSel.className='dw-composer-select';execSel.setAttribute('aria-label','協作模式')
   for(const [val,lbl] of [['adaptive','Adaptive'],['single','Single'],['multi-review','Peer Review']]){
    const o=node('option',lbl);o.value=val;execSel.append(o)
   }
   if(data?.project?.model_defaults?.execution_mode)execSel.value=data.project.model_defaults.execution_mode
   tools.append(attachBtn,execSel)
-  const sendBtn=button('↑',null,'dw-send-circle');sendBtn.type='submit';sendBtn.setAttribute('aria-label','送出目標')
+  const sendBtn=button(submitting?'…':'↑',null,'dw-send-circle');sendBtn.type='submit';sendBtn.setAttribute('aria-label','送出目標')
+  sendBtn.disabled=submitting||jobActive
   foot.append(tools,sendBtn)
-  card.append(input,foot)
+  card.append(fileInput,attachBar,input,foot)
   card.onsubmit=async(event)=>{
    event.preventDefault()
    const text=input.value.trim()
-   if(!text)return
-   sendBtn.disabled=true
+   if(!text||submitting||jobActive)return
+   submitting=true;sendBtn.disabled=true;statusMsg='Sending · 送出中…'
+   const excerpt=attachments.filter(a=>a.text).map(a=>`[${a.name}]\n${a.text}`).join('\n\n').slice(0,40000)
+   const attMeta=attachments.filter(a=>!a.text).map(a=>`[附件] ${a.name} (${a.size} bytes)`).join('\n')
+   const fullPrompt=attMeta?`${text}\n\n${attMeta}`:text
    try{
-    if(canSubmit){
+    if(canSubmit&&!activeChatTopic){
      requestId=requestId||crypto.randomUUID()
      const d=data.project.model_defaults||{}
-     await local('runtime19',{action:'submit',project_id:data.project.id,instruction:text,
+     await local('runtime19',{action:'submit',project_id:data.project.id,instruction:fullPrompt,
       role:'investigator',agent:d.agent||null,model:d.model||null,effort:d.effort||null,
       execution_mode:execSel.value||'adaptive',request_id:requestId})
-     draft='';requestId=null;statusMsg='';await refresh()
+     draft='';requestId=null;attachments=[];statusMsg='';await refresh()
     }else{
-     // Create a project-independent conversation in existing chat114 store (never bypasses read_only project!)
-     const tid='conv-'+crypto.randomUUID().slice(0,8)
-     const body={title:text.slice(0,42),archived:false,rows:[['研究問題',text,'s']],previous:'',objective:text,proof:'',roles:{},notes:[],runs:[],pins:[]}
-     await local('chat114',{action:'write',id:tid,revision:0,body})
-     draft='';statusMsg='已建立新對話（未綁定專案；如須執行授權寫入任務請於「設定」切換可寫專案）。'
+     // Dispatch via chat114 worker
+     const tid=activeChatTopic||('conv-'+crypto.randomUUID().slice(0,8))
+     if(!activeChatTopic){
+      const body={title:text.slice(0,60),archived:false,rows:[],previous:'',objective:text.slice(0,1800),proof:'',roles:{},notes:[],runs:[],pins:[]}
+      await local('chat114',{action:'write',id:tid,revision:0,body})
+     }
+     const jobId='j-'+crypto.randomUUID().slice(0,12)
+     const rounds=execSel.value==='multi-review'?1:0
+     const job=await local('chat114',{
+      action:'submit',id:jobId,topic:tid,question:fullPrompt,
+      models:{o:'gpt-6.2-sol',g:'gemini-4-neon-high'},judge:'o',
+      rounds,plan:false,early:false,style:execSel.value||'adaptive',
+      evidence:'',excerpt,
+     })
+     activeChatTopic=tid;activeChatJob=job
+     draft='';attachments=[];statusMsg=''
      await loadChatTopics()
-     activeChatTopic=tid
      renderRail();renderConversation(data)
+     syncActiveChatJob(tid)
     }
-   }catch(err){statusMsg=err.message;sendBtn.disabled=false;renderConversation(data)}
+   }catch(err){
+    statusMsg=`Failed · ${err.message||'送出失敗'}`
+    renderConversation(data)
+   }finally{
+    submitting=false;sendBtn.disabled=Boolean(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state))
+   }
   }
   return card
  }
@@ -547,11 +643,51 @@ function initRuntimeWorkspace19(){
    const scroll=node('div');scroll.className='dw-conv-scroll'
    const measure=node('div');measure.className='dw-measure'
    if(cur){
-    measure.append(node('h2',cur.title));measure.lastChild.style.margin='0'
+    const h=node('h2',cur.title);h.style.margin='0';measure.append(h)
+   }
+   // Truthful live submission/task state chip
+   if(activeChatJob){
+    const st=activeChatJob.state||'queued'
+    const chip=node('div');chip.className='dw-state-chip';chip.dataset.state=st
+    const dot=node('i');dot.className=`dw-dot ${st==='done'?'ok':(st==='error'?'err':'pulse')}`
+    chip.append(dot,node('span',`${CHAT_STATE_LABEL[st]||st}${activeChatJob.hint?` · ${activeChatJob.hint}`:''}${activeChatJob.id?` (${activeChatJob.id})`:''}`))
+    measure.append(chip)
+    if(activeChatJob.preview){
+     const prev=node('div',activeChatJob.preview);prev.className='dw-msg-agent';measure.append(prev)
+    }
+    if(['queued','running'].includes(st)){
+     const stopBtn=button('停止任務',async()=>{
+      try{await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)}
+      catch(e){statusMsg=e.message}
+     },'dw-ghost')
+     stopBtn.style.justifySelf='start';measure.append(stopBtn)
+    }
+   }else if(statusMsg){
+    const chip=node('div',statusMsg);chip.className='dw-state-chip';chip.dataset.state='error';measure.append(chip)
+   }
+   if(cur){
+    const msgWrap=node('div');msgWrap.className='dw-thread'
+    measure.append(msgWrap)
     local('chat114',{action:'get',id:cur.id}).then(rec=>{
+     if(activeChatTopic!==cur.id)return
+     msgWrap.replaceChildren()
      for(const row of (rec.body?.rows||[])){
       const m=node('div',row[1]);m.className=row[2]==='s'?'dw-msg-user':'dw-msg-agent'
-      measure.append(m)
+      msgWrap.append(m)
+     }
+     if(!activeChatJob&&rec.body?.rows?.length===1){
+      const warn=node('div','尚未派發：此對話尚未建立後台執行工作。可直接重新送出或點擊右側「派發執行」。')
+      warn.className='dw-notice'
+      const retryBtn=button('立即派發此需求',async()=>{
+       retryBtn.disabled=true
+       try{
+        const jobId='j-'+crypto.randomUUID().slice(0,12)
+        const job=await local('chat114',{action:'submit',id:jobId,topic:cur.id,question:rec.body.rows[0][1],
+         models:{o:'gpt-6.2-sol',g:'gemini-4-neon-high'},judge:'o',rounds:1,plan:false,early:false,style:'adaptive',evidence:'',excerpt:''})
+        activeChatJob=job;syncActiveChatJob(cur.id)
+       }catch(e){retryBtn.disabled=false;statusMsg=e.message}
+      },'dw-ghost')
+      warn.append(retryBtn);msgWrap.append(warn)
      }
     }).catch(()=>{})
    }
@@ -817,7 +953,7 @@ function initRuntimeWorkspace19(){
    for(const t of visible){
     const row=node('div');row.className='dw-recent-row'
     const rb=button(t.title||t.id,()=>{
-     openMenuTopicId=null;activeChatTopic=t.id;navigate('conversation')
+     openMenuTopicId=null;activeChatTopic=t.id;activeChatJob=null;navigate('conversation');syncActiveChatJob(t.id)
     },'dw-recent-btn')
     rb.title=t.title||t.id
     const moreBtn=button('⋯',(e)=>{
@@ -827,7 +963,7 @@ function initRuntimeWorkspace19(){
     row.append(rb,moreBtn)
     if(openMenuTopicId===t.id){
      const menu=node('div');menu.className='dw-recent-menu'
-     menu.append(button('開啟',()=>{openMenuTopicId=null;activeChatTopic=t.id;navigate('conversation')}))
+     menu.append(button('開啟',()=>{openMenuTopicId=null;activeChatTopic=t.id;activeChatJob=null;navigate('conversation');syncActiveChatJob(t.id)}))
      menu.append(button('重新命名',async()=>{
       openMenuTopicId=null
       const next=window.prompt('輸入新對話名稱：',t.title||t.id)
