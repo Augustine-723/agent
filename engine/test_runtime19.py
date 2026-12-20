@@ -23,6 +23,22 @@ class UnifiedRuntimeTests(unittest.TestCase):
     def submit(self, **kwargs):
         return runtime.submit("pilot", "Verify the benchmark", request_id="request-1", **kwargs)
 
+    def test_runtime_and_legacy_ticks_reach_active_projects_beyond_dashboard_page(self):
+        for index in range(30):
+            peer181.start(f"a{index:02}", runtime=True)
+        peer181.start("zzz-runtime", runtime=True)
+        peer181.start("zzz-legacy")
+        peer181.start("zzz-paused", runtime=True)
+        peer181.pause("zzz-paused", True)
+        with store.transaction() as db:
+            db.execute("UPDATE peer181 SET state='BUDGET_EXHAUSTED' WHERE project LIKE 'a%'")
+        self.assertNotIn("zzz-runtime", [item["project"] for item in peer181.dashboard()])
+        with patch.object(peer181, "step", return_value="DISPATCHING") as advance:
+            self.assertEqual(runtime.step()["skills"], {"zzz-runtime": "DISPATCHING"})
+            self.assertEqual(runtime.step("zzz-runtime")["skills"], {"zzz-runtime": "DISPATCHING"})
+            self.assertEqual(peer181.tick_all(), {"zzz-legacy": "DISPATCHING", "zzz-runtime": "DISPATCHING"})
+        self.assertEqual(advance.call_count, 4)
+
     def test_idempotent_ingress_reuses_legacy_dispatch_table(self):
         self.project()
         task = self.submit()

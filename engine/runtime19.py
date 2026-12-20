@@ -164,15 +164,9 @@ def configure_runtime_schedule():
 
 def step(project_id=None):
     """Invoke the owning skill driver or advance the canonical queue."""
-    flows = [item for item in peer181.dashboard() if item["state"] not in peer181.TERMINAL
-             and not item["paused"] and (project_id is None or project_id == item["project"])]
-    advanced = {}
-    for flow in flows:
-        with store.transaction(write=False) as db:
-            row = db.execute("SELECT config FROM orch_projects WHERE id=?", (flow["project"],)).fetchone()
-        if not row or not json.loads(row["config"]).get("peer181", {}).get("runtime19"):
-            continue
-        advanced[flow["project"]] = peer181.step(flow["project"])
+    with store.transaction(write=False) as db:
+        projects = peer181.runnable_projects(db, project_id, runtime_only=True)
+    advanced = {project: peer181.step(project) for project in projects}
     if project_id is not None and project_id in advanced:
         return {"skills": advanced}
     with store.transaction(write=False) as db:

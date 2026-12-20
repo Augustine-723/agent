@@ -603,6 +603,38 @@ def status(project):
         return {"state": state, "project": project, "data": data, "receipts": [json.loads(row[0]) for row in rows]}
 
 
+def runnable_projects(db, project_id=None, *, runtime_only=False):
+    """Select work independently of the paginated UI view."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'peer181'").fetchone():
+        return []
+    sql = """
+        SELECT p.project
+        FROM peer181 AS p
+        JOIN orch_projects AS o ON o.id = p.project
+        WHERE o.mode = 'managed'
+          AND o.owner = 'duo'
+          AND lower(p.project) <> ?
+          AND coalesce(json_extract(p.data, '$.paused'), 0) = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM orch_locks AS l
+              WHERE l.lock_key = 'project:' || p.project
+                AND l.owner_kind != 'duo'
+                AND (l.expires_at IS NULL OR l.expires_at > ?)
+          )
+    """
+    params = [store.PROTECTED, time.time()]
+    if TERMINAL:
+        sql += ' AND p.state NOT IN (' + ', '.join('?' for _ in TERMINAL) + ')'
+        params.extend(TERMINAL)
+    if project_id is not None:
+        sql += ' AND p.project = ?'
+        params.append(project_id)
+    if runtime_only:
+        sql += " AND json_type(o.config, '$.peer181.runtime19') = 'true'"
+    sql += ' ORDER BY p.project'
+    return [row['project'] for row in db.execute(sql, params)]
+
+
 def dashboard():
     with store.transaction(write=False) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='peer181'").fetchone():
@@ -618,8 +650,9 @@ def dashboard():
 
 
 def tick_all():
-    return {item["project"]: step(item["project"]) for item in dashboard()
-            if not item["paused"] and item["state"] not in TERMINAL}
+    with store.transaction(write=False) as db:
+        projects = runnable_projects(db)
+    return {project: step(project) for project in projects}
 
 
 def main():
