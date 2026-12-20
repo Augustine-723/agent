@@ -1,6 +1,8 @@
 """Unified task ingress for the existing DuoAI dispatcher and skill workflows."""
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 import time
 import uuid
@@ -18,6 +20,75 @@ import sync114
 import tool_runtime191
 
 MODE = {"MANUAL", "SUPERVISED", "AUTONOMOUS"}
+_MODEL_CACHE = {"at": 0.0, "data": None}
+
+
+def discover_models(refresh=False):
+    """Discover installed CLI model IDs without fabricating availability."""
+    now = time.time()
+    if not refresh and _MODEL_CACHE["data"] and now - _MODEL_CACHE["at"] < 300:
+        return _MODEL_CACHE["data"]
+    agy_models = []
+    claude_models = []
+    agy_exe = shutil.which("agy")
+    if agy_exe:
+        try:
+            proc = subprocess.run([agy_exe, "models"], capture_output=True, text=True, timeout=10)
+            if proc.returncode == 0:
+                for line in proc.stdout.splitlines():
+                    parts = line.split("\t", 1)
+                    if len(parts) == 2 and protocol.SAFE_MODEL.fullmatch(parts[0].strip()):
+                        mid, label = parts[0].strip(), parts[1].strip()
+                        entry = {"id": mid, "label": label, "provider": "claude" if mid.startswith("claude-") else "agy"}
+                        (claude_models if entry["provider"] == "claude" else agy_models).append(entry)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    data = {
+        "discovered_at": now,
+        "providers": {
+            "codex": {"installed": bool(shutil.which("codex")), "models": [], "efforts": list(protocol.EFFORTS["codex"]),
+                      "discovery_note": "CLI does not expose a model-list subcommand; specify explicit ID or leave Auto."},
+            "agy": {"installed": bool(agy_exe), "models": agy_models, "efforts": list(protocol.EFFORTS["agy"])},
+            "claude": {"installed": bool(agy_exe), "models": claude_models, "efforts": list(protocol.EFFORTS["claude"])},
+        },
+        "execution_modes": list(protocol.EXECUTION_MODES),
+    }
+    _MODEL_CACHE.update(at=now, data=data)
+    return data
+
+
+def configure_models(project_id, *, agents=None, default_agent=None, default_model=None,
+                     default_effort=None, execution_mode=None, fallback_policy=None):
+    sync114.topic_id(project_id)
+    with store.transaction() as db:
+        dispatch17.init(db)
+        row, policy = dispatch17.scope(db, project_id)
+        config = json.loads(row["config"])
+        current_agents = list(policy["agents"])
+        if agents is not None:
+            if not isinstance(agents, list) or not agents or any(a not in dispatch17.AGENTS for a in agents):
+                raise ValueError("at least one supported provider must remain enabled")
+            current_agents = list(dict.fromkeys(agents))
+            config["dispatch17"]["agents"] = current_agents
+        defaults = dict(config.get("runtime19", {}).get("model_defaults") or {})
+        sel = protocol.validate_selection(
+            agent=default_agent if default_agent is not None else defaults.get("agent"),
+            model=default_model if default_model is not None else defaults.get("model"),
+            effort=default_effort if default_effort is not None else defaults.get("effort"),
+            execution_mode=execution_mode if execution_mode is not None else defaults.get("execution_mode", "adaptive"),
+            allowed_agents=current_agents,
+        )
+        if fallback_policy is not None:
+            if fallback_policy not in ("adaptive", "strict"):
+                raise ValueError("invalid fallback policy")
+            sel["fallback_policy"] = fallback_policy
+        elif "fallback_policy" in defaults:
+            sel["fallback_policy"] = defaults["fallback_policy"]
+        config.setdefault("runtime19", {})["model_defaults"] = sel
+        db.execute("UPDATE orch_projects SET config=?,updated=? WHERE id=?",
+                   (json.dumps(config, ensure_ascii=False), time.time(), project_id))
+        store.event(db, "model_policy", {"agents": current_agents, "defaults": sel}, project_id)
+        return {"project_id": project_id, "agents": current_agents, "defaults": sel}
 
 
 def project(project_id, title, goal, *, mode="AUTONOMOUS", agents=None, long_term=False):
@@ -46,7 +117,8 @@ def project(project_id, title, goal, *, mode="AUTONOMOUS", agents=None, long_ter
     return project_id
 
 
-def submit(project_id, instruction, *, request_id, role="investigator", priority=50):
+def submit(project_id, instruction, *, request_id, role="investigator", priority=50,
+           agent=None, model=None, effort=None, execution_mode=None):
     sync114.topic_id(project_id)
     if not isinstance(instruction, str) or not instruction.strip() or len(instruction) > 6000:
         raise ValueError("enter an instruction of at most 6000 characters")
@@ -59,7 +131,17 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         runtime_policy = json.loads(row["config"]).get("runtime19", {})
         if "structured-analysis" not in runtime_policy.get("skills", ()):
             raise ValueError("project scope does not authorize this skill")
-        meta = protocol.metadata("structured-analysis", role, goal=row["goal"])
+        defaults = runtime_policy.get("model_defaults") or {}
+        sel = protocol.validate_selection(
+            agent=agent if agent is not None else defaults.get("agent"),
+            model=model if model is not None else defaults.get("model"),
+            effort=effort if effort is not None else defaults.get("effort"),
+            execution_mode=execution_mode if execution_mode is not None else defaults.get("execution_mode", "adaptive"),
+            allowed_agents=policy["agents"],
+        )
+        meta = protocol.metadata("structured-analysis", role, goal=row["goal"],
+                                 requested_agent=sel["agent"], requested_model=sel["model"],
+                                 requested_effort=sel["effort"], execution_mode=sel["execution_mode"])
         existing = db.execute("SELECT task_id,prompt,context FROM dispatch17 WHERE project_id=? AND idempotency_key=?",
                               (project_id, key)).fetchone()
         if existing:
@@ -191,7 +273,9 @@ def workspace(project_id=None):
             policy = config.get("dispatch17", {})
             item.update(skills=config.get("runtime19", {}).get("skills", []) +
                         (["paired-research"] if config.get("peer181", {}).get("runtime19") else []),
-                        authorization=policy.get("mode"), tools=config.get("runtime19", {}).get("tools191", []))
+                        authorization=policy.get("mode"), tools=config.get("runtime19", {}).get("tools191", []),
+                        enabled_agents=policy.get("agents", []),
+                        model_defaults=config.get("runtime19", {}).get("model_defaults") or {})
             projects.append(item)
         selected = next((item for item in projects if item["id"] == project_id), projects[0] if projects and not project_id else None)
         if project_id and selected is None:
@@ -201,6 +285,10 @@ def workspace(project_id=None):
             for row in db.execute(
                 """SELECT task_id,prompt,state,reason,agent_id,session_id,exit_code,attempts,approval_state,result,
                           json_extract(context,'$.runtime19.role') AS role,json_extract(context,'$.runtime19.skill') AS skill,
+                          json_extract(context,'$.runtime19.requested_agent') AS requested_agent,
+                          json_extract(context,'$.runtime19.requested_model') AS requested_model,
+                          json_extract(context,'$.runtime19.requested_effort') AS requested_effort,
+                          json_extract(context,'$.runtime19.execution_mode') AS execution_mode,
                           json_extract(context,'$.tool191.id') AS tool_id,
                           CASE WHEN json_type(context,'$.tool191') IS NOT NULL OR
                                     json_extract(context,'$.runtime19.cli_restricted191')=1 THEN 1 ELSE 0 END AS cancellable
@@ -214,9 +302,19 @@ def workspace(project_id=None):
                    WHERE project=? AND kind IN ('plan','dispatch','watch','runtime_input','peer_state','evaluate','decide')
                    ORDER BY seq DESC LIMIT 30""", (selected["id"],)):
                 events.append(dict(row) | {"body": json.loads(row["body"])})
+        quota = None
+        try:
+            q = orch.quota_status()
+            quota = {"available": q.get("available"), "all_exhausted": q.get("all_exhausted"),
+                     "recommended": q.get("recommended"), "pause_resets": q.get("pause_resets")}
+        except Exception:
+            quota = {"available": None, "all_exhausted": None, "note": "quota snapshot unavailable"}
         return {"projects": projects, "project": selected, "tasks": tasks, "events": events,
                 "roles": protocol.ROLES, "rankings": skills19.rankings(db, selected["id"]) if selected else [],
-                "skills": skills19.catalogue(), "tool_catalogue": tool_runtime191.catalogue()}
+                "skills": skills19.catalogue(), "tool_catalogue": tool_runtime191.catalogue(),
+                "model_control": {"catalogue": discover_models(), "quota": quota,
+                                  "execution_modes": list(protocol.EXECUTION_MODES),
+                                  "all_efforts": list(protocol.ALL_EFFORTS)}}
 
 
 def control(project_id, task, operation):
@@ -276,7 +374,9 @@ def artifact(project_id, task, path):
 
 def api(payload):
     action = payload.get("action", "workspace")
-    operations = {"workspace": workspace, "project": project, "submit": submit, "control": control, "submit-tool": submit_tool, "artifact": artifact}
+    operations = {"workspace": workspace, "project": project, "submit": submit, "control": control,
+                  "submit-tool": submit_tool, "artifact": artifact,
+                  "configure-models": configure_models, "models": discover_models}
     if action not in operations:
         raise ValueError("unsupported Runtime action")
     data = {key: value for key, value in payload.items() if key != "action"}

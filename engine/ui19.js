@@ -25,6 +25,8 @@ function initRuntimeWorkspace19(){
  .runtime19-notice strong{display:block;margin-bottom:.25rem}
  .runtime19-notice p{margin:.25rem 0 .5rem;opacity:.9}
  .runtime19-links{display:flex;flex-direction:column;gap:.25rem;margin-top:.75rem;padding-top:.6rem;border-top:1px solid var(--border,#a4a4a466)}
+ .runtime19-controls{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
+ .runtime19-controls select,.runtime19-controls input{width:auto;min-width:7.5rem;flex:1 1 7.5rem}
  .runtime19-empty{opacity:.72;font-size:.9rem;margin:.5rem 0}
  @media(max-width:850px){.runtime19-grid{grid-template-columns:minmax(0,1fr)}}
  `
@@ -162,21 +164,118 @@ function initRuntimeWorkspace19(){
    const role=node('select')
    role.setAttribute('aria-label','執行角色')
    for(const item of ['investigator',...data.roles.filter(value=>value!=='investigator')])role.append(node('option',item))
+   const mc=data.model_control||{}
+   const defaults=data.project.model_defaults||{}
+   const enabled=data.project.enabled_agents||['codex','agy','claude']
+   const agentSel=node('select')
+   agentSel.setAttribute('aria-label','執行後端')
+   const autoOpt=node('option','後端：Auto（智慧路由）')
+   autoOpt.value=''
+   agentSel.append(autoOpt)
+   for(const prov of enabled){
+    const opt=node('option',prov)
+    opt.value=prov
+    agentSel.append(opt)
+   }
+   if(defaults.agent&&enabled.includes(defaults.agent))agentSel.value=defaults.agent
+   const modelSel=node('select')
+   modelSel.setAttribute('aria-label','模型選擇')
+   const autoModel=node('option','模型：Auto')
+   autoModel.value=''
+   modelSel.append(autoModel)
+   const catProvs=(mc.catalogue?.providers)||{};
+   for(const prov of enabled){
+    for(const item of (catProvs[prov]?.models||[])){
+     const opt=node('option',`${item.label} (${prov})`)
+     opt.value=item.id
+     modelSel.append(opt)
+    }
+   }
+   if(defaults.model){
+    if(![...modelSel.options].some(o=>o.value===defaults.model)){
+     const custom=node('option',defaults.model)
+     custom.value=defaults.model
+     modelSel.append(custom)
+    }
+    modelSel.value=defaults.model
+   }
+   const effortSel=node('select')
+   effortSel.setAttribute('aria-label','推理強度')
+   const autoEff=node('option','強度：Auto')
+   autoEff.value=''
+   effortSel.append(autoEff)
+   for(const ef of (mc.all_efforts||['low','medium','high','xhigh'])){
+    const opt=node('option',ef)
+    opt.value=ef
+    effortSel.append(opt)
+   }
+   if(defaults.effort)effortSel.value=defaults.effort
+   const execModeSel=node('select')
+   execModeSel.setAttribute('aria-label','協作模式')
+   for(const em of (mc.execution_modes||['adaptive','single','multi-review'])){
+    const opt=node('option',em)
+    opt.value=em
+    execModeSel.append(opt)
+   }
+   if(defaults.execution_mode)execModeSel.value=defaults.execution_mode
+   const ctrlRow=node('div')
+   ctrlRow.className='runtime19-controls'
+   ctrlRow.append(role,agentSel,modelSel,effortSel,execModeSel)
    const send=node('button','送出任務')
    send.type='submit'
-   form.append(input,role,send)
+   form.append(input,ctrlRow,send)
    form.onsubmit=async(event)=>{
     event.preventDefault()
     send.disabled=true
     requestId=requestId||crypto.randomUUID()
     try{
-     await local('runtime19',{action:'submit',project_id:data.project.id,instruction:input.value,role:role.value,request_id:requestId})
+     await local('runtime19',{action:'submit',project_id:data.project.id,instruction:input.value,role:role.value,
+      agent:agentSel.value||null,model:modelSel.value||null,effort:effortSel.value||null,
+      execution_mode:execModeSel.value||'adaptive',request_id:requestId})
      draft=''
      requestId=null
      await refresh()
     }catch(error){status.textContent=error.message;send.disabled=false}
    }
    conversation.append(form)
+   const adv=node('details')
+   adv.append(node('summary','模型、額度與專案預設設定'))
+   const advForm=node('form')
+   const provBox=node('div')
+   provBox.className='runtime19-controls'
+   const checks={}
+   for(const prov of ['codex','agy','claude']){
+    const lbl=node('label')
+    const cb=node('input')
+    cb.type='checkbox'
+    cb.checked=enabled.includes(prov)
+    checks[prov]=cb
+    lbl.append(cb,node('span',' '+prov))
+    provBox.append(lbl)
+   }
+   const quota=mc.quota||{}
+   const qText=quota.available
+    ?Object.entries(quota.available).map(([k,v])=>`${k}: ${v===true?'可用':v===false?'暫停/用盡':'未知'}`).join(' · ')
+    :'額度狀態未取得'
+   const qInfo=node('p',`額度快照：${qText}${quota.all_exhausted?'（已全部耗盡，自動暫停派發）':''}`)
+   qInfo.className='runtime19-empty'
+   const saveBtn=node('button','儲存專案預設')
+   saveBtn.type='submit'
+   advForm.append(provBox,qInfo,saveBtn)
+   advForm.onsubmit=async(event)=>{
+    event.preventDefault()
+    saveBtn.disabled=true
+    try{
+     const nextAgents=Object.entries(checks).filter(([,cb])=>cb.checked).map(([k])=>k)
+     await local('runtime19',{action:'configure-models',project_id:data.project.id,agents:nextAgents,
+      default_agent:agentSel.value||'',default_model:modelSel.value||'',
+      default_effort:effortSel.value||'',execution_mode:execModeSel.value||'adaptive'})
+     status.textContent='已儲存模型與後端預設設定。'
+     await refresh()
+    }catch(error){status.textContent=error.message;saveBtn.disabled=false}
+   }
+   adv.append(advForm)
+   conversation.append(adv)
   }else{
    const notice=node('div')
    notice.className='runtime19-notice'
@@ -237,6 +336,12 @@ function initRuntimeWorkspace19(){
    conversation.append(msg)
    const row=node('article')
    row.append(node('strong',[task.state,task.agent_id].filter(Boolean).join(' · ')))
+   if(task.requested_model||task.requested_effort||task.execution_mode){
+    const reqParts=[task.requested_model?`請求模型 ${task.requested_model}`:null,
+     task.requested_effort?`強度 ${task.requested_effort}`:null,
+     task.execution_mode?`模式 ${task.execution_mode}`:null].filter(Boolean)
+    row.append(node('small',reqParts.join(' · ')))
+   }
    if(task.reason)row.append(node('p',task.reason))
    if(task.session_id)row.append(node('small',task.session_id))
    const control=(label,operation)=>button(label,async()=>{
