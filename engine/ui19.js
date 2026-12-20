@@ -22,16 +22,17 @@ function initRuntimeWorkspace19(){
  .dw-topbar{
   position:sticky;top:0;z-index:30;width:100%!important;box-sizing:border-box!important;
   display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem;
-  min-height:2.625rem;padding:0 .85rem!important;margin:0!important;
+  height:2.625rem;min-height:2.625rem;padding:0 .85rem!important;margin:0!important;
   background:var(--subtle)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-  border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;flex-wrap:wrap
+  border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;flex-wrap:nowrap;overflow:hidden
  }
- .dw-topbar-left,.dw-topbar-right{display:flex;align-items:center;gap:.45rem;min-width:0}
+ .dw-topbar-left{display:flex;align-items:center;gap:.45rem;min-width:0;flex:1 1 auto;overflow:hidden}
+ .dw-topbar-right{display:flex;align-items:center;gap:.45rem;min-width:0;flex:0 0 auto}
  .dw-brand{display:inline-flex;align-items:center;gap:.42rem;font-weight:700;font-size:.86rem;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}
  .dw-logo{width:1.18rem;height:1.18rem;border-radius:4px;background:var(--accent);color:#fff;display:inline-grid;place-items:center;font-size:.72rem;font-weight:700;line-height:1}
  .dw-sep{color:var(--line);font-size:.8rem;user-select:none}
- .dw-top-proj{font-size:.84rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:16rem}
- .dw-scope{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);white-space:nowrap}
+ .dw-top-proj{font-size:.84rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14rem;min-width:0}
+ .dw-scope{font-family:var(--font-mono);font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
  .dw-cmdk-btn{
   display:inline-flex;align-items:center;justify-content:space-between;gap:.85rem;
   height:1.75rem;min-width:13rem;padding:0 .55rem;margin:0;
@@ -76,11 +77,12 @@ function initRuntimeWorkspace19(){
  .dw-proj-btn{
   width:100%;display:flex;align-items:center;justify-content:space-between;gap:.35rem;
   text-align:left!important;padding:.35rem .5rem;border-radius:5px;border:0!important;box-shadow:none!important;
-  background:transparent;color:var(--ink);font-size:.8rem;cursor:pointer;margin:0
+  background:transparent;color:var(--ink);font-size:.8rem;cursor:pointer;margin:0;overflow:hidden
  }
  .dw-proj-btn:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
  .dw-proj-btn[aria-pressed="true"]{background:var(--tint)!important;color:var(--accent)!important;font-weight:600}
- .dw-proj-name{display:inline-flex;align-items:center;gap:.38rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .dw-proj-name{display:flex;align-items:center;gap:.38rem;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .dw-proj-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .dw-mode-tag{font-family:var(--font-mono);font-size:.64rem;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 .28rem;flex:0 0 auto}
  .dw-dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:0 0 6px;background:var(--muted)}
  .dw-dot.ok{background:var(--ok)}
@@ -232,7 +234,7 @@ function initRuntimeWorkspace19(){
   .dw-scope{display:none}
  }
  @media(max-width:760px){
-  .dw-topbar{padding:.4rem .65rem;gap:.4rem}
+  .dw-topbar{height:auto;flex-wrap:wrap;padding:.4rem .65rem!important;gap:.4rem}
   .dw-cmdk-btn,.dw-sep,.dw-scope{display:none}
   .dw-top-proj{max-width:8.5rem}
   .dw-mobile-menu-btn{display:inline-flex}
@@ -505,10 +507,12 @@ function initRuntimeWorkspace19(){
   const pList=node('div');pList.className='dw-proj-list'
   for(const project of data.projects){
    const item=button('',()=>{selected=project.id;draft='';requestId=null;navigate('conversation')},'dw-proj-btn')
+   item.title=project.name
    item.setAttribute('aria-pressed',String(project.id===selected))
    const pName=node('span');pName.className='dw-proj-name'
    const dot=node('i');dot.className=`dw-dot ${project.mode==='read_only'?'ro':'ok'}`
-   pName.append(dot,document.createTextNode(project.name))
+   const pText=node('span',project.name);pText.className='dw-proj-text'
+   pName.append(dot,pText)
    const tag=node('span',project.mode==='read_only'?'RO':'Auto');tag.className='dw-mode-tag'
    item.append(pName,tag)
    pList.append(item)

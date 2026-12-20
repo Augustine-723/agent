@@ -1,3 +1,13 @@
+# DuoAI Production Handover (Latest: Direction D Release)
+
+- **最新上線狀態**：`DEPLOYED`（2026-12-21 Direction D Hybrid Professional Workspace，含 v19.3 效能最佳化與統一工作區；正式端口 `http://127.0.0.1:18747/?runtime19=1`）
+- **詳見最新發布報告**：[PRODUCTION_RELEASE_DIRECTION_D.md](PRODUCTION_RELEASE_DIRECTION_D.md)
+- **前一穩定正式 Commit**：`798984a`
+- **本地一致性備份**：`/home/augustine/.duo-direction-d-release-backup-20261221-023739/studio.sqlite`（`SHA256: be52f0790ad871b68ea939e349f71a1599f617b5edaffdf3a6ac915dae86edce`）
+- **進入 7 天 Dogfooding / Release Freeze**：暫停新功能開發與 v20。
+
+---
+
 # DuoAI v19.2 Production Handover & Release Freeze
 
 - **正式上線狀態**：`DEPLOYED`（2026-12-20 20:51:12 主切換，21:05 Workspace hotfix，21:12 Unified Model Control 上線；正式端口 `http://127.0.0.1:18747/?runtime19=1`）
