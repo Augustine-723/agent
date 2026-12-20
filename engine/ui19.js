@@ -520,27 +520,68 @@ function initRuntimeWorkspace19(){
  const loadTerminalView=async()=>{
   semPane.replaceChildren()
   const head=node('div');head.className='dw-sem-head'
-  head.append(node('h1','終端機'),node('span','工作目錄與執行中工作階段'))
+  head.append(node('h1','終端機'),node('span','授權工具執行、工作目錄與執行中工作階段'))
   head.lastChild.className='dw-sem-sub'
   semPane.append(head)
   try{
    const data=await local('orchestrator16',{action:'workspace-terminal',project_id:selected||'final_cc_2026'})
-   if(!data.available){semPane.append(node('p',data.reason||'無法取得終端機資訊'));return}
-   const notice=node('div');notice.className='dw-notice'
-   notice.append(node('strong','最小權限保護'),node('p',data.policy||''))
-   semPane.append(notice)
-   const kv=node('div');kv.className='dw-kv-grid'
-   const r1=node('div');r1.className='dw-kv-wide';r1.append(node('span','工作目錄'),node('code',data.cwd||'—'))
-   const r2=node('div');r2.className='dw-kv-wide';r2.append(node('span','tmux sessions'),node('code',(data.tmux_sessions||[]).join(', ')||'無'))
-   kv.append(r1,r2);semPane.append(kv)
-   const sec=node('div');sec.className='dw-sem-sec'
-   sec.append(node('h2','本機程序'))
-   sec.lastChild.className='dw-sem-sec-title'
-   const lines=(data.active_processes||[]).map(p=>`PID ${p.pid} · CPU ${p.cpu_pct}% · MEM ${p.mem_pct}% · ${p.etime}  ${p.cmd}`)
-   sec.append(node('pre',lines.length?lines.join('\n'):'目前無偵測到活躍程序。'))
-   sec.lastChild.className='dw-pre'
-   semPane.append(sec)
+   if(data.available){
+    const notice=node('div');notice.className='dw-notice'
+    notice.append(node('strong','最小權限保護'),node('p',data.policy||''))
+    semPane.append(notice)
+    const kv=node('div');kv.className='dw-kv-grid'
+    const r1=node('div');r1.className='dw-kv-wide';r1.append(node('span','工作目錄'),node('code',data.cwd||'—'))
+    const r2=node('div');r2.className='dw-kv-wide';r2.append(node('span','tmux sessions'),node('code',(data.tmux_sessions||[]).join(', ')||'無'))
+    kv.append(r1,r2);semPane.append(kv)
+    const sec=node('div');sec.className='dw-sem-sec'
+    sec.append(node('h2','本機程序（唯讀監控，非互動式終端機）'))
+    sec.lastChild.className='dw-sem-sec-title'
+    const lines=(data.active_processes||[]).map(p=>`PID ${p.pid} · CPU ${p.cpu_pct}% · MEM ${p.mem_pct}% · ${p.etime}  ${p.cmd}`)
+    const pre=node('pre',lines.length?lines.join('\n'):'目前無偵測到活躍程序。');pre.className='dw-pre'
+    sec.append(pre);semPane.append(sec)
+   }else{
+    semPane.append(node('p',data.reason||'無法取得終端機資訊'))
+   }
   }catch(e){semPane.append(node('p',`無法載入終端機狀態：${e.message||e}`))}
+
+  // Restore authorized Tool Runtime execution (submit-tool) in its canonical Terminal home.
+  const tools=lastData?.project?.tools||[]
+  const toolSec=node('div');toolSec.className='dw-sem-sec'
+  toolSec.append(node('h2','已授權工具執行（Tool Runtime）'))
+  toolSec.lastChild.className='dw-sem-sec-title'
+  if(!tools.length){
+   toolSec.append(node('p',lastData?.project?.mode==='read_only'
+    ?'目前為唯讀專案，未授權任何可執行工具。'
+    :'目前專案尚未授權 Tool Runtime 工具；如需執行受限指令，請先透過主機授權設定。'))
+   toolSec.lastChild.className='dw-empty'
+  }else{
+   const toolForm=node('form');toolForm.style.display='grid';toolForm.style.gap='0.5rem'
+   const choice=node('select');choice.setAttribute('aria-label','已授權工具')
+   for(const key of tools)choice.append(node('option',key))
+   const args=node('textarea','{}');args.setAttribute('aria-label','工具 JSON 參數');args.rows=3
+   args.style.fontFamily='var(--font-mono)';args.style.fontSize='0.76rem'
+   const schema=node('pre');schema.className='dw-pre'
+   const updateSchema=()=>{schema.textContent=JSON.stringify((lastData.tool_catalogue||{})[choice.value]?.schema||{},null,2)}
+   let toolRequestId=null
+   choice.onchange=()=>{toolRequestId=null;updateSchema()}
+   args.oninput=()=>{toolRequestId=null}
+   updateSchema()
+   const runBtn=node('button','提交工具');runBtn.type='submit';runBtn.className='dw-send'
+   runBtn.style.justifySelf='start'
+   const toolStatus=node('span','');toolStatus.className='dw-sem-sub'
+   toolForm.append(choice,schema,args,runBtn,toolStatus)
+   toolForm.onsubmit=async(event)=>{
+    event.preventDefault();runBtn.disabled=true;toolStatus.textContent='送出中…'
+    try{
+     await local('runtime19',{action:'submit-tool',project_id:lastData.project.id,tool_id:choice.value,
+      arguments:JSON.parse(args.value),request_id:toolRequestId||(toolRequestId=crypto.randomUUID())})
+     toolStatus.textContent='已排入執行；請於右側「活動」檢視收據與產物。'
+     await refresh()
+    }catch(error){toolStatus.textContent=error.message;runBtn.disabled=false}
+   }
+   toolSec.append(toolForm)
+  }
+  semPane.append(toolSec)
  }
 
  const loadGitView=async()=>{
@@ -857,6 +898,36 @@ function initRuntimeWorkspace19(){
     }catch(error){statusEl.textContent=error.message;send.disabled=false}
    }
    dockIn.append(form)
+   // Restore per-project model enable/disable & defaults (configure-models) regression!
+   const adv=node('details');adv.append(node('summary','模型、額度與專案預設設定'))
+   const advForm=node('form');advForm.style.display='grid';advForm.style.gap='0.45rem';advForm.style.marginTop='0.4rem'
+   const provBox=node('div');provBox.className='dw-controls'
+   const checks={}
+   for(const prov of ['codex','agy','claude']){
+    const lbl=node('label')
+    const cb=node('input');cb.type='checkbox';cb.checked=enabled.includes(prov)
+    checks[prov]=cb;lbl.append(cb,node('span',prov));provBox.append(lbl)
+   }
+   const quota=mc.quota||{}
+   const qLabels={o:'Codex',g:'Gemini',c:'Claude'}
+   const qText=quota.available
+    ?Object.entries(quota.available).map(([k,v])=>`${qLabels[k]||k}: ${v===true?'可用':v===false?'暫停/用盡':'未知'}`).join(' · ')
+    :'額度狀態未取得'
+   const qInfo=node('p',`額度：${qText}${quota.all_exhausted?'（已全部耗盡，自動暫停派發）':''}`);qInfo.className='dw-empty'
+   const saveBtn=node('button','儲存專案預設');saveBtn.type='submit';saveBtn.className='dw-ghost'
+   saveBtn.style.justifySelf='start'
+   advForm.append(provBox,qInfo,saveBtn)
+   advForm.onsubmit=async(event)=>{
+    event.preventDefault();saveBtn.disabled=true
+    try{
+     const nextAgents=Object.entries(checks).filter(([,cb])=>cb.checked).map(([k])=>k)
+     await local('runtime19',{action:'configure-models',project_id:data.project.id,agents:nextAgents,
+      default_agent:agentSel.value||'',default_model:modelSel.value||'',
+      default_effort:effortSel.value||'',execution_mode:execModeSel.value||'adaptive'})
+     statusEl.textContent='已儲存模型設定';await refresh()
+    }catch(error){statusEl.textContent=error.message;saveBtn.disabled=false}
+   }
+   adv.append(advForm);dockIn.append(adv)
    dock.append(dockIn)
   }else{
    const notice=node('div');notice.className='dw-notice'
@@ -922,6 +993,12 @@ function initRuntimeWorkspace19(){
    const rDot=node('i');rDot.className=`dw-dot ${['COMPLETED','DONE','SUCCEEDED'].includes(task.state)?'ok':(['FAILED','ERROR','CANCELLED'].includes(task.state)?'err':'ro')}`
    const rHead=node('strong');rHead.append(rDot,document.createTextNode([task.state,task.agent_id].filter(Boolean).join(' · ')))
    row.append(rHead)
+   if(task.requested_model||task.requested_effort||task.execution_mode){
+    const reqParts=[task.requested_model?`請求 ${task.requested_model}`:null,
+     task.requested_effort?`強度 ${task.requested_effort}`:null,
+     task.execution_mode?`模式 ${task.execution_mode}`:null].filter(Boolean)
+    row.append(node('small',reqParts.join(' · ')))
+   }
    if(task.reason)row.append(node('p',task.reason))
    const actWrap=node('div');actWrap.className='dw-task-actions'
    const ctrl=(label,op)=>button(label,async()=>{
@@ -935,6 +1012,16 @@ function initRuntimeWorkspace19(){
     if(['BLOCKED_APPROVAL','QUEUED','PAUSED'].includes(task.state)||(task.cancellable&&task.state==='RUNNING'))actWrap.append(ctrl('取消','cancel'))
    }
    if(actWrap.childNodes.length)row.append(actWrap)
+   if(task.result?.tool_receipt){
+    const proof=node('details')
+    proof.append(node('summary','工具收據與證據'),node('pre',JSON.stringify(task.result.tool_receipt,null,2)))
+    const files=[...(task.result.artifacts||[]),...(task.result.tool_receipt.result?.evidence||[])]
+    for(const file of files)proof.append(button(file.path,async()=>{
+     try{const body=await local('runtime19',{action:'artifact',project_id:data.project.id,task:task.task_id,path:file.path});proof.append(node('pre',body.content))}
+     catch(error){statusEl.textContent=error.message}
+    },'dw-ghost'))
+    row.append(proof)
+   }
    activity.append(row)
   }
   if(!data.tasks.length){
@@ -947,6 +1034,13 @@ function initRuntimeWorkspace19(){
   convPane.replaceChildren(scrollArea)
   if(dock)convPane.append(dock)
 
+  const ranked=data.rankings||[]
+  if(ranked.length){
+   const rSec=node('div');rSec.className='dw-act-sec'
+   const ranking=node('details');ranking.append(node('summary','配對評估與排名'))
+   for(const r of ranked)ranking.append(node('p',`${r.plan} · ${r.agent} · MSE ${r.mean_mse.toPrecision(5)} · ${r.paired_count} 組`))
+   rSec.append(ranking);activity.append(rSec)
+  }
   const eSec=node('div');eSec.className='dw-act-sec'
   const details=node('details');details.append(node('summary','活動歷史'))
   for(const event of data.events)details.append(node('p',`${event.seq} · ${event.kind} · ${event.body.state||event.body.agent||''}`))
