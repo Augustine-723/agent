@@ -1,8 +1,9 @@
 # DuoAI v19.2 Production Handover & Release Freeze
 
-- **正式上線狀態**：`DEPLOYED`（2026-12-20 20:51:12 主切換，21:05 Workspace UX hotfix 套用；正式端口 `http://127.0.0.1:18747/?runtime19=1`）
-- **穩定正式 Commit**：`release/v19.2-rc @ 77ba12d`（含 Workspace hotfix；前一個正式版 commit 為 `83eae9c`）
-- **Workspace Hotfix 停機時間**：`0.498s`（僅重啟 `duo-engine.service`，無 DB 遷移；累計總停機 `~14.9s`）
+- **正式上線狀態**：`DEPLOYED`（2026-12-20 20:51:12 主切換，21:05 Workspace hotfix，21:12 Unified Model Control 上線；正式端口 `http://127.0.0.1:18747/?runtime19=1`）
+- **穩定正式 Commit**：`release/v19.2-rc @ 1791615`（含 `AGENTS.md` @ `0f88233` 與 `feat/v19.2-model-control` @ `4990255`；前一穩定 commit 為 `df1b776`）
+- **Model Control 部署停機時間**：`0.279s`（僅重啟 `duo-engine.service`，無 DB 遷移；累計總停機 `~15.2s`）
+- **自主 Git 工作流規則**：已持久化於 [AGENTS.md](AGENTS.md)
 - **進入 7 天 Dogfooding / Release Freeze**：暫停新功能開發與 v20。
 
 ## 1. 服務健康與現行設定

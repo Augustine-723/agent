@@ -1,0 +1,26 @@
+{
+  "status": "DEPLOYED",
+  "version": "v19.2",
+  "branch": "release/v19.2-rc",
+  "commit": "1791615",
+  "previous_commit": "df1b776",
+  "source_branch": "feat/v19.2-model-control @ 4990255",
+  "downtime_s": 0.279,
+  "schema_migration": false,
+  "backup_sha256": "93c2692c150f33bd9e6973cde3ca27f9f8ff6b5513c7d5c0221565164dbb4b10",
+  "stored_locally_only": true,
+  "http_18747_runtime19": 200,
+  "model_control_ui_present": true,
+  "discovered_models": {"agy": 17, "claude": 6},
+  "quota_available": {"o": true, "g": true, "c": true},
+  "final_cc_2026_read_only": true,
+  "server_side_auth_blocked": ["submit", "configure-models"],
+  "db_integrity": "ok",
+  "db_fk_errors": 0,
+  "dispatch17_count": 0,
+  "services": {
+    "duo_engine": "active",
+    "duo_scheduler_timer": "active",
+    "duo_luna_timer": "active"
+  }
+}
