@@ -187,7 +187,24 @@ def _take(available):
     return None
 
 
-def _execute(row):
+def execute_cli(row, *, response_schema=SCHEMA):
+    agent = row["agent_id"]
+    if agent not in AGENTS:
+        raise ValueError("invalid agent")
+    if os.name != "posix":
+        return _execute_cli(row, response_schema=response_schema)
+    import fcntl
+    lease_root = studio.ROOT / "cli-leases"
+    lease_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (lease_root / agent).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return None, None, "agent busy", None
+        return _execute_cli(row, response_schema=response_schema, lease_fd=lock.fileno())
+
+
+def _execute_cli(row, *, response_schema, lease_fd=None):
     agent = row["agent_id"]
     exe = shutil.which(agent)
     if not exe:
@@ -207,7 +224,7 @@ def _execute(row):
         raise OSError("GNU timeout is required for independent CLI supervision")
     environment = os.environ.copy()
     environment.update(CUDA_VISIBLE_DEVICES="", NVIDIA_VISIBLE_DEVICES="void")
-    schema = json.dumps(SCHEMA)
+    schema = json.dumps(response_schema)
     with tempfile.TemporaryDirectory(prefix="duo17-dispatch-") as cwd:
         if agent == "codex":
             Path(cwd, "result.schema.json").write_text(schema, encoding="utf-8")
@@ -221,7 +238,8 @@ def _execute(row):
             input_text = None
         command = [supervisor, "--kill-after=5s", f"{timeout}s", *command]
         with subprocess.Popen(command, cwd=cwd, env=environment, text=True, start_new_session=True,
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              pass_fds=() if lease_fd is None else (lease_fd,)) as proc:
             try:
                 stdout, stderr = proc.communicate(input_text, timeout=timeout + 6)
             except subprocess.TimeoutExpired:
@@ -231,12 +249,13 @@ def _execute(row):
                     pass
                 proc.communicate()
                 return None, None, "CLI timed out", None
-            return parse_result(agent, stdout, stderr, proc.returncode)
+            return parse_result(agent, stdout, stderr, proc.returncode, response_schema=response_schema)
 
 
-def parse_result(agent, stdout, stderr, code):
+def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
     session = None
     result = None
+    fallback = None
     for line in stdout.splitlines():
         try:
             item = json.loads(line)
@@ -254,6 +273,7 @@ def parse_result(agent, stdout, stderr, code):
             session = payload.get("conversation_id")
             if payload.get("status") == "SUCCESS":
                 result = payload.get("structured_output")
+                fallback = payload.get("response")
     if code == 124:
         return None, session, "CLI timed out", code
     if code != 0:
@@ -261,14 +281,26 @@ def parse_result(agent, stdout, stderr, code):
         output = (stdout + stderr).lower()
         reason = "quota exhausted" if re.search(r"quota|rate.limit|usage limit|resource_exhausted", output) else "CLI exited with an error"
         return None, session, reason, code
-    try:
-        result = json.loads(result) if isinstance(result, str) else result
-    except ValueError:
-        result = None
-    if (not isinstance(result, dict) or set(result) != set(SCHEMA["required"])
-            or any(not isinstance(value, str) or not value.strip() or len(value) > 4000 for value in result.values())):
-        return None, session, "invalid structured response", code
-    return result, session, "", code
+    def validate(value):
+        return (isinstance(value, dict) and set(value) == set(response_schema["required"])
+                and all(isinstance(text, str) and text.strip() and len(text) <= 4000 for text in value.values())
+                and all("enum" not in definition or value[key] in definition["enum"]
+                        for key, definition in response_schema["properties"].items()))
+
+    for candidate in (result, fallback):
+        if validate(candidate):
+            return candidate, session, "", code
+        if isinstance(candidate, str):
+            decoder = json.JSONDecoder()
+            text = candidate[-16000:]
+            for index in reversed([match.start() for match in re.finditer(r"\{", text)]):
+                try:
+                    data, _ = decoder.raw_decode(text, index)
+                except ValueError:
+                    continue
+                if validate(data):
+                    return data, session, "", code
+    return None, session, "invalid structured response", code
 
 
 def _finish(row, result, session, reason, code):
@@ -358,7 +390,7 @@ def tick(*, execute=None, availability=None):
     with store.transaction() as db:
         db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE run_token=? AND state='DISPATCHED'", (row["run_token"],))
     try:
-        outcome = (execute or _execute)(row)
+        outcome = (execute or execute_cli)(row)
     except (OSError, ValueError):
         outcome = None, None, "CLI could not run", None
     return _finish(row, *outcome)

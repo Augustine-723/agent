@@ -592,8 +592,30 @@ function initOrchestrator16(){
    mk('div','orch16-kpi-val',`${oMin!=null?`O ${Math.round(oMin)}%`:'O —'} · ${gMin!=null?`G ${Math.round(gMin)}%`:'G —'}`),
    mk('div','orch16-kpi-sub',quota.all_exhausted?'LLM 暫停 · 本機運算續跑':'一般任務單模型；重大決策才多模型討論')
   )
-  hero.append(kpi1,kpi2,kpi3)
-  view.append(hero)
+  const execution=data.execution_research||[]
+  if(execution.length){
+   const active=execution.filter(x=>!['COMPLETED','BLOCKED','STOPPED','WAIT_APPROVAL'].includes(x.phase))
+   const waiting=execution.filter(x=>['BLOCKED','WAIT_APPROVAL'].includes(x.phase)||x.waiting)
+   const completed=execution.filter(x=>x.phase==='COMPLETED')
+   const tile=(name,value,detail)=>{
+    const card=mk('div','orch16-kpi')
+    card.append(mk('div','orch16-kpi-label',name),mk('div','orch16-kpi-val',value),mk('div','orch16-kpi-sub',detail))
+    return card
+   }
+   hero.append(tile('Research Progress',String(completed.length),completed[0]?.project||'待收集'),
+    tile('Active Experiments',String(active.length),active[0]?.phase||'待派工'),
+    tile('Required Intervention',String(waiting.length),waiting[0]?.waiting||waiting[0]?.phase||'無'))
+   const timeline=mk('details','orch16-card')
+   timeline.append(mk('summary','','研究執行時間線'))
+   const rows=mk('ul','')
+   for(const row of execution)
+    rows.append(mk('li','',[row.project,`第 ${row.round} 輪`,row.phase,row.mean_mse!=null?`MSE ${row.mean_mse.toFixed(4)}`:null,row.promotion,row.version?.slice(0,8),[row.engineer,row.reviewer].filter(Boolean).join(' → '),row.failure||row.waiting].filter(Boolean).join(' · ')))
+   timeline.append(rows)
+   view.append(hero,timeline)
+  }else{
+   hero.append(kpi1,kpi2,kpi3)
+   view.append(hero)
+  }
 
   // Layer 2: Host A / Host B Real-Time Cards
   const hostGrid=mk('div','orch16-grid2')

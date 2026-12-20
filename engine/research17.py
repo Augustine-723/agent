@@ -174,7 +174,7 @@ def worker(db, host, session):
     return row
 
 
-def claim(host, session, *, now=None):
+def claim(host, session, *, now=None, project=None, task=None):
     now = time.time() if now is None else now
     with transaction() as db:
         orch.init(db)
@@ -188,7 +188,13 @@ def claim(host, session, *, now=None):
             requirements = json.loads(row["spec"])["resources"]
             for key in CAPACITY:
                 supply[key] -= requirements[key]
-        candidates = db.execute("SELECT * FROM research17_tasks WHERE state='queued' ORDER BY priority DESC,rowid").fetchall()
+        if task is not None and project is None:
+            raise ValueError("task claim requires a project")
+        candidates = db.execute(
+            """SELECT * FROM research17_tasks WHERE state='queued'
+               AND (? IS NULL OR project=?) AND (? IS NULL OR id=?) ORDER BY priority DESC,rowid""",
+            (project, project, task, task),
+        ).fetchall()
         for row in candidates:
             project, task = row["project"], row["id"]
             if not managed(db, project, now):

@@ -1833,6 +1833,7 @@ def dashboard(*, include_quota=True, include_adapters=False):
         except Exception as exc:
             quota = {'error': str(exc)[:120], 'all_exhausted': False, 'allow_local_compute': True}
 
+    import director18
     import dispatch17
     import research17
     adapters = probe_adapters() if include_adapters else _adapter_cache['data']
@@ -1858,6 +1859,7 @@ def dashboard(*, include_quota=True, include_adapters=False):
         'working_modes': list(WORKING_MODES),
         'worker_coordination': research17.snapshot(),
         'agent_dispatch': dispatch17.summary(),
+        'execution_research': director18.dashboard(),
         'hypotheses': list_hypotheses(),
         'loop_stages': list(LOOP_STAGES),
     }
