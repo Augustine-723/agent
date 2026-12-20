@@ -1,8 +1,8 @@
 # DuoAI v19.2 Production Handover & Release Freeze
 
-- **正式上線狀態**：`DEPLOYED`（2026-12-20 20:51:12，正式端口 `http://127.0.0.1:18747/?runtime19=1`）
-- **穩定正式 Commit**：`release/v19.2-rc @ 83eae9cc2fd910552030ad5f4956f1c63cd14b77`（工作樹乾淨）
-- **Workspace 可用性修補分支（待另行授權合併）**：`fix/v19.2-workspace-usability`（詳見 [WORKSPACE_USABILITY_AUDIT.md](WORKSPACE_USABILITY_AUDIT.md)）
+- **正式上線狀態**：`DEPLOYED`（2026-12-20 20:51:12 主切換，21:05 Workspace UX hotfix 套用；正式端口 `http://127.0.0.1:18747/?runtime19=1`）
+- **穩定正式 Commit**：`release/v19.2-rc @ 77ba12d`（含 Workspace hotfix；前一個正式版 commit 為 `83eae9c`）
+- **Workspace Hotfix 停機時間**：`0.498s`（僅重啟 `duo-engine.service`，無 DB 遷移；累計總停機 `~14.9s`）
 - **進入 7 天 Dogfooding / Release Freeze**：暫停新功能開發與 v20。
 
 ## 1. 服務健康與現行設定
