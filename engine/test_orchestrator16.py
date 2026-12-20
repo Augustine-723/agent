@@ -325,6 +325,40 @@ class Orchestrator16Tests(unittest.TestCase):
         self.assertTrue(ev['policies']['pause_on_quota_exhausted'])
         self.assertFalse(ev['policies']['autonomous_daemon'])
 
+    def test_host_b_wsl_standby_diagnosis_and_backoff_skip(self):
+        orchestrator16.upsert_host('host-b', 'Host B', role='worker', transport='ssh',
+                                   ssh_alias='rtx4060-worker', config={'max_retries': 2})
+        t0 = 1800000000.0
+        offline_peer = {'hostname': 'rtx4060-worker', 'os': 'linux', 'online': False, 'active': False}
+        online_peer = {'hostname': 'rtx4060-worker', 'os': 'linux', 'online': True, 'active': True}
+
+        d_standby = orchestrator16.diagnose_host_incident(
+            orchestrator16.get_host('host-b'), 'ssh_timeout', 'timed out',
+            tailscale_fn=lambda _: offline_peer,
+        )
+        self.assertEqual(d_standby['code'], 'wsl_standby')
+        self.assertEqual(d_standby['recommended_status'], 'standby')
+        self.assertTrue(d_standby['retry_paused'])
+
+        d_sshd = orchestrator16.diagnose_host_incident(
+            orchestrator16.get_host('host-b'), 'ssh_timeout', 'timed out',
+            tailscale_fn=lambda _: online_peer,
+        )
+        self.assertEqual(d_sshd['code'], 'ssh_service_unreachable')
+        self.assertEqual(d_sshd['recommended_status'], 'fault')
+
+        with patch('orchestrator16.probe_host', return_value=(None, 5000.0, 'ssh: connect timed out')) as mock_probe, \
+             patch('orchestrator16._tailscale_peer_info', return_value=offline_peer):
+            orchestrator16.watchdog_tick(now=t0, sync_results=False)
+            orchestrator16.watchdog_tick(now=t0 + 60, sync_results=False)
+            hb = orchestrator16.get_host('host-b')
+            self.assertEqual(hb['status'], 'standby')
+            self.assertEqual(hb['consecutive_failures'], 2)
+            # Inside 300s standby window -> must NOT hammer SSH again
+            r_skip = orchestrator16.watchdog_tick(now=t0 + 120, sync_results=False)
+            self.assertTrue(r_skip['hosts'][0].get('skipped_backoff'))
+            self.assertEqual(mock_probe.call_count, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

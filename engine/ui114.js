@@ -562,7 +562,8 @@ function initOrchestrator16(){
   const totalH=wd.total_hosts??hosts.length
   const connected=wd.connected_hosts??hosts.filter(h=>h.connectivity==='online'||(h.status==='online'&&h.snapshot)).length
   const healthy=wd.healthy_hosts??hosts.filter(h=>h.status==='online'&&h.fault_class==='ok').length
-  const faultCount=Math.max(0,totalH-healthy)
+  const standbyCount=hosts.filter(h=>h.status==='standby').length
+  const faultCount=hosts.filter(h=>h.status==='fault'||h.status==='degraded').length
   const activeQueue=queue.filter(t=>['running','queued','ready'].includes(t.status))
   const anomalyEvents=events.filter(e=>['warn','error'].includes(e.severity))
 
@@ -576,8 +577,8 @@ function initOrchestrator16(){
    return item
   }
   strip.append(
-   makeStat('主機連線',`${connected} / ${totalH}`,connected===totalH&&totalH>0?'SSH 與本機皆可達':connected>0?'部分主機無法連線':'尚無可達主機',connected===totalH&&totalH>0?'ok':'error'),
-   makeStat('Watchdog 健康',`${healthy} / ${totalH}`,faultCount?`${faultCount} 台需檢視異常`:'所有主機健康',faultCount?'warn':'ok'),
+   makeStat('主機連線',`${connected} / ${totalH}`,standbyCount?`${standbyCount} 台選用待機`:(connected===totalH&&totalH>0?'SSH 與本機皆可達':'部分主機無法連線'),faultCount?'warn':'ok'),
+   makeStat('Watchdog 健康',`${healthy} / ${totalH-standbyCount}`,faultCount?`${faultCount} 台需檢視異常`:(standbyCount?'在線主機健康（其餘待機）':'所有主機健康'),faultCount?'warn':'ok'),
    makeStat('排程與異常',`${activeQueue.length} 執行 · ${locks.length} 鎖`,anomalyEvents.length?`近期 ${anomalyEvents.length} 筆警示`:'無近期異常',anomalyEvents.length?'warn':'ok')
   )
   view.append(strip)
@@ -610,11 +611,15 @@ function initOrchestrator16(){
 
     const stateTd=mk('td')
     const stateBox=mk('div','orch16-cell-stack')
+    const connLabel=conn==='online'?'連線：在線':conn==='standby'?'連線：待機':conn==='offline'?'連線：離線':'連線：未知'
+    const healthLabel=h.status==='standby'?'健康：待機（選用節點）':`健康：${healthTxt}`
     stateBox.append(
-     badge(conn==='online'?'連線：在線':conn==='offline'?'連線：離線':'連線：未知',toneOf(conn)),
-     badge(`健康：${healthTxt}`,toneOf(h.fault_class==='ok'?'ok':h.status))
+     badge(connLabel,toneOf(conn)),
+     badge(healthLabel,h.status==='standby'?'':toneOf(h.fault_class==='ok'?'ok':h.status))
     )
-    if(h.consecutive_failures>0)stateBox.append(mk('span','orch16-mono',`重試 ${h.consecutive_failures}`))
+    const snapAge=s.at?(Date.now()/1000-s.at):null
+    if(snapAge!=null&&snapAge>300)stateBox.append(mk('span','orch16-mono',`快取快照 · ${fmtIdle(snapAge)}`))
+    if(h.consecutive_failures>0)stateBox.append(mk('span','orch16-mono',`重試 ${h.consecutive_failures}/${(h.config?.max_retries)||3}${h.status==='standby'?'（已暫停）':''}`))
     stateTd.append(stateBox)
 
     const sysTd=mk('td')

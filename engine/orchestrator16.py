@@ -647,10 +647,85 @@ def _latest_log_completed(logs):
     return False
 
 
+def _tailscale_peer_info(target):
+    """Read-only Tailscale peer status lookup (never mutates network config)."""
+    try:
+        p = subprocess.run(
+            ['tailscale', 'status', '--json'],
+            capture_output=True, text=True, timeout=4, stdin=subprocess.DEVNULL,
+        )
+        if p.returncode != 0:
+            return None
+        data = json.loads(p.stdout)
+        needle = str(target or '').lower()
+        for peer in (data.get('Peer') or {}).values():
+            host_name = str(peer.get('HostName') or '').lower()
+            dns_name = str(peer.get('DNSName') or '').lower()
+            ips = [str(x) for x in (peer.get('TailscaleIPs') or [])]
+            if needle and (needle == host_name or needle in dns_name or needle in ips):
+                return {
+                    'hostname': peer.get('HostName'),
+                    'os': peer.get('OS'),
+                    'online': bool(peer.get('Online')),
+                    'last_seen': peer.get('LastSeen'),
+                    'active': bool(peer.get('Active')),
+                    'ips': ips,
+                }
+        return None
+    except Exception:
+        return None
+
+
+def diagnose_host_incident(host, fault, detail_msg, *, tailscale_fn=None):
+    """Deterministic Detect -> Classify -> Diagnose -> Recover -> Verify -> Learn receipt."""
+    is_optional = (host.get('role') == 'worker')
+    snap = host.get('snapshot') or {}
+    had_active_tmux = bool(snap.get('tmux_sessions'))
+    ts_lookup = tailscale_fn or _tailscale_peer_info
+    peer = None
+    if fault in ('ssh_timeout', 'ssh_unreachable'):
+        peer = ts_lookup(host.get('ssh_alias') or host.get('id'))
+
+    if fault in ('ssh_timeout', 'ssh_unreachable') and is_optional and peer and not peer.get('online') and not had_active_tmux:
+        return {
+            'code': 'wsl_standby',
+            'recommended_status': 'standby',
+            'summary': '選用 Worker 在 Tailscale 離線且無執行中 tmux（可能為 WSL2 閒置休眠）；已轉為待機，停止密集重試。',
+            'recovery_action': 'standby_backoff_300s',
+            'verification': '每 300 秒低頻探測一次；恢復上線即自動轉回 online。',
+            'learned': '不對閒置離線的選用 Worker 進行無上限重試或 LLM 診斷，且不嘗試未授權的遠端喚醒或重開機。',
+            'tailscale_peer': peer,
+            'retry_paused': True,
+        }
+    if fault in ('ssh_timeout', 'ssh_unreachable') and peer and peer.get('online'):
+        return {
+            'code': 'ssh_service_unreachable',
+            'recommended_status': 'fault',
+            'summary': 'Tailscale 節點在線但 SSH 逾時，可能為 sshd 停止或防火牆阻擋。',
+            'recovery_action': 'backoff_and_alert',
+            'verification': '依退避視窗重試 SSH；持續失敗則待人工或授權 Agent 檢視 sshd。',
+            'learned': '網路層可達但 TCP/22 不可達，應歸類為 SSH 服務異常而非主機關機。',
+            'tailscale_peer': peer,
+            'retry_paused': False,
+        }
+    return {
+        'code': fault,
+        'recommended_status': 'fault',
+        'summary': detail_msg,
+        'recovery_action': 'bounded_retry_backoff',
+        'verification': '依指數退避重試並於恢復後記錄 watchdog_recovered 收據。',
+        'learned': '保留有限重試上限，避免重複呼叫 LLM 診斷相同未解事件。',
+        'tailscale_peer': peer,
+        'retry_paused': False,
+    }
+
+
 def _host_connectivity(host):
     """Derive host reachability independently from watchdog training-health faults."""
     status = host.get('status')
     fault = host.get('fault_class') or 'ok'
+    if status == 'standby':
+        return 'standby'
     if fault in ('ssh_unreachable', 'ssh_timeout', 'ssh_auth_failed', 'probe_error'):
         return 'offline'
     if status in ('online', 'degraded', 'fault') and host.get('snapshot'):
@@ -766,23 +841,41 @@ def watchdog_tick(now=None, *, sync_results=True, dispatch=False):
         prev_status = host['status']
         prev_fails = int(host['consecutive_failures'])
         max_retries = int((host.get('config') or {}).get('max_retries', DEFAULT_MAX_RETRIES))
+        prev_retry_after = float(host.get('retry_after') or 0.0)
+
+        # Honor backoff / standby pause window instead of hammering SSH every 60s.
+        if prev_status == 'standby' and prev_retry_after > ts:
+            host_reports.append({
+                'id': hid,
+                'label': host['label'],
+                'status': 'standby',
+                'fault_class': prev_fault,
+                'message': '選用 Worker 待機中（依退避視窗暫停密集重試）',
+                'latency_ms': None,
+                'retries': prev_fails,
+                'skipped_backoff': True,
+            })
+            continue
 
         snapshot, latency_ms, err = probe_host(host)
         fault, detail_msg = classify_host_fault(snapshot, host.get('config'), err)
+        diagnosis = None
 
         if fault == 'ok':
             new_status = 'online'
             new_fails = 0
             retry_after = 0.0
         else:
-            new_fails = prev_fails + 1
+            new_fails = min(prev_fails + 1, max_retries)
             if new_fails >= max_retries:
-                new_status = 'fault'
+                diagnosis = diagnose_host_incident(host, fault, detail_msg)
+                new_status = diagnosis['recommended_status']
                 retry_after = ts + 300.0
             else:
                 new_status = 'degraded'
                 retry_after = ts + min(300.0, 30.0 * (2 ** (new_fails - 1)))
-            anomalies.append({'host_id': hid, 'fault_class': fault, 'message': detail_msg, 'retries': new_fails})
+            if new_status != 'standby':
+                anomalies.append({'host_id': hid, 'fault_class': fault, 'message': detail_msg, 'retries': new_fails})
 
         if fault != prev_fault or new_status != prev_status:
             changed = True
@@ -796,18 +889,23 @@ def watchdog_tick(now=None, *, sync_results=True, dispatch=False):
                 (json.dumps(snapshot, ensure_ascii=False) if snapshot else host['snapshot'] and json.dumps(host['snapshot'], ensure_ascii=False),
                  new_status, fault, new_fails, retry_after, ts, hid),
             )
-            if fault != prev_fault:
+            if fault != prev_fault or new_status != prev_status:
                 if fault == 'ok' and prev_fault != 'ok':
                     _record_event(c, 'watchdog_recovered', 'info',
                                   f'主機 {host["label"]} 已恢復正常（原：{prev_fault}）',
                                   host_id=hid, fault_class='ok', detail={'latency_ms': latency_ms}, now=ts)
                     _emit_luna(c, 'research', hid, 'done', f'主機恢復：{host["label"]}', detail_msg)
-                elif fault != 'ok':
+                elif new_status == 'standby':
+                    _record_event(c, 'watchdog_standby', 'info',
+                                  f'主機 {host["label"]} 轉為待機 [{diagnosis["code"]}]：{diagnosis["summary"]}',
+                                  host_id=hid, fault_class=fault,
+                                  detail={'diagnosis': diagnosis, 'retries': new_fails, 'max_retries': max_retries}, now=ts)
+                elif fault != 'ok' and fault != prev_fault:
                     sev = 'error' if new_status == 'fault' else 'warn'
                     _record_event(c, 'watchdog_fault', sev,
                                   f'主機 {host["label"]} 異常 [{fault}]：{detail_msg}（第 {new_fails}/{max_retries} 次）',
                                   host_id=hid, fault_class=fault,
-                                  detail={'latency_ms': latency_ms, 'retries': new_fails, 'max_retries': max_retries}, now=ts)
+                                  detail={'latency_ms': latency_ms, 'retries': new_fails, 'max_retries': max_retries, 'diagnosis': diagnosis}, now=ts)
                     if new_status == 'fault':
                         _emit_luna(c, 'research', hid, 'blocked', f'主機故障：{host["label"]}', f'[{fault}] {detail_msg}')
 
