@@ -1,15 +1,16 @@
-# Functional Parity Matrix — Unified Workspace vs Legacy + Runtime19
+# Functional Parity Matrix — Complete Persistent Application Shell
 
-| Capability | Legacy / v19.3 | Unified Shell (`feat/unified-workspace-ui`) | Status |
-| --- | --- | --- | --- |
-| Conversation & natural-language submit | Separate Runtime19 screen | Default central workspace | PASS |
-| Project switcher & create | Inside Runtime19 left column | Integrated in persistent left rail | PASS |
-| Read-only project notice & server block | Runtime19 notice | Topbar badges + central notice + CTA | PASS |
-| Model, effort, mode & provider settings | Runtime19 composer | Same controls inside unified center | PASS |
-| Files / Talk / Terminal / Git | Hidden inside Activity `<details>` | First-class left rail links | PASS |
-| Research / Evidence / Resources / Usage | Separate legacy tabs | First-class left rail links | PASS |
-| Collapsible right activity panel | Always shown | Toggleable (`收合活動` / `展開活動`) | PASS |
-| Tool submit, receipts & controls | Runtime19 Activity | Same controls inside `.dw-activity` | PASS |
-| Light / Dark theme support | CSS vars on legacy | Inherited via `--paper`/`--page`/`--line` | PASS |
-| Backward-compatible `?runtime19=1` | Opens Runtime19 | Opens unified shell on Conversation | PASS |
-| Persistent left rail while inside legacy views | Legacy has own drawer | **Known limitation**: switching to legacy views exits `.dw-shell` and uses legacy top bar `工作區` button to return | PARTIAL (non-blocking) |
+| View / Capability | User-Facing Label | Mounted Inside `.dw-shell` | Left Rail & Right Activity Visible | Hash & Back/Forward | Duplicate IDs | Overflow X | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Conversation & Composer | 對話 | YES | YES | `#view=conversation` | `[]` | `false` | **PASS** |
+| Discussion & Files | 討論與檔案 | YES (real `.workspace`) | YES | `#view=talk` | `[]` | `false` | **PASS** |
+| Terminal & Git / Engineering | Terminal 與 Git | YES (real `.workspace`) | YES | `#view=agent8` | `[]` | `false` | **PASS** |
+| Research Tasks | 研究任務 | YES (real `.workspace`) | YES | `#view=studio` | `[]` | `false` | **PASS** |
+| Evidence & Review | 審查與證據 | YES (real `.workspace`) | YES | `#view=evidence` | `[]` | `false` | **PASS** |
+| Memory & Library | 記憶與資料 | YES (real `.workspace`) | YES | `#view=library` | `[]` | `false` | **PASS** |
+| Paired Experiments | 配對實驗 | YES (real `.workspace`) | YES | `#view=experiment` | `[]` | `false` | **PASS** |
+| Hosts & Resources | 主機與資源 | YES (`#orchestrator16View` in `.dw-legacy-outlet`) | YES | `#view=orchestrator16` | `[]` | `false` | **PASS** |
+| Model Quotas & Usage | 額度與用量 | YES (real `.workspace`) | YES | `#view=usage` | `[]` | `false` | **PASS** |
+| Reload preserves active view | Any `#view=<id>` | YES | YES | Preserved | `[]` | `false` | **PASS** |
+| Responsive (`1440`/`1280`/`768`/`390`) | All viewports | YES | YES | — | `[]` | `false` (all 4) | **PASS** |
+| Console errors across all 9 views | — | — | — | — | — | `0` | **PASS** |

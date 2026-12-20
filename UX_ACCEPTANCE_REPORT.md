@@ -1,30 +1,29 @@
-# UX Acceptance Report — DuoAI Unified Workspace UI
+# UX Acceptance Report — Complete Unified Application Shell
 
-## Status: **`CONDITIONAL PASS`**（統一三欄外殼、左側常駐導覽與右側可收合活動面板已於隔離預覽驗收；切換至舊版分頁仍需透過頂部 `工作區` 按鈕返回）
+## Application-Shell Integration Verdict: **`PASS`**
 
-- **Isolated Preview**: `http://127.0.0.1:18767/?runtime19=1`（`duo-unified-ui-preview.service`）
 - **Branch**: `feat/unified-workspace-ui`（基於 `develop/v19.3 @ 5d459cb`）
+- **Isolated Preview**: `http://127.0.0.1:18767/?runtime19=1`（`duo-unified-ui-preview.service`）
+- **Production Safety**: `duo-engine.service`（`18747`）維持 `release/v19.2-rc @ 798984a` 未變更。
 
-## Visual Fixes Caught During Browser Review
-1. **Right activity panel hidden by legacy `zen15 aside` drawer CSS**: Originally used `<aside class="dw-activity">`, which inherited `transform: translateX(-105%)` from `ui114.css`. Fixed by switching to `<section class="dw-activity">`.
-2. **Mobile nav wrapping**: Updated `.dw-rail` / `.dw-proj-list` / `.dw-divider` rules at `≤760px` so nav pills and project buttons wrap cleanly in separate rows.
+## Architecture Delivered
+- **Single persistent `.dw-shell`** created once at startup (global topbar + persistent left rail `.dw-rail` + dynamic central outlet `.dw-outlet` + collapsible right Activity panel `.dw-activity`).
+- **Zero iframes, zero cloning, zero duplicate DOM IDs, zero lost listeners**: the real existing `.workspace` DOM node and `#orchestrator16View` are mounted directly inside `.dw-legacy-outlet`.
+- **Browser history & reload persistence**: `#view=<id>` synced with `history.pushState` / `popstate` — `history_ok: true`, `reload_preserves_view_in_shell: true`.
 
-## Viewport Checks
-- Desktop `1440×900`: `overflow_x: false`
-- Laptop `1280×720`: `overflow_x: false`
-- Tablet `768×1024`: `overflow_x: false`
-- Mobile `390×844`: `overflow_x: false`
-- Activity panel collapse toggle: `PASS`
-- Console errors: `0`
-- Duplicate DOM IDs: `[]`
+## Bugs Caught & Fixed During Real Browser Review
+1. `<aside class="dw-activity">` inherited legacy `zen15 aside` off-screen drawer CSS → changed to `<section class="dw-activity">`.
+2. `initOrchestrator16()` appended `#orchestrator16View` to `<main>` instead of `.workspace` → updated `engine/ui114.js:439` to mount inside `.dw-legacy-outlet .workspace || .layout .workspace || main` (`ORCH16_INSIDE_SHELL: True`).
+3. Mobile nav pills and project buttons shared one row → fixed `≤760px` wrap rules.
 
-## Screenshots
-- [unified_desktop_1440x900.png](unified_ui/screenshots/unified_desktop_1440x900.png)
-- [unified_laptop_1280x720.png](unified_ui/screenshots/unified_laptop_1280x720.png)
-- [unified_tablet_768x1024.png](unified_ui/screenshots/unified_tablet_768x1024.png)
-- [unified_mobile_390x844.png](unified_ui/screenshots/unified_mobile_390x844.png)
-- [unified_collapsed_1440x900.png](unified_ui/screenshots/unified_collapsed_1440x900.png)
-
-## Strengths & Trade-offs
-- **Strengths**: Zero internal jargon in nav, single-click access to all 7 workspace areas, reusable v19.3 model controls, full backward compatibility with `?runtime19=1` and existing APIs.
-- **Trade-off / Remaining Limitation**: Legacy views (`talk`, `agent8`, `studio`, `evidence`, `orchestrator16`, `usage`) still render inside the original DOM container outside `.dw-shell`; users return via the persistent `工作區` top-bar button. Full embedding of legacy DOM panes inside `.dw-shell` is deferred to avoid risky DOM reparenting.
+## Evidence
+- Machine-readable results: [shell_acceptance.json](unified_ui/shell_acceptance.json)
+- Screenshots inside `.dw-shell`:
+  - [unified_desktop_1440x900.png](unified_ui/screenshots/unified_desktop_1440x900.png)
+  - [shell_talk_1440x900.png](unified_ui/screenshots/shell_talk_1440x900.png)
+  - [shell_agent8_1440x900.png](unified_ui/screenshots/shell_agent8_1440x900.png)
+  - [shell_orchestrator16_1440x900.png](unified_ui/screenshots/shell_orchestrator16_1440x900.png)
+  - [shell_studio_1440x900.png](unified_ui/screenshots/shell_studio_1440x900.png)
+  - [shell_evidence_1440x900.png](unified_ui/screenshots/shell_evidence_1440x900.png)
+  - [shell_usage_1440x900.png](unified_ui/screenshots/shell_usage_1440x900.png)
+  - [unified_mobile_390x844.png](unified_ui/screenshots/unified_mobile_390x844.png)

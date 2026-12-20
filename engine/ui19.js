@@ -1,36 +1,42 @@
 function initRuntimeWorkspace19(){
  const main=document.querySelector('main')
  if(!main||document.getElementById('runtime19View'))return
+ const legacyWorkspace=document.querySelector('.layout .workspace')
  const section=document.createElement('section')
  section.id='runtime19View'
  section.hidden=true
- section.setAttribute('aria-label','DuoAI Workspace')
+ section.setAttribute('aria-label','DuoAI Unified Workspace')
  main.append(section)
+
  const style=document.createElement('style')
  style.textContent=`
  main[data-runtime19] > :not(header):not(#runtime19View){display:none!important}
  main[data-runtime19] header .runtime19-launch{display:none!important}
- #runtime19View{padding:.75rem 0}
- .dw-shell{display:grid;grid-template-columns:13rem minmax(0,1fr) 18.5rem;gap:.9rem;align-items:start}
+ main[data-runtime19] #zenMenuBtn15{display:none!important}
+ #runtime19View{padding:.65rem 0}
+ .dw-shell{display:grid;grid-template-columns:13rem minmax(0,1fr) 18.5rem;gap:.85rem;align-items:start}
  .dw-shell.dw-activity-collapsed{grid-template-columns:13rem minmax(0,1fr)}
  .dw-shell.dw-activity-collapsed .dw-activity{display:none}
  .dw-panel{background:var(--paper,#fff);border:1px solid var(--line,#a4a4a455);border-radius:12px;padding:.85rem;min-width:0}
- .dw-panel h2{margin:0 0 .65rem;font-size:.98rem;font-weight:700;letter-spacing:.01em}
- .dw-rail{position:sticky;top:64px;display:flex;flex-direction:column;gap:.25rem}
- .dw-rail-group{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted,#666);margin:.6rem .25rem .2rem}
- .dw-nav-btn{width:100%;text-align:left;padding:.45rem .6rem;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink,inherit);font-size:.88rem;cursor:pointer;margin:0}
+ .dw-panel h2{margin:0 0 .6rem;font-size:.98rem;font-weight:700;letter-spacing:.01em}
+ .dw-rail{position:sticky;top:64px;display:flex;flex-direction:column;gap:.2rem}
+ .dw-rail-group{font-size:.71rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted,#666);margin:.55rem .25rem .2rem}
+ .dw-nav-btn{width:100%;text-align:left;padding:.42rem .58rem;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink,inherit);font-size:.86rem;cursor:pointer;margin:0}
  .dw-nav-btn:hover{background:var(--subtle,#0000000d)}
  .dw-nav-btn[aria-current="page"]{background:var(--tint,#e4f3ec);color:var(--accent,#006e64);font-weight:600}
- .dw-topbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.65rem;flex-wrap:wrap}
+ .dw-topbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap}
  .dw-topbar-left,.dw-topbar-right{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
- .dw-topbar button{margin:0;padding:.35rem .65rem;font-size:.85rem}
+ .dw-topbar button{margin:0;padding:.35rem .65rem;font-size:.84rem}
+ .dw-outlet{min-width:0}
+ .dw-legacy-outlet{min-width:0}
+ .dw-legacy-outlet .workspace{margin:0;padding:0;max-width:100%}
  .dw-panel form{display:grid;gap:.5rem}
  .dw-panel textarea,.dw-panel input:not([type=checkbox]){width:100%;box-sizing:border-box}
  .dw-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem}
  .dw-panel article{padding:.6rem 0;border-top:1px solid var(--line,#a4a4a444);overflow-wrap:anywhere}
  .dw-panel article small{display:block;margin-top:.2rem;color:var(--muted,#666);font-size:.78rem}
  .dw-meta{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0}
- .dw-badge{font-size:.75rem;padding:.1rem .45rem;border:1px solid var(--line,#a4a4a455);border-radius:6px;color:var(--muted,#555);background:var(--subtle,#00000006)}
+ .dw-badge{font-size:.74rem;padding:.1rem .45rem;border:1px solid var(--line,#a4a4a455);border-radius:6px;color:var(--muted,#555);background:var(--subtle,#00000006)}
  .dw-notice{border:1px solid var(--line,#a4a4a455);border-radius:8px;padding:.75rem .9rem;margin-bottom:.75rem;line-height:1.45;background:var(--subtle,#00000005)}
  .dw-notice strong{display:block;margin-bottom:.25rem}
  .dw-notice p{margin:.25rem 0 .5rem;opacity:.9;font-size:.9rem}
@@ -39,38 +45,48 @@ function initRuntimeWorkspace19(){
  .dw-controls select[aria-label="模型選擇"]{min-width:14rem;flex:2 1 14rem}
  .dw-controls label{display:inline-flex;align-items:center;gap:.35rem;cursor:pointer;white-space:nowrap;flex:0 0 auto;font-size:.88rem}
  .dw-controls input[type=checkbox]{width:auto!important;min-width:0!important;flex:0 0 auto;margin:0}
- .dw-empty{color:var(--muted,#666);font-size:.88rem;margin:.45rem 0}
- .dw-proj-list{display:flex;flex-direction:column;gap:.25rem;margin:.25rem 0 .5rem}
- .dw-proj-btn{width:100%;text-align:left;padding:.4rem .55rem;border-radius:8px;border:1px solid var(--line,#a4a4a444);background:transparent;color:var(--ink,inherit);font-size:.84rem;cursor:pointer;margin:0}
+ .dw-empty{color:var(--muted,#666);font-size:.86rem;margin:.4rem 0}
+ .dw-proj-list{display:flex;flex-direction:column;gap:.25rem;margin:.2rem 0 .45rem}
+ .dw-proj-btn{width:100%;text-align:left;padding:.38rem .52rem;border-radius:8px;border:1px solid var(--line,#a4a4a444);background:transparent;color:var(--ink,inherit);font-size:.83rem;cursor:pointer;margin:0}
  .dw-proj-btn[aria-pressed="true"]{border-color:var(--accent,#006e64);background:var(--tint,#e4f3ec);font-weight:600}
- .dw-divider{border:0;border-top:1px solid var(--line,#a4a4a444);margin:.5rem 0}
+ .dw-divider{border:0;border-top:1px solid var(--line,#a4a4a444);margin:.45rem 0}
  @media(max-width:1100px){
   .dw-shell{grid-template-columns:12rem minmax(0,1fr)}
   .dw-activity{grid-column:1 / -1}
  }
  @media(max-width:760px){
   .dw-shell,.dw-shell.dw-activity-collapsed{grid-template-columns:minmax(0,1fr)}
-  .dw-rail{position:static;flex-direction:row;flex-wrap:wrap;gap:.3rem;padding:.55rem}
+  .dw-rail{position:static;flex-direction:row;flex-wrap:wrap;gap:.3rem;padding:.5rem}
   .dw-rail-group{display:none}
-  .dw-divider{width:100%;margin:.25rem 0}
+  .dw-divider{width:100%;margin:.2rem 0}
   .dw-proj-list{width:100%;flex-direction:row;flex-wrap:wrap;margin:0}
   .dw-proj-btn{width:auto;flex:1 1 auto}
   .dw-nav-btn{width:auto;white-space:nowrap;padding:.35rem .55rem;flex:0 0 auto}
  }
  `
  document.head.append(style)
- const node=(tag,text)=>{
-  const item=document.createElement(tag)
-  if(text!=null)item.textContent=text
-  return item
- }
- const button=(name,handler,cls)=>{
-  const item=node('button',name)
-  item.type='button'
-  if(cls)item.className=cls
-  item.onclick=handler
-  return item
- }
+
+ const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
+ const button=(name,handler,cls)=>{const el=node('button',name);el.type='button';if(cls)el.className=cls;el.onclick=handler;return el}
+
+ // Persistent shell structure created ONCE (never torn down on navigation!)
+ const topbar=node('div');topbar.className='dw-topbar'
+ const topLeft=node('div');topLeft.className='dw-topbar-left'
+ const topRight=node('div');topRight.className='dw-topbar-right'
+ const statusEl=node('span');statusEl.setAttribute('role','status');statusEl.className='dw-empty'
+ const shell=node('div');shell.className='dw-shell'
+ const rail=node('nav');rail.className='dw-panel dw-rail';rail.setAttribute('aria-label','主導覽')
+ const outlet=node('div');outlet.className='dw-outlet'
+ const convPane=node('section');convPane.className='dw-panel dw-conversation'
+ const legacyOutlet=node('div');legacyOutlet.className='dw-panel dw-legacy-outlet';legacyOutlet.hidden=true
+ // Mount the real existing .workspace node directly inside .dw-legacy-outlet (zero iframes, zero cloning!)
+ if(legacyWorkspace)legacyOutlet.append(legacyWorkspace)
+ outlet.append(convPane,legacyOutlet)
+ const activity=node('section');activity.className='dw-panel dw-activity';activity.setAttribute('aria-label','執行活動')
+ shell.append(rail,outlet,activity)
+ topbar.append(topLeft,topRight)
+ section.append(topbar,shell)
+
  let selected=null
  let draft=''
  let requestId=null
@@ -78,116 +94,136 @@ function initRuntimeWorkspace19(){
  let pollTimer=null
  let pollErrors=0
  let activityCollapsed=false
+ let lastData=null
  let activeView='conversation'
- const launch=button('工作區',()=>open(),'runtime19-launch')
- const title=main.querySelector('header')
- title?.append(launch)
+ const VALID_VIEWS=['conversation','talk','agent8','studio','evidence','library','experiment','orchestrator16','usage']
+ const readHashView=()=>{
+  const m=/^#view=([a-z0-9]+)$/.exec(location.hash)
+  return m&&VALID_VIEWS.includes(m[1])?m[1]:'conversation'
+ }
+ const navItems=[
+  {group:'工作區'},
+  {id:'conversation',label:'對話'},
+  {id:'talk',label:'討論與檔案'},
+  {id:'agent8',label:'Terminal 與 Git'},
+  {group:'研究與知識'},
+  {id:'studio',label:'研究任務'},
+  {id:'evidence',label:'審查與證據'},
+  {id:'library',label:'記憶與資料'},
+  {id:'experiment',label:'配對實驗'},
+  {group:'系統與資源'},
+  {id:'orchestrator16',label:'主機與資源'},
+  {id:'usage',label:'額度與用量'},
+ ]
+ const launch=button('工作區',()=>navigate('conversation'),'runtime19-launch')
+ main.querySelector('header')?.append(launch)
+
  const stopPoll=()=>{if(pollTimer){clearTimeout(pollTimer);pollTimer=null}}
  const schedulePoll=(hasActive)=>{
   stopPoll()
-  if(section.hidden||document.hidden||!hasActive)return
+  if(section.hidden||document.hidden||!hasActive||activeView!=='conversation')return
   const delay=pollErrors?Math.min(20000,4000*(2**pollErrors)):4000
   pollTimer=setTimeout(()=>refresh(),delay)
  }
- const close=(tabId)=>{
-  stopPoll()
-  section.hidden=true
-  delete main.dataset.runtime19
-  if(tabId)window.goTab?.(tabId)
+
+ const syncNavButtons=()=>{
+  for(const btn of rail.querySelectorAll('.dw-nav-btn')){
+   if(btn.dataset.dwNav===activeView)btn.setAttribute('aria-current','page')
+   else btn.removeAttribute('aria-current')
+  }
  }
- const open=()=>{
-  activeView='conversation'
+
+ const navigate=(viewId,{pushHistory=true}={})=>{
+  const target=VALID_VIEWS.includes(viewId)?viewId:'conversation'
+  activeView=target
   main.dataset.runtime19='true'
+  main.dataset.dwView=target
   section.hidden=false
-  return refresh()
+  if(pushHistory&&location.hash!==`#view=${target}`){
+   history.pushState({dwView:target},'',`#view=${target}`)
+  }
+  if(target==='conversation'){
+   convPane.hidden=false
+   legacyOutlet.hidden=true
+   refresh()
+  }else{
+   stopPoll()
+   convPane.hidden=true
+   legacyOutlet.hidden=false
+   if(!lastData)refresh()
+   if(typeof window.goTab==='function'){
+    window.goTab(target)
+   }
+  }
+  syncNavButtons()
  }
+
+ window.addEventListener('popstate',()=>{
+  if(!section.hidden)navigate(readHashView(),{pushHistory:false})
+ })
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden)stopPoll()
-  else if(!section.hidden)refresh()
+  else if(!section.hidden&&activeView==='conversation')refresh()
  })
+
  const refresh=async()=>{
   const readVersion=++version
   try{
    const response=await local('runtime19',{action:'workspace',project_id:selected})
    pollErrors=0
    if(!section.hidden&&readVersion===version){
-    render(response)
+    lastData=response
+    renderData(response)
     const active=(response.tasks||[]).some(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state))
     schedulePoll(active)
    }
   }catch(error){
    pollErrors=Math.min(pollErrors+1,4)
    if(!section.hidden&&readVersion===version){
-    section.replaceChildren(button('返回對話',()=>close('talk')),node('p',error.message))
+    statusEl.textContent=error.message
     schedulePoll(true)
    }
   }
  }
- // Keep persistent top-bar shortcut inside legacy views so switching back is 1 click
- const navItems=[
-  {group:'工作區'},
-  {id:'conversation',label:'對話',action:()=>open()},
-  {id:'talk',label:'討論與檔案',action:()=>close('talk')},
-  {id:'agent8',label:'Terminal 與 Git',action:()=>close('agent8')},
-  {group:'研究與資源'},
-  {id:'studio',label:'研究任務',action:()=>close('studio')},
-  {id:'evidence',label:'審查與證據',action:()=>close('evidence')},
-  {id:'orchestrator16',label:'主機與資源',action:()=>close('orchestrator16')},
-  {id:'usage',label:'額度與用量',action:()=>close('usage')},
- ]
- const render=(data)=>{
+
+ const renderData=(data)=>{
   selected=data.project?.id||null
-  const status=node('span')
-  status.setAttribute('role','status')
-  status.className='dw-empty'
-  const topbar=node('div')
-  topbar.className='dw-topbar'
-  const leftBar=node('div')
-  leftBar.className='dw-topbar-left'
-  leftBar.append(node('strong',data.project?data.project.name:'DuoAI Workspace'))
+  // Topbar
+  topLeft.replaceChildren(node('strong',data.project?data.project.name:'DuoAI Workspace'))
   if(data.project){
    const b1=node('span',data.project.mode||'unknown');b1.className='dw-badge'
    const b2=node('span',data.project.owner||'unknown');b2.className='dw-badge'
-   leftBar.append(b1,b2)
+   topLeft.append(b1,b2)
   }
-  const rightBar=node('div')
-  rightBar.className='dw-topbar-right'
-  rightBar.append(status,button('重新整理',refresh),button(activityCollapsed?'展開活動':'收合活動',()=>{
+  const collapseBtn=button(activityCollapsed?'展開活動':'收合活動',()=>{
    activityCollapsed=!activityCollapsed
-   render(data)
-  }))
-  topbar.append(leftBar,rightBar)
+   shell.classList.toggle('dw-activity-collapsed',activityCollapsed)
+   collapseBtn.textContent=activityCollapsed?'展開活動':'收合活動'
+  })
+  topRight.replaceChildren(statusEl,button('重新整理',refresh),collapseBtn)
 
-  const shell=node('div')
-  shell.className='dw-shell'+(activityCollapsed?' dw-activity-collapsed':'')
-
-  // Left persistent navigation rail + project switcher
-  const rail=node('nav')
-  rail.className='dw-panel dw-rail'
-  rail.setAttribute('aria-label','主導覽')
+  // Left persistent rail (rebuild children in place; container stays mounted)
+  rail.replaceChildren()
   for(const item of navItems){
    if(item.group){
     const g=node('div',item.group);g.className='dw-rail-group';rail.append(g)
    }else{
-    const btn=button(item.label,item.action,'dw-nav-btn')
+    const btn=button(item.label,()=>navigate(item.id),'dw-nav-btn')
+    btn.dataset.dwNav=item.id
     if(item.id===activeView)btn.setAttribute('aria-current','page')
     rail.append(btn)
    }
   }
-  rail.append(node('hr'))
-  rail.lastChild.className='dw-divider'
+  const hr=node('hr');hr.className='dw-divider';rail.append(hr)
   const pGroup=node('div','專案');pGroup.className='dw-rail-group';rail.append(pGroup)
   const pList=node('div');pList.className='dw-proj-list'
   for(const project of data.projects){
-   const item=button(project.name,()=>{
-    selected=project.id;draft='';requestId=null;refresh()
-   },'dw-proj-btn')
+   const item=button(project.name,()=>{selected=project.id;draft='';requestId=null;refresh()},'dw-proj-btn')
    item.setAttribute('aria-pressed',String(project.id===selected))
    pList.append(item)
   }
   rail.append(pList)
-  const add=node('details')
-  add.append(node('summary','建立專案'))
+  const add=node('details');add.append(node('summary','建立專案'))
   const setup=node('form')
   const projectId=node('input');projectId.placeholder='專案識別碼';projectId.setAttribute('aria-label','專案識別碼');projectId.required=true
   const name=node('input');name.placeholder='專案名稱';name.setAttribute('aria-label','專案名稱');name.required=true
@@ -201,28 +237,24 @@ function initRuntimeWorkspace19(){
    try{
     selected=await local('runtime19',{action:'project',project_id:projectId.value,title:name.value,goal:goal.value,mode:mode.value})
     await refresh()
-   }catch(error){status.textContent=error.message;create.disabled=false}
+   }catch(error){statusEl.textContent=error.message;create.disabled=false}
   }
-  add.append(setup)
-  rail.append(add)
+  add.append(setup);rail.append(add)
 
-  // Center unified conversation workspace
-  const center=node('section')
-  center.className='dw-panel'
-  center.append(node('h2','對話與任務'))
+  // Central Conversation Pane
+  convPane.replaceChildren(node('h2','對話與任務'))
   if(data.project?.goal){
-   const g=node('p',data.project.goal);g.className='dw-empty';center.append(g)
+   const g=node('p',data.project.goal);g.className='dw-empty';convPane.append(g)
   }
   const openCreate=()=>{add.open=true;projectId.focus()}
   if(!data.project){
    const notice=node('div');notice.className='dw-notice'
    notice.append(node('strong','尚未選擇專案'),node('p','建立一個 Duo 管理的專案即可開始交付任務。'),button('建立可寫專案',openCreate))
-   center.append(notice)
+   convPane.append(notice)
   }else if(data.project.skills.includes('structured-analysis')){
    const form=node('form')
    const input=node('textarea',draft)
-   input.placeholder='描述你希望 Agent 完成的工作'
-   input.setAttribute('aria-label','Agent 指令')
+   input.placeholder='描述你希望 Agent 完成的工作';input.setAttribute('aria-label','Agent 指令')
    input.required=true;input.maxLength=6000
    input.oninput=()=>{draft=input.value;requestId=null}
    const mc=data.model_control||{}
@@ -270,9 +302,9 @@ function initRuntimeWorkspace19(){
       agent:agentSel.value||null,model:modelSel.value||null,effort:effortSel.value||null,
       execution_mode:execModeSel.value||'adaptive',request_id:requestId})
      draft='';requestId=null;await refresh()
-    }catch(error){status.textContent=error.message;send.disabled=false}
+    }catch(error){statusEl.textContent=error.message;send.disabled=false}
    }
-   center.append(form)
+   convPane.append(form)
    const adv=node('details');adv.append(node('summary','模型、額度與專案預設設定'))
    const advForm=node('form')
    const provBox=node('div');provBox.className='dw-controls'
@@ -298,10 +330,10 @@ function initRuntimeWorkspace19(){
      await local('runtime19',{action:'configure-models',project_id:data.project.id,agents:nextAgents,
       default_agent:agentSel.value||'',default_model:modelSel.value||'',
       default_effort:effortSel.value||'',execution_mode:execModeSel.value||'adaptive'})
-     status.textContent='已儲存模型設定';await refresh()
-    }catch(error){status.textContent=error.message;saveBtn.disabled=false}
+     statusEl.textContent='已儲存模型設定';await refresh()
+    }catch(error){statusEl.textContent=error.message;saveBtn.disabled=false}
    }
-   adv.append(advForm);center.append(adv)
+   adv.append(advForm);convPane.append(adv)
   }else{
    const notice=node('div');notice.className='dw-notice'
    const isReadOnly=data.project.mode==='read_only'
@@ -314,14 +346,11 @@ function initRuntimeWorkspace19(){
    actions.append(button('建立可寫專案',openCreate))
    const writable=data.projects.find(item=>item.skills.includes('structured-analysis'))
    if(writable)actions.append(button(`切換至 ${writable.name}`,()=>{selected=writable.id;draft='';requestId=null;refresh()}))
-   notice.append(actions);center.append(notice)
+   notice.append(actions);convPane.append(notice)
   }
 
-  // Right collapsible activity panel (use <section> so legacy zen15 aside drawer CSS never hides it)
-  const activity=node('section')
-  activity.className='dw-panel dw-activity'
-  activity.setAttribute('aria-label','執行活動')
-  activity.append(node('h2','執行活動'))
+  // Right Collapsible Activity Panel
+  activity.replaceChildren(node('h2','執行活動'))
   const mcQuota=(data.model_control?.quota)||{}
   if(mcQuota.available){
    const qLabels={o:'Codex',g:'Gemini',c:'Claude'}
@@ -348,7 +377,7 @@ function initRuntimeWorkspace19(){
      await local('runtime19',{action:'submit-tool',project_id:data.project.id,tool_id:choice.value,
       arguments:JSON.parse(args.value),request_id:toolRequestId||(toolRequestId=crypto.randomUUID())})
      await refresh()
-    }catch(error){status.textContent=error.message;run.disabled=false}
+    }catch(error){statusEl.textContent=error.message;run.disabled=false}
    }
    tools.append(toolForm);activity.append(tools)
   }
@@ -357,7 +386,7 @@ function initRuntimeWorkspace19(){
    msg.append(node('strong',task.role||task.skill||'Agent'))
    msg.append(node('p',task.prompt))
    if(task.result){msg.append(node('p',task.result.finding));msg.append(node('p',task.result.next_step))}
-   center.append(msg)
+   convPane.append(msg)
    const row=node('article')
    row.append(node('strong',[task.state,task.agent_id].filter(Boolean).join(' · ')))
    if(task.requested_model||task.requested_effort||task.execution_mode){
@@ -370,7 +399,7 @@ function initRuntimeWorkspace19(){
    if(task.session_id)row.append(node('small',task.session_id))
    const ctrl=(label,op)=>button(label,async()=>{
     try{await local('runtime19',{action:'control',project_id:data.project.id,task:task.task_id,operation:op});await refresh()}
-    catch(error){status.textContent=error.message}
+    catch(error){statusEl.textContent=error.message}
    })
    if(task.skill==='structured-analysis'){
     if(task.state==='BLOCKED_APPROVAL'&&task.approval_state==='PENDING')row.append(ctrl('核准','approve'))
@@ -384,14 +413,14 @@ function initRuntimeWorkspace19(){
     const files=[...(task.result.artifacts||[]),...(task.result.tool_receipt.result.evidence||[])]
     for(const file of files)proof.append(button(file.path,async()=>{
      try{const body=await local('runtime19',{action:'artifact',project_id:data.project.id,task:task.task_id,path:file.path});proof.append(node('pre',body.content))}
-     catch(error){status.textContent=error.message}
+     catch(error){statusEl.textContent=error.message}
     }))
     row.append(proof)
    }
    activity.append(row)
   }
   if(!data.tasks.length){
-   const ec=node('p','尚無任務或對話紀錄。');ec.className='dw-empty';center.append(ec)
+   const ec=node('p','尚無任務或對話紀錄。');ec.className='dw-empty';convPane.append(ec)
    const ea=node('p','目前無執行中或歷史任務。');ea.className='dw-empty';activity.append(ea)
   }
   const ranked=data.rankings||[]
@@ -403,11 +432,12 @@ function initRuntimeWorkspace19(){
   const details=node('details');details.append(node('summary','活動歷史'))
   for(const event of data.events)details.append(node('p',`${event.seq} · ${event.kind} · ${event.body.state||event.body.agent||''}`))
   activity.append(details)
-
-  shell.append(rail,center,activity)
-  section.replaceChildren(topbar,shell)
  }
- if(new URLSearchParams(location.search).get('runtime19')==='1')open()
+
+ // Always boot directly into the unified persistent shell (honoring #view= hash if present)
+ if(new URLSearchParams(location.search).get('runtime19')==='1'||readHashView()!=='conversation'){
+  navigate(readHashView(),{pushHistory:false})
+ }
 }
 
 initRuntimeWorkspace19()

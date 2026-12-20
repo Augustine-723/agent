@@ -219,9 +219,9 @@ async function start114(){
   else if(!book[current])selectTopic(Object.keys(book)[0])
  }
  const cycle=async()=>{
-  const inRuntime19=document.querySelector('main')?.dataset?.runtime19==='true'
-  if(!document.hidden&&!inRuntime19)await refresh114()
-  poll114=setTimeout(cycle,inRuntime19?10000:busyChat114()?850:3500)
+  const inConv=document.querySelector('main')?.dataset?.dwView==='conversation'
+  if(!document.hidden&&!inConv)await refresh114()
+  poll114=setTimeout(cycle,inConv?10000:busyChat114()?850:3500)
  }
  cycle()
  document.addEventListener('visibilitychange',()=>{
@@ -436,7 +436,7 @@ function initScheduler15(){
 
 function initOrchestrator16(){
  if(!shared114||el('orchestrator16View'))return
- const host=document.querySelector('main')
+ const host=document.querySelector('.dw-legacy-outlet .workspace')||document.querySelector('.layout .workspace')||document.querySelector('main')
  if(!host)return
  const existingTabs=['talk','evidence','library','experiment','tasks','usage','studio','agent8']
  const view=document.createElement('section')
