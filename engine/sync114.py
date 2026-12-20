@@ -36,6 +36,7 @@ def topic_body(value):
     pins = value.get('pins')
     body = {
         'title': text(value.get('title'), 200).strip() or '研究筆記',
+        'archived': bool(value.get('archived')),
         'rows': rows,
         'previous': text(value.get('previous'), 100_000),
         'objective': text(value.get('objective'), 1800),

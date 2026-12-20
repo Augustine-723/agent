@@ -21,6 +21,15 @@ class AdaptiveWorkflowTest(unittest.TestCase):
         temporary=self.enterContext(tempfile.TemporaryDirectory())
         self.root=Path(temporary).resolve()
         self.enterContext(patch.object(studio,'ROOT',self.root/'duo'))
+        self.enterContext(patch('usage.snapshot',return_value={
+            'at':time.time(),
+            'o':{'rows':[{'limitId':'codex','group':'codex','window':'5 h','left':80.0,'exhausted':False}]},
+            'g':{'rows':[
+                {'group':'Gemini Models','bucket':'gemini-5h','window':'5h','left':80.0,'exhausted':False},
+                {'group':'Claude and GPT models','bucket':'3p-5h','window':'5h','left':80.0,'exhausted':False},
+            ]},
+        }))
+        self.enterContext(patch('accounts.agy_models',return_value=['gemini-test']))
         Duo.initialize_runtime()
 
     def new_job(self):
@@ -40,6 +49,7 @@ class AdaptiveWorkflowTest(unittest.TestCase):
         self.assertEqual(invoke.call_args.args[1],'gpt-6.2-sol')
         self.assertEqual(invoke.call_args.kwargs['effort'],'low')
         self.assertEqual(self.state(key)['assistant']['model_route']['stage'],'plan')
+        self.enterContext(patch('accounts.agy_models',return_value=['gemini-test']))
         Duo.initialize_runtime()
         self.assertEqual(self.state(key)['state'],'queued')
         with patch('accounts.invoke',return_value=json.dumps({'action':'draft','reason':'撰寫','text':'摘要'})) as invoke:

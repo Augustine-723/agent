@@ -127,8 +127,18 @@ def api(d):
     with studio.db() as c:
         if action == 'topics':
             rows=c.execute('SELECT id FROM topics114 ORDER BY rowid')
-            return [{'id':key,'title':record['body']['title']} for (key,) in rows
-                    if (record:=sync114.read(c,key)).get('body')]
+            return [{
+                'id': key,
+                'title': record['body']['title'],
+                'revision': record['revision'],
+                'archived': bool(record['body'].get('archived')),
+                'updated_rows': len(record['body'].get('rows') or []),
+            } for (key,) in rows if (record:=sync114.read(c,key)).get('body')]
+        if action == 'get':
+            record = sync114.read(c, sync114.topic_id(d.get('id')))
+            if record['body'] is None:
+                raise ValueError('找不到對話')
+            return record
         if action == 'sync':
             key = d.get('topic')
             active = [row[0] for row in c.execute("SELECT topic FROM chat114 WHERE state IN ('queued','running','stopping')")]
