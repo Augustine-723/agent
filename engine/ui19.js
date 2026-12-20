@@ -23,185 +23,88 @@ function initRuntimeWorkspace19(){
  #runtime19View .dw-recent-btn{text-align:left!important;justify-content:flex-start!important}
 
  .dw-shell-wrap{display:grid;grid-template-rows:1fr;min-height:100vh}
- .dw-shell{
-  display:grid;grid-template-columns:14.5rem minmax(0,1fr) 18rem;
-  align-items:stretch;min-height:100vh
- }
+ .dw-shell{display:grid;grid-template-columns:14.5rem minmax(0,1fr) 18rem;align-items:stretch;min-height:100vh}
  .dw-shell.dw-activity-collapsed{grid-template-columns:14.5rem minmax(0,1fr)}
  .dw-shell.dw-activity-collapsed .dw-activity{display:none}
-
- // Activity collapsed by default
- .dw-rail{
-  background:var(--subtle);border-right:1px solid var(--line);
-  padding:.9rem .7rem;display:flex;flex-direction:column;gap:.25rem;min-width:0;
-  position:sticky;top:0;height:100vh;box-sizing:border-box;overflow-y:auto
- }
+ .dw-rail{background:var(--subtle);border-right:1px solid var(--line);padding:.9rem .7rem;display:flex;flex-direction:column;gap:.25rem;min-width:0;position:sticky;top:0;height:100vh;box-sizing:border-box;overflow-y:auto}
  .dw-brand-row{display:flex;align-items:center;justify-content:space-between;padding:.1rem .35rem .55rem}
- .dw-brand{font-size:1.25rem;font-weight:750;letter-spacing:-.02em;color:var(--ink)}
- .dw-proj-select-wrap{padding:0 .1rem .35rem}
- .dw-proj-select{
-  width:100%;box-sizing:border-box;padding:.45rem .6rem;margin:0;
-  border:1px solid var(--line);border-radius:8px;background:var(--paper);
-  color:var(--ink);font-size:.82rem;font-weight:500;cursor:pointer
- }
- .dw-new-chat{
-  width:100%;display:flex;align-items:center;gap:.45rem;
-  text-align:left!important;padding:.45rem .55rem;margin:.1rem 0 .4rem;
-  border:0!important;border-radius:7px;background:transparent;
-  color:var(--ink);font-size:.86rem;font-weight:600;cursor:pointer;box-shadow:none!important
- }
+ .dw-brand{font-size:1.25rem;font-weight:750;letter-spacing:-.02em}
+ .dw-new-chat{width:100%;display:flex;align-items:center;gap:.45rem;text-align:left!important;padding:.45rem .55rem;margin:.1rem 0 .4rem;border:0!important;border-radius:7px;background:transparent;color:var(--ink);font-size:.86rem;font-weight:600;cursor:pointer;box-shadow:none!important}
  .dw-new-chat:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
- .dw-rail-group{
-  font-size:.7rem;font-weight:600;letter-spacing:.03em;
-  color:var(--muted);padding:.7rem .55rem .25rem;text-align:left!important
- }
- .dw-nav-btn{
-  width:100%;display:flex;align-items:center;gap:.55rem;
-  text-align:left!important;padding:.46rem .58rem;border-radius:7px;border:0!important;box-shadow:none!important;
-  background:transparent;color:var(--ink);font-size:.85rem;font-weight:450;cursor:pointer;margin:0
- }
+ .dw-rail-group{font-size:.7rem;font-weight:600;letter-spacing:.03em;color:var(--muted);padding:.7rem .55rem .25rem;text-align:left!important}
+ .dw-nav-btn{width:100%;display:flex;align-items:center;gap:.55rem;text-align:left!important;padding:.46rem .58rem;border-radius:7px;border:0!important;box-shadow:none!important;background:transparent;color:var(--ink);font-size:.85rem;font-weight:450;cursor:pointer;margin:0}
  .dw-nav-btn:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
  .dw-nav-btn[aria-current="page"]{background:var(--paper)!important;color:var(--ink)!important;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.04)!important}
- .dw-nav-btn:focus-visible,.dw-new-chat:focus-visible,.dw-proj-select:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+ .dw-nav-btn:focus-visible,.dw-new-chat:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
  .dw-nav-ico{width:1rem;text-align:center;font-size:.9rem;opacity:.8;flex:0 0 1rem}
  .dw-recent-list{display:flex;flex-direction:column;gap:1px}
  .dw-recent-row{display:flex;align-items:center;gap:2px;position:relative;border-radius:6px}
  .dw-recent-row:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
- .dw-recent-btn{
-  flex:1 1 auto;min-width:0;text-align:left!important;padding:.34rem .45rem;border:0!important;border-radius:6px;
-  background:transparent!important;color:var(--ink);font-size:.82rem;cursor:pointer;margin:0;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none!important
- }
- .dw-recent-more{
-  flex:0 0 1.65rem;width:1.65rem;height:1.65rem;border:0!important;border-radius:5px;padding:0;margin:0;
-  background:transparent!important;color:var(--muted);cursor:pointer;font-size:.95rem;
-  display:inline-grid;place-items:center;box-shadow:none!important
- }
+ .dw-recent-btn{flex:1 1 auto;min-width:0;text-align:left!important;padding:.34rem .45rem;border:0!important;border-radius:6px;background:transparent!important;color:var(--ink);font-size:.82rem;cursor:pointer;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none!important}
+ .dw-recent-more{flex:0 0 1.65rem;width:1.65rem;height:1.65rem;border:0!important;border-radius:5px;padding:0;margin:0;background:transparent!important;color:var(--muted);cursor:pointer;font-size:.95rem;display:inline-grid;place-items:center;box-shadow:none!important}
  .dw-recent-more:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)!important}
- .dw-recent-menu{
-  position:absolute;right:0;top:100%;z-index:40;min-width:8.5rem;padding:.25rem;
-  background:var(--paper);border:1px solid var(--line);border-radius:8px;
-  box-shadow:0 8px 24px rgba(15,23,42,.12);display:grid;gap:1px
- }
- .dw-recent-menu button{
-  width:100%;text-align:left!important;padding:.36rem .55rem;border:0!important;border-radius:5px;
-  background:transparent!important;color:var(--ink);font-size:.8rem;cursor:pointer;margin:0;box-shadow:none!important
- }
+ .dw-recent-menu{position:absolute;right:0;top:100%;z-index:40;min-width:8.5rem;padding:.25rem;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.12);display:grid;gap:1px}
+ .dw-recent-menu button{width:100%;text-align:left!important;padding:.36rem .55rem;border:0!important;border-radius:5px;background:transparent!important;color:var(--ink);font-size:.8rem;cursor:pointer;margin:0;box-shadow:none!important}
  .dw-recent-menu button:hover{background:var(--subtle)!important}
  .dw-recent-menu button.dw-danger{color:var(--danger)!important}
  .dw-attach-bar{display:flex;flex-wrap:wrap;gap:.35rem;padding:0 .15rem}
- .dw-attach-chip{
-  display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .5rem;
-  border:1px solid var(--line);border-radius:999px;background:var(--subtle);
-  font-family:var(--font-mono);font-size:.72rem;color:var(--ink)
- }
+ .dw-attach-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .5rem;border:1px solid var(--line);border-radius:999px;background:var(--subtle);font-family:var(--font-mono);font-size:.72rem}
  .dw-attach-chip button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0;margin:0;font-size:.82rem;line-height:1}
- .dw-state-chip{
-  display:inline-flex;align-items:center;gap:.4rem;padding:.26rem .65rem;
-  border:1px solid var(--line);border-radius:999px;background:var(--subtle);
-  font-family:var(--font-mono);font-size:.74rem;color:var(--ink);width:fit-content
- }
+ .dw-state-chip{display:inline-flex;align-items:center;gap:.4rem;padding:.26rem .65rem;border:1px solid var(--line);border-radius:999px;background:var(--subtle);font-family:var(--font-mono);font-size:.74rem;width:fit-content}
  .dw-state-chip[data-state="error"]{border-color:var(--danger);color:var(--danger)}
- .dw-state-chip[data-state="done"]{border-color:var(--ok);color:var(--ok)}
- .dw-search-box{
-  width:100%;box-sizing:border-box;padding:.36rem .55rem;margin:0 0 .35rem;
-  border:0;border-radius:7px;background:transparent;color:var(--ink);font-size:.84rem;outline:none
- }
+ .dw-progress-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+ .dw-collab-item{border-top:1px solid var(--line);padding:.4rem 0;font-size:.74rem}
+ .dw-collab-item pre{margin:.2rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font-mono);font-size:.71rem;max-height:14rem;overflow:auto}
+ .dw-search-box{width:100%;box-sizing:border-box;padding:.36rem .55rem;margin:0 0 .35rem;border:0;border-radius:7px;background:transparent;color:var(--ink);font-size:.84rem;outline:none}
  .dw-search-box:focus{background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
  .dw-divider{border:0;border-top:1px solid var(--line);margin:.55rem .35rem}
  .dw-rail-spacer{flex:1 1 auto}
-
- /* Right main column with ultra-clean minimal header */
  .dw-main-col{min-width:0;display:grid;grid-template-rows:3rem minmax(0,1fr);background:var(--page)}
- .dw-topbar{
-  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem;
-  height:3rem;padding:0 1.25rem!important;margin:0!important;
-  background:var(--page)!important;border:0!important;border-bottom:1px solid transparent!important;
-  border-radius:0!important;box-sizing:border-box;position:sticky;top:0;z-index:20
- }
+ .dw-topbar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:.65rem;height:3rem;padding:0 1.25rem!important;margin:0!important;background:var(--page)!important;border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;box-sizing:border-box;position:sticky;top:0;z-index:20}
  .dw-topbar-left{display:flex;align-items:center;gap:.55rem;min-width:0}
- .dw-topbar-title{font-size:.84rem;font-weight:500;color:var(--muted);white-space:nowrap}
- .dw-topbar-scope{font-family:var(--font-mono);font-size:.7rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .dw-topbar-right{display:flex;align-items:center;gap:.4rem;flex:0 0 auto}
- .dw-icon-btn{
-  width:2rem;height:2rem;display:inline-grid;place-items:center;padding:0;margin:0;
-  border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:.95rem
- }
+ .dw-icon-btn{width:2rem;height:2rem;display:inline-grid;place-items:center;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:.95rem}
  .dw-icon-btn:hover{background:var(--subtle);color:var(--ink)}
  .dw-icon-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
  .dw-mobile-menu-btn{display:none}
  .dw-dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:0 0 6px;background:var(--muted)}
- .dw-dot.ok{background:var(--ok)}
- .dw-dot.ro{background:var(--warn)}
- .dw-dot.err{background:var(--danger)}
- .dw-dot.pulse{background:var(--accent)}
+ .dw-dot.ok{background:var(--ok)}.dw-dot.err{background:var(--danger)}.dw-dot.pulse{background:var(--accent)}
 
  .dw-outlet{min-width:0;display:flex;flex-direction:column;background:var(--page)}
-
- /* Serene Hero & Composer matching reference layout */
  .dw-conversation{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:calc(100vh - 3rem)}
  .dw-hero-center{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding:2rem 1.5rem 6rem;max-width:740px;width:100%;margin:0 auto;box-sizing:border-box;gap:1.25rem
  }
- .dw-hero-spark{font-size:1.75rem;color:var(--ink);opacity:.78;line-height:1}
  .dw-hero-title{margin:0;font-size:1.85rem;font-weight:700;letter-spacing:-.025em;color:var(--ink);text-align:center}
- .dw-hero-sub{margin:-.7rem 0 0;font-size:.92rem;color:var(--muted);text-align:center}
- .dw-composer-card{
-  width:100%;max-width:700px;background:var(--paper);border:1px solid var(--line);
-  border-radius:16px;padding:.75rem .85rem .6rem;box-sizing:border-box;
-  box-shadow:0 2px 12px rgba(15,23,42,.04);display:grid;gap:.55rem
- }
+ .dw-composer-card{width:100%;max-width:700px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:.75rem .85rem .6rem;box-sizing:border-box;box-shadow:0 2px 12px rgba(15,23,42,.04);display:grid;gap:.55rem}
  .dw-composer-card:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:0 0 0 2px var(--tint)}
- .dw-composer-card textarea{
-  width:100%;box-sizing:border-box;min-height:2.6rem;max-height:12rem;resize:vertical;
-  border:0;background:transparent;color:var(--ink);font-family:var(--font-sans);
-  font-size:.94rem;line-height:1.5;padding:.2rem .25rem;margin:0;outline:none
- }
+ .dw-composer-card textarea{width:100%;box-sizing:border-box;min-height:2.6rem;max-height:12rem;resize:vertical;border:0;background:transparent;color:var(--ink);font-family:var(--font-sans);font-size:.94rem;line-height:1.5;padding:.2rem .25rem;margin:0;outline:none}
  .dw-composer-foot{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
  .dw-composer-tools{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
- .dw-pill-btn{
-  border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:500;
-  padding:.28rem .5rem;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;margin:0
- }
+ .dw-pill-btn{border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:500;padding:.28rem .5rem;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;margin:0}
  .dw-pill-btn:hover{background:var(--subtle);color:var(--ink)}
- .dw-composer-select{
-  border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:500;
-  padding:.25rem .4rem;border-radius:6px;cursor:pointer;margin:0
- }
+ .dw-composer-select{border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:500;padding:.25rem .4rem;border-radius:6px;cursor:pointer;margin:0}
  .dw-composer-select:hover{background:var(--subtle);color:var(--ink)}
- .dw-send-circle{
-  width:2rem;height:2rem;border-radius:999px;border:0;padding:0;margin:0;
-  background:var(--ink);color:var(--page);font-size:1rem;font-weight:700;
-  display:inline-grid;place-items:center;cursor:pointer;flex:0 0 2rem
- }
+ .dw-send-circle{width:2rem;height:2rem;border-radius:999px;border:0;padding:0;margin:0;background:var(--ink);color:var(--page);font-size:1rem;font-weight:700;display:inline-grid;place-items:center;cursor:pointer;flex:0 0 2rem}
  .dw-send-circle:disabled{opacity:.38;cursor:not-allowed}
 
- /* Active conversation thread + artifact-first cards */
  .dw-conv-scroll{padding:1rem 1.75rem 1.25rem;overflow-y:auto}
  .dw-measure{max-width:740px;margin:0 auto;display:flex;flex-direction:column;gap:1.1rem}
  .dw-dock{border-top:1px solid var(--line);background:var(--page);padding:.75rem 1.75rem 1.1rem;display:flex;justify-content:center}
- .dw-msg-user{
-  align-self:flex-end;max-width:82%;padding:.62rem .9rem;
-  background:var(--subtle);border-radius:14px 14px 4px 14px;
-  font-size:.9rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere
- }
+ .dw-msg-user{align-self:flex-end;max-width:82%;padding:.62rem .9rem;background:var(--subtle);border-radius:14px 14px 4px 14px;font-size:.9rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
  .dw-msg-agent{display:grid;gap:.45rem;overflow-wrap:anywhere}
  .dw-msg-head{display:flex;align-items:center;gap:.45rem;font-family:var(--font-mono);font-size:.72rem;color:var(--muted)}
- .dw-msg-agent p{margin:0;font-size:.91rem;line-height:1.65;color:var(--ink);white-space:pre-wrap}
+ .dw-msg-agent p{margin:0;font-size:.91rem;line-height:1.65;white-space:pre-wrap}
  .dw-artifact-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:.5rem;margin-top:.2rem}
- .dw-artifact-card{
-  display:grid;gap:.2rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:8px;
-  background:var(--paper);text-align:left;cursor:pointer;margin:0;color:var(--ink)
- }
+ .dw-artifact-card{display:grid;gap:.2rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--paper);text-align:left;cursor:pointer;margin:0;color:var(--ink)}
  .dw-artifact-card:hover{border-color:var(--accent)}
  .dw-artifact-card strong{font-size:.78rem;font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .dw-artifact-card small{font-size:.69rem;color:var(--muted)}
 
- /* Shared semantic views */
  .dw-sem-view{padding:1.25rem 1.75rem 2.5rem;display:grid;gap:1.15rem;min-width:0;max-width:100%;box-sizing:border-box;align-content:start}
  .dw-sem-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding-bottom:.65rem;border-bottom:1px solid var(--line)}
- .dw-sem-head h1{margin:0;font-size:1.3rem;font-weight:700;letter-spacing:-.015em;color:var(--ink)}
+ .dw-sem-head h1{margin:0;font-size:1.3rem;font-weight:700;letter-spacing:-.015em}
  .dw-sem-sub{font-family:var(--font-mono);font-size:.73rem;color:var(--muted)}
  .dw-sem-sec{display:grid;gap:.5rem;min-width:0}
  .dw-sem-sec-title{margin:0;font-size:.72rem;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
@@ -209,41 +112,23 @@ function initRuntimeWorkspace19(){
  .dw-kv-wide{display:grid;grid-template-columns:10rem minmax(0,1fr);gap:.75rem;padding:.55rem 0;border-bottom:1px solid var(--line);font-size:.84rem;align-items:center}
  .dw-kv-wide>span:first-child{color:var(--muted)}
  .dw-notice{border-left:3px solid var(--warn);background:var(--subtle);padding:.75rem .95rem;border-radius:0 6px 6px 0;max-width:700px;width:100%;box-sizing:border-box}
- .dw-notice strong{display:block;font-size:.86rem;margin-bottom:.18rem;color:var(--ink)}
+ .dw-notice strong{display:block;font-size:.86rem;margin-bottom:.18rem}
  .dw-notice p{margin:.1rem 0 .45rem;font-size:.82rem;color:var(--muted);line-height:1.5}
- .dw-ghost{
-  margin:0;padding:.28rem .65rem;border:1px solid var(--line);border-radius:6px;
-  background:transparent;color:var(--ink);font-size:.78rem;font-weight:500;cursor:pointer;white-space:nowrap
- }
+ .dw-ghost{margin:0;padding:.28rem .65rem;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);font-size:.78rem;font-weight:500;cursor:pointer;white-space:nowrap}
  .dw-ghost:hover{background:var(--subtle)}
- .dw-pre{
-  margin:0;padding:.75rem .85rem;background:var(--subtle);border:1px solid var(--line);border-radius:6px;
-  font-family:var(--font-mono);font-size:.75rem;line-height:1.5;color:var(--ink);
-  white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;font-variant-numeric:tabular-nums
- }
+ .dw-pre{margin:0;padding:.75rem .85rem;background:var(--subtle);border:1px solid var(--line);border-radius:6px;font-family:var(--font-mono);font-size:.75rem;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;font-variant-numeric:tabular-nums}
  .dw-subtabs{display:flex;gap:.25rem;border-bottom:1px solid var(--line);padding-bottom:.4rem;margin-bottom:.85rem}
- .dw-subtab{
-  border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:550;
-  padding:.32rem .75rem;border-radius:6px;cursor:pointer;margin:0
- }
+ .dw-subtab{border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:550;padding:.32rem .75rem;border-radius:6px;cursor:pointer;margin:0}
  .dw-subtab:hover{background:var(--subtle);color:var(--ink)}
  .dw-subtab[aria-pressed="true"]{background:var(--tint);color:var(--accent);font-weight:600}
  .dw-lifecycle{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-family:var(--font-mono);font-size:.78rem}
  .dw-stage-pill{padding:.22rem .6rem;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink)}
 
- /* Legacy outlet */
  .dw-legacy-outlet{min-width:0;width:100%;padding:1rem 1.6rem 2.2rem;box-sizing:border-box;overflow-x:auto}
  .dw-legacy-outlet .workspace{margin:0;padding:0;max-width:100%!important;width:100%}
  .dw-legacy-outlet .card,.dw-legacy-outlet .panel{box-shadow:none!important;border-radius:6px!important;border-color:var(--line)!important}
- main[data-runtime19] .zen-back-btn15,
- main[data-runtime19] .orch16-modes,
- main[data-runtime19] #flow128,
- main[data-runtime19] #heading,
- main[data-runtime19] #printTitle,
- main[data-runtime19] #managementStatus,
- main[data-runtime19] .workspace > .chips{display:none!important}
+ main[data-runtime19] .zen-back-btn15,main[data-runtime19] .orch16-modes,main[data-runtime19] #flow128,main[data-runtime19] #heading,main[data-runtime19] #printTitle,main[data-runtime19] #managementStatus,main[data-runtime19] .workspace > .chips{display:none!important}
 
- /* Contextual Activity panel (collapsed by default!) */
  .dw-activity{position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column}
  .dw-kv-h{padding:.55rem .85rem;font-size:.66rem;font-weight:650;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--line);background:var(--page)}
  .dw-kv{display:grid;grid-template-columns:5.25rem minmax(0,1fr);gap:.45rem;padding:.38rem .85rem;border-bottom:1px solid var(--line);font-size:.76rem;align-items:center}
@@ -254,8 +139,6 @@ function initRuntimeWorkspace19(){
  .dw-task-row strong{display:flex;align-items:center;gap:.35rem;font-family:var(--font-mono);font-size:.73rem;font-weight:600;color:var(--ink)}
  .dw-task-row small{font-family:var(--font-mono);font-size:.69rem;color:var(--muted);overflow-wrap:anywhere}
  .dw-task-row p{margin:0;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
- .dw-task-actions{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.2rem}
- .dw-task-actions button{margin:0;padding:.18rem .48rem;font-size:.72rem;border-radius:4px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
  .dw-empty{color:var(--muted);font-size:.8rem;margin:0}
  .dw-empty-pad{padding:.7rem .85rem}
 
@@ -279,7 +162,6 @@ function initRuntimeWorkspace19(){
   .dw-mobile-menu-btn{display:inline-grid}
   .dw-hero-center{padding:1.5rem 1rem 3rem}
   .dw-sem-view,.dw-legacy-outlet{padding:.85rem .85rem 1.8rem}
-  .dw-topbar-scope{display:none}
  }
  `
  document.head.append(style)
@@ -308,7 +190,6 @@ function initRuntimeWorkspace19(){
  wrap.append(shell)
  section.append(wrap)
 
- // Command palette (<dialog>)
  const cmdDialog=node('dialog');cmdDialog.className='dw-cmdk';cmdDialog.setAttribute('aria-label','指令面板')
  const cmdWrap=node('div');cmdWrap.className='dw-cmdk-in'
  const cmdInput=node('input');cmdInput.type='search';cmdInput.placeholder='跳至視圖、專案或指令…';cmdInput.setAttribute('aria-label','搜尋指令')
@@ -326,6 +207,11 @@ function initRuntimeWorkspace19(){
  let activeChatTopic=null
  let activeChatJob=null
  let chatPollTimer=null
+ let chatMountedId=null
+ let chatRefs=null
+ let chatLoadedRec=null
+ let chatFetchingId=null
+ let chatLastJobState=null
  let submitting=false
  let attachments=[]
  let draft=''
@@ -342,46 +228,13 @@ function initRuntimeWorkspace19(){
  let cmdItems=[]
  let cmdIndex=0
 
- // Simplified 7-item Autonomous Agent Navigation
  const CANONICAL_VIEWS=['conversation','tasks','research','knowledge','resources','evolution','settings']
- const VIEW_ALIASES={
-  talk:'conversation',
-  files:'tasks',
-  terminal:'tasks',
-  agent8:'tasks',
-  git:'evolution',
-  studio:'research',
-  experiment:'research',
-  evidence:'research',
-  library:'knowledge',
-  hosts:'resources',
-  orchestrator16:'resources',
-  models:'resources',
-  usage:'resources',
- }
- const readHashView=()=>{
-  const m=/^#view=([a-z0-9]+)$/.exec(location.hash)
-  if(!m)return 'conversation'
-  const raw=m[1]
-  if(raw==='experiment')researchSub='experiment'
-  if(raw==='evidence')researchSub='evidence'
-  if(raw==='studio')researchSub='studio'
-  if(raw==='models'||raw==='usage')resourcesSub='models'
-  if(raw==='hosts'||raw==='orchestrator16')resourcesSub='hosts'
-  return CANONICAL_VIEWS.includes(raw)?raw:(VIEW_ALIASES[raw]||'conversation')
- }
+ const VIEW_ALIASES={talk:'conversation',files:'tasks',terminal:'tasks',agent8:'tasks',git:'evolution',studio:'research',experiment:'research',evidence:'research',library:'knowledge',hosts:'resources',orchestrator16:'resources',models:'resources',usage:'resources'}
+ const syncSub=(r)=>{if(r==='experiment'||r==='evidence'||r==='studio')researchSub=r;if(r==='models'||r==='usage')resourcesSub='models';if(r==='hosts'||r==='orchestrator16')resourcesSub='hosts'}
+ const readHashView=()=>{const m=/^#view=([a-z0-9]+)$/.exec(location.hash);if(!m)return 'conversation';syncSub(m[1]);return CANONICAL_VIEWS.includes(m[1])?m[1]:(VIEW_ALIASES[m[1]]||'conversation')}
 
- const wsItems=[
-  {id:'conversation',label:'對話',ico:'○'},
-  {id:'tasks',label:'任務',ico:'≡'},
-  {id:'research',label:'研究與實驗',ico:'Δ'},
-  {id:'knowledge',label:'知識與記憶',ico:'◈'},
- ]
- const sysItems=[
-  {id:'resources',label:'資源與額度',ico:'▤'},
-  {id:'evolution',label:'系統演進',ico:'⑂'},
-  {id:'settings',label:'設定',ico:'⚙'},
- ]
+ const wsItems=[{id:'conversation',label:'對話',ico:'○'},{id:'tasks',label:'任務',ico:'≡'},{id:'research',label:'研究與實驗',ico:'Δ'},{id:'knowledge',label:'知識與記憶',ico:'◈'}]
+ const sysItems=[{id:'resources',label:'資源與額度',ico:'▤'},{id:'evolution',label:'系統演進',ico:'⑂'},{id:'settings',label:'設定',ico:'⚙'}]
 
  const launch=button('工作區',()=>navigate('conversation'),'runtime19-launch')
  main.querySelector('header')?.append(launch)
@@ -404,32 +257,22 @@ function initRuntimeWorkspace19(){
   activityCollapsed=!activityCollapsed
   try{localStorage.setItem('duo.activity.open',activityCollapsed?'0':'1')}catch{}
   shell.classList.toggle('dw-activity-collapsed',activityCollapsed)
+  if(!activityCollapsed&&lastData)renderActivity(lastData)
   renderTopbar()
  }
 
- const buildCmdEntries=()=>{
-  const entries=[]
-  for(const item of [...wsItems,...sysItems])entries.push({label:item.label,meta:'視圖',run:()=>navigate(item.id)})
-  for(const p of (lastData?.projects||[]))entries.push({label:`切換專案：${p.name}`,meta:p.mode==='read_only'?'RO':'Auto',run:()=>{selected=p.id;draft='';requestId=null;navigate('conversation')}})
-  entries.push(
-   {label:'新對話',meta:'動作',run:()=>{draft='';requestId=null;navigate('conversation')}},
-   {label:'切換深淺主題',meta:'外觀',run:toggleTheme},
-   {label:activityCollapsed?'展開活動面板':'收合活動面板',meta:'版面',run:toggleActivity},
-  )
-  return entries
- }
+ const buildCmdEntries=()=>[
+  ...[...wsItems,...sysItems].map(i=>({label:i.label,meta:'視圖',run:()=>navigate(i.id)})),
+  ...(lastData?.projects||[]).map(p=>({label:`切換專案：${p.name}`,meta:p.mode==='read_only'?'RO':'Auto',run:()=>{selected=p.id;draft='';requestId=null;navigate('conversation')}})),
+  {label:'新對話',meta:'動作',run:()=>{draft='';requestId=null;navigate('conversation')}},
+  {label:'切換深淺主題',meta:'外觀',run:toggleTheme},
+  {label:activityCollapsed?'展開活動面板':'收合活動面板',meta:'版面',run:toggleActivity}]
  const renderCmdList=()=>{
   const q=cmdInput.value.trim().toLowerCase()
   cmdItems=buildCmdEntries().filter(e=>!q||e.label.toLowerCase().includes(q)||e.meta.toLowerCase().includes(q))
-  cmdIndex=Math.min(cmdIndex,Math.max(0,cmdItems.length-1))
-  cmdList.replaceChildren()
+  cmdIndex=Math.min(cmdIndex,Math.max(0,cmdItems.length-1));cmdList.replaceChildren()
   if(!cmdItems.length){const e=node('p','無符合指令');e.className='dw-empty dw-empty-pad';cmdList.append(e);return}
-  cmdItems.forEach((it,i)=>{
-   const row=button('',()=>{cmdDialog.close();it.run()},'dw-cmdk-item')
-   row.dataset.active=String(i===cmdIndex)
-   row.append(node('span',it.label),node('small',it.meta))
-   cmdList.append(row)
-  })
+  cmdItems.forEach((it,i)=>{const r=button('',()=>{cmdDialog.close();it.run()},'dw-cmdk-item');r.dataset.active=String(i===cmdIndex);r.append(node('span',it.label),node('small',it.meta));cmdList.append(r)})
  }
  const openCmdPalette=()=>{
   cmdInput.value='';cmdIndex=0;renderCmdList()
@@ -458,23 +301,78 @@ function initRuntimeWorkspace19(){
   const menuBtn=button('☰',()=>{navOpen=!navOpen;shell.classList.toggle('dw-nav-open',navOpen)},'dw-icon-btn dw-mobile-menu-btn')
   menuBtn.setAttribute('aria-label','切換選單')
   const hasActive=Boolean(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state))||(lastData?.tasks||[]).some(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state))
-  const actBtn=button('◫',toggleActivity,'dw-icon-btn')
-  actBtn.setAttribute('aria-label',activityCollapsed?'展開活動與產物':'收合活動與產物')
-  actBtn.title=activityCollapsed?'展開活動與產物':'收合活動與產物'
+  const actBtn=button('◫',toggleActivity,'dw-icon-btn'),al=activityCollapsed?'展開活動與產物':'收合活動與產物'
+  actBtn.setAttribute('aria-label',al);actBtn.title=al
   if(hasActive)actBtn.style.color='var(--accent)'
   topLeft.replaceChildren(menuBtn)
   topRight.replaceChildren(actBtn)
  }
 
- const CHAT_STATE_LABEL={
-  sending:'Sending · 送出中…',
-  queued:'Queued · 已接受，排隊等待模型',
-  running:'Executing · 模型執行中…',
-  stopping:'Cancelling · 正在停止…',
-  done:'Completed · 已完成',
-  stopped:'Cancelled · 已停止',
-  error:'Failed · 執行失敗',
-  interrupted:'Waiting · 服務曾重啟',
+ const chatStageText=(j)=>{
+  if(!j)return ''
+  const st=j.state||'queued',s=String(j.stage||'')
+  const map={queued:'排隊分析中',stopping:'正在停止',interrupted:'服務曾重啟',error:j.error||j.hint||'執行失敗'}
+  if(map[st])return map[st]
+  if(s.includes('互評')||s.includes('審查'))return '審查方案中'
+  if(s.includes('結論')||s.includes('綜合'))return '整理結論中'
+  if(s.includes('規劃'))return '設計方案中'
+  if(s.includes('額度'))return '等待額度'
+  if(s.includes('獨立分析'))return '獨立分析中'
+  return j.hint||'執行中'
+ }
+ const isNearBottom=()=>{
+  const el=document.scrollingElement||document.documentElement
+  return el.scrollHeight-el.scrollTop-el.clientHeight<90
+ }
+ const updateChatProgress=()=>{
+  if(!chatRefs)return
+  const j=activeChatJob,st=j?.state||''
+  const show=['queued','running','stopping','interrupted','error'].includes(st)||(!j&&!!statusMsg)
+  chatRefs.progressRow.hidden=!show
+  if(!show)return
+  const txt=j?chatStageText(j):statusMsg
+  const ns=st||'error'
+  if(chatRefs.chip.dataset.state!==ns)chatRefs.chip.dataset.state=ns
+  chatRefs.dot.className=`dw-dot ${ns==='error'?'err':'pulse'}`
+  if(chatRefs.chipText.textContent!==txt)chatRefs.chipText.textContent=txt
+  chatRefs.stopBtn.hidden=!['queued','running'].includes(st)
+ }
+ const renderChatRows=(rec)=>{
+  if(!chatRefs||!rec)return
+  const stick=isNearBottom(),el=document.scrollingElement||document.documentElement,prevTop=el.scrollTop
+  const rows=rec.body?.rows||[],visible=[]
+  let lastUser=''
+  for(const row of rows){
+   const lbl=String(row[0]||''),txt=String(row[1]||''),role=String(row[2]||'')
+   const isFinal=lbl.includes('綜合結論')||txt.startsWith('## 【共識】')
+   if((role==='s'||lbl==='研究問題')&&!isFinal){if(txt===lastUser)continue;lastUser=txt;visible.push(['dw-msg-user',txt])}
+   else if(isFinal)visible.push(['dw-msg-agent',txt])
+  }
+  if(!visible.length&&rows.length){const l=rows[rows.length-1];visible.push([l[2]==='s'?'dw-msg-user':'dw-msg-agent',String(l[1]||'')])}
+  const frag=document.createDocumentFragment()
+  for(const [cls,txt] of visible){const m=node('div',txt);m.className=cls;frag.append(m)}
+  if(!activeChatJob&&rows.length===1){
+   const w=node('div','尚未派發後台執行工作。');w.className='dw-notice'
+   const rb=button('立即派發',async()=>{
+    rb.disabled=true
+    try{activeChatJob=await local('chat114',{action:'submit',id:'j-'+crypto.randomUUID().slice(0,12),topic:activeChatTopic,question:rows[0][1],models:{o:'gpt-6.2-sol',g:'gemini-4-neon-high'},judge:'o',rounds:1,plan:false,early:false,style:'adaptive',evidence:'',excerpt:''});updateChatProgress();syncActiveChatJob(activeChatTopic)}
+    catch(e){rb.disabled=false;statusMsg=e.message;updateChatProgress()}
+   },'dw-ghost')
+   w.append(rb);frag.append(w)
+  }
+  chatRefs.thread.replaceChildren(frag)
+  el.scrollTop=stick?el.scrollHeight:prevTop
+ }
+ const fetchChatRecord=async(tid,force=false)=>{
+  if(!tid||chatFetchingId===tid)return
+  if(!force&&chatLoadedRec&&chatLoadedRec.id===tid)return
+  chatFetchingId=tid
+  try{
+   const rec=await local('chat114',{action:'get',id:tid})
+   if(activeChatTopic!==tid)return
+   chatLoadedRec={id:tid,rec}
+   renderChatRows(rec)
+  }catch{}finally{if(chatFetchingId===tid)chatFetchingId=null}
  }
  const stopChatPoll=()=>{if(chatPollTimer){clearTimeout(chatPollTimer);chatPollTimer=null}}
  const syncActiveChatJob=async(tid)=>{
@@ -483,60 +381,55 @@ function initRuntimeWorkspace19(){
   try{
    const res=await local('chat114',{action:'sync',topic:tid,known:{}})
    if(activeChatTopic!==tid)return
+   const prevState=chatLastJobState
    activeChatJob=res?.chat||null
+   chatLastJobState=activeChatJob?.state||null
+   if(chatMountedId!==tid||!chatRefs)renderConversation(lastData)
+   else updateChatProgress()
    renderTopbar()
-   renderConversation(lastData)
+   if(prevState&&prevState!==chatLastJobState&&['done','stopped','error'].includes(chatLastJobState)){
+    await fetchChatRecord(tid,true)
+    if(!activityCollapsed&&lastData)renderActivity(lastData)
+   }else if(!chatLoadedRec||chatLoadedRec.id!==tid){
+    fetchChatRecord(tid,false)
+   }
    if(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state)){
     chatPollTimer=setTimeout(()=>syncActiveChatJob(tid),2500)
    }
   }catch{}
  }
 
- // Render artifact-first list (max 4 shown by default, expandable for additional artifacts!)
  const renderArtifacts=(task,projId)=>{
   const files=[...(task.result?.artifacts||[]),...(task.result?.tool_receipt?.result?.evidence||[])]
   if(!files.length)return null
-  const wrap=node('div')
-  const grid=node('div');grid.className='dw-artifact-grid'
-  const previewWrap=node('div');previewWrap.hidden=true;previewWrap.style.marginTop='0.4rem'
-  const previewHead=node('div');previewHead.style.display='flex';previewHead.style.alignItems='center';previewHead.style.justifyContent='space-between';previewHead.style.gap='0.5rem';previewHead.style.marginBottom='0.25rem'
-  const previewMeta=node('small','');previewMeta.style.fontFamily='var(--font-mono)';previewMeta.style.color='var(--muted)'
-  const dlBtn=button('下載',null,'dw-ghost')
-  previewHead.append(previewMeta,dlBtn)
-  const previewOut=node('pre');previewOut.className='dw-pre'
-  previewWrap.append(previewHead,previewOut)
-  const makeCard=(file)=>{
-   const btn=button('',async()=>{
-    previewWrap.hidden=false;previewMeta.textContent='驗證中…';previewOut.textContent='載入中…';dlBtn.disabled=true
+  const wrap=node('div'),grid=node('div');grid.className='dw-artifact-grid'
+  const pw=node('div');pw.hidden=true;pw.style.marginTop='.4rem'
+  const ph=node('div');ph.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.25rem'
+  const pm=node('small','');pm.style.cssText='font-family:var(--font-mono);color:var(--muted)'
+  const dl=button('下載',null,'dw-ghost'),po=node('pre');po.className='dw-pre'
+  ph.append(pm,dl);pw.append(ph,po)
+  const mk=(f)=>{
+   const b=button('',async()=>{
+    pw.hidden=false;pm.textContent='驗證中…';po.textContent='載入中…';dl.disabled=true
     try{
-     const body=await local('runtime19',{action:'artifact',project_id:projId,task:task.task_id,path:file.path})
-     previewMeta.textContent=`${file.path} · sha256:${body.sha256.slice(0,12)}…`
-     previewOut.textContent=body.content
-     dlBtn.disabled=false
-     dlBtn.onclick=()=>{
-      const blob=new Blob([body.content],{type:'text/plain;charset=utf-8'})
-      const url=URL.createObjectURL(blob)
-      const a=document.createElement('a')
-      a.href=url;a.download=file.path.split('/').pop()||'artifact.txt'
-      document.body.append(a);a.click();a.remove()
-      setTimeout(()=>URL.revokeObjectURL(url),1000)
-     }
-    }catch(err){previewMeta.textContent=file.path;previewOut.textContent=err.message||'無法預覽';dlBtn.disabled=true}
+     const body=await local('runtime19',{action:'artifact',project_id:projId,task:task.task_id,path:f.path})
+     pm.textContent=`${f.path} · sha256:${body.sha256.slice(0,12)}…`;po.textContent=body.content;dl.disabled=false
+     dl.onclick=()=>{const u=URL.createObjectURL(new Blob([body.content],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download=f.path.split('/').pop()||'artifact.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+    }catch(e){pm.textContent=f.path;po.textContent=e.message||'無法預覽';dl.disabled=true}
    },'dw-artifact-card')
-   btn.append(node('strong',file.path.split('/').pop()||file.path),node('small',file.path))
-   return btn
+   b.append(node('strong',f.path.split('/').pop()||f.path),node('small',f.path))
+   return b
   }
-  for(const f of files.slice(0,4))grid.append(makeCard(f))
+  for(const f of files.slice(0,4))grid.append(mk(f))
   wrap.append(grid)
   if(files.length>4){
-   const more=node('details');more.style.marginTop='0.35rem'
+   const more=node('details');more.style.marginTop='.35rem'
    more.append(node('summary',`顯示其餘 ${files.length-4} 個交付產物`))
-   const moreGrid=node('div');moreGrid.className='dw-artifact-grid'
-   for(const f of files.slice(4))moreGrid.append(makeCard(f))
-   more.append(moreGrid);wrap.append(more)
+   const mg=node('div');mg.className='dw-artifact-grid'
+   for(const f of files.slice(4))mg.append(mk(f))
+   more.append(mg);wrap.append(more)
   }
-  wrap.append(previewWrap)
-  return wrap
+  wrap.append(pw);return wrap
  }
 
  const buildComposer=(data,compact=false)=>{
@@ -549,7 +442,6 @@ function initRuntimeWorkspace19(){
   input.maxLength=6000
   input.oninput=()=>{draft=input.value;requestId=null}
 
-  // Attachment input (paperclip opens file picker)
   const fileInput=node('input');fileInput.type='file';fileInput.multiple=true;fileInput.hidden=true
   fileInput.accept='.txt,.md,.py,.json,.csv,.yaml,.yml,.log,.png,.jpg,.jpeg,.webp'
   const attachBar=node('div');attachBar.className='dw-attach-bar'
@@ -640,62 +532,38 @@ function initRuntimeWorkspace19(){
  const renderConversation=(data)=>{
   if(activeChatTopic){
    const cur=chatTopics.find(t=>t.id===activeChatTopic)
+   if(chatMountedId===activeChatTopic&&chatRefs){
+    if(cur&&chatRefs.titleEl.textContent!==cur.title)chatRefs.titleEl.textContent=cur.title
+    updateChatProgress()
+    if(!chatLoadedRec||chatLoadedRec.id!==activeChatTopic)fetchChatRecord(activeChatTopic,false)
+    return
+   }
+   chatMountedId=activeChatTopic
    const scroll=node('div');scroll.className='dw-conv-scroll'
    const measure=node('div');measure.className='dw-measure'
-   if(cur){
-    const h=node('h2',cur.title);h.style.margin='0';measure.append(h)
-   }
-   // Truthful live submission/task state chip
-   if(activeChatJob){
-    const st=activeChatJob.state||'queued'
-    const chip=node('div');chip.className='dw-state-chip';chip.dataset.state=st
-    const dot=node('i');dot.className=`dw-dot ${st==='done'?'ok':(st==='error'?'err':'pulse')}`
-    chip.append(dot,node('span',`${CHAT_STATE_LABEL[st]||st}${activeChatJob.hint?` · ${activeChatJob.hint}`:''}${activeChatJob.id?` (${activeChatJob.id})`:''}`))
-    measure.append(chip)
-    if(activeChatJob.preview){
-     const prev=node('div',activeChatJob.preview);prev.className='dw-msg-agent';measure.append(prev)
-    }
-    if(['queued','running'].includes(st)){
-     const stopBtn=button('停止任務',async()=>{
-      try{await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)}
-      catch(e){statusMsg=e.message}
-     },'dw-ghost')
-     stopBtn.style.justifySelf='start';measure.append(stopBtn)
-    }
-   }else if(statusMsg){
-    const chip=node('div',statusMsg);chip.className='dw-state-chip';chip.dataset.state='error';measure.append(chip)
-   }
-   if(cur){
-    const msgWrap=node('div');msgWrap.className='dw-thread'
-    measure.append(msgWrap)
-    local('chat114',{action:'get',id:cur.id}).then(rec=>{
-     if(activeChatTopic!==cur.id)return
-     msgWrap.replaceChildren()
-     for(const row of (rec.body?.rows||[])){
-      const m=node('div',row[1]);m.className=row[2]==='s'?'dw-msg-user':'dw-msg-agent'
-      msgWrap.append(m)
-     }
-     if(!activeChatJob&&rec.body?.rows?.length===1){
-      const warn=node('div','尚未派發：此對話尚未建立後台執行工作。可直接重新送出或點擊右側「派發執行」。')
-      warn.className='dw-notice'
-      const retryBtn=button('立即派發此需求',async()=>{
-       retryBtn.disabled=true
-       try{
-        const jobId='j-'+crypto.randomUUID().slice(0,12)
-        const job=await local('chat114',{action:'submit',id:jobId,topic:cur.id,question:rec.body.rows[0][1],
-         models:{o:'gpt-6.2-sol',g:'gemini-4-neon-high'},judge:'o',rounds:1,plan:false,early:false,style:'adaptive',evidence:'',excerpt:''})
-        activeChatJob=job;syncActiveChatJob(cur.id)
-       }catch(e){retryBtn.disabled=false;statusMsg=e.message}
-      },'dw-ghost')
-      warn.append(retryBtn);msgWrap.append(warn)
-     }
-    }).catch(()=>{})
-   }
+   const titleEl=node('h2',cur?cur.title:'');titleEl.style.margin='0'
+   const thread=node('div');thread.className='dw-thread'
+   const progressRow=node('div');progressRow.className='dw-progress-row';progressRow.dataset.dwProgress='1'
+   const chip=node('div');chip.className='dw-state-chip'
+   const dot=node('i');dot.className='dw-dot pulse'
+   const chipText=node('span','')
+   chip.append(dot,chipText)
+   const stopBtn=button('停止任務',async()=>{
+    if(!activeChatJob)return
+    try{await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)}
+    catch(e){statusMsg=e.message;updateChatProgress()}
+   },'dw-ghost')
+   progressRow.append(chip,stopBtn);measure.append(titleEl,thread,progressRow)
+   chatRefs={measure,titleEl,progressRow,chip,dot,chipText,stopBtn,thread}
+   updateChatProgress()
+   if(chatLoadedRec?.id===activeChatTopic)renderChatRows(chatLoadedRec.rec)
+   else fetchChatRecord(activeChatTopic,false)
    scroll.append(measure)
    const dock=node('div');dock.className='dw-dock';dock.append(buildComposer(data,true))
    convPane.replaceChildren(scroll,dock)
    return
   }
+  chatMountedId=null;chatRefs=null;chatLoadedRec=null;chatLastJobState=null
   const tasks=data?.tasks||[]
   if(!tasks.length){
    const hero=node('div');hero.className='dw-hero-center'
@@ -733,151 +601,85 @@ function initRuntimeWorkspace19(){
 
  const loadTasksView=()=>{
   semPane.replaceChildren()
-  const head=node('div');head.className='dw-sem-head'
-  head.append(node('h1','任務'),node('span','背景執行進度、交付產物與授權工具'))
-  head.lastChild.className='dw-sem-sub';semPane.append(head)
-  const tasks=lastData?.tasks||[]
-  const sec=node('div');sec.className='dw-sem-sec'
+  const h=node('div');h.className='dw-sem-head';h.append(node('h1','任務'),node('span','背景執行進度、交付產物與授權工具'));h.lastChild.className='dw-sem-sub';semPane.append(h)
+  const tasks=lastData?.tasks||[],sec=node('div');sec.className='dw-sem-sec'
   sec.append(node('h2','執行清單'));sec.lastChild.className='dw-sem-sec-title'
-  if(!tasks.length){
-   sec.append(node('p','目前專案尚無任務。請在「對話」描述目標以啟動自主執行。'))
-   sec.lastChild.className='dw-empty'
-  }else{
-   for(const t of tasks){
-    const row=node('div');row.className='dw-task-row'
-    row.style.border='1px solid var(--line)';row.style.borderRadius='8px';row.style.marginBottom='0.4rem'
-    const stDot=node('i');stDot.className=`dw-dot ${['COMPLETED','DONE','SUCCEEDED'].includes(t.state)?'ok':(['FAILED','ERROR','CANCELLED'].includes(t.state)?'err':'pulse')}`
-    const h=node('strong');h.append(stDot,document.createTextNode(`${t.state} · ${t.agent_id||'Duo'}`))
-    row.append(h,node('p',t.prompt))
-    const art=renderArtifacts(t,lastData.project.id)
-    if(art)row.append(art)
-    sec.append(row)
-   }
+  if(!tasks.length){sec.append(node('p','目前專案尚無任務。請在「對話」描述目標以啟動自主執行。'));sec.lastChild.className='dw-empty'}
+  else for(const t of tasks){
+   const r=node('div');r.className='dw-task-row';r.style.cssText='border:1px solid var(--line);border-radius:8px;margin-bottom:.4rem'
+   const d=node('i');d.className=`dw-dot ${['COMPLETED','DONE','SUCCEEDED'].includes(t.state)?'ok':(['FAILED','ERROR','CANCELLED'].includes(t.state)?'err':'pulse')}`
+   const hd=node('strong');hd.append(d,document.createTextNode(`${t.state} · ${t.agent_id||'Duo'}`))
+   r.append(hd,node('p',t.prompt));const art=renderArtifacts(t,lastData.project.id);if(art)r.append(art);sec.append(r)
   }
   semPane.append(sec)
-
-  // Agent-owned Tool Runtime (contextual, authorized only — zero unrestricted shell!)
-  const tools=lastData?.project?.tools||[]
-  const toolFold=node('details');toolFold.style.borderTop='1px solid var(--line)';toolFold.style.paddingTop='0.5rem'
-  toolFold.append(node('summary',`工程工具與執行收據（${tools.length} 項已授權工具）`))
-  if(!tools.length){
-   toolFold.append(node('p',lastData?.project?.mode==='read_only'
-    ?'唯讀專案未授權任何可執行工具。'
-    :'目前專案尚未授權 Tool Runtime 工具。'))
-  }else{
-   const form=node('form');form.style.display='grid';form.style.gap='0.45rem';form.style.marginTop='0.5rem'
-   const choice=node('select');choice.setAttribute('aria-label','已授權工具')
-   for(const k of tools)choice.append(node('option',k))
+  const tools=lastData?.project?.tools||[],tf=node('details');tf.style.cssText='border-top:1px solid var(--line);padding-top:.5rem'
+  tf.append(node('summary',`工程工具與執行收據（${tools.length} 項已授權工具）`))
+  if(!tools.length)tf.append(node('p',lastData?.project?.mode==='read_only'?'唯讀專案未授權任何可執行工具。':'目前專案尚未授權 Tool Runtime 工具。'))
+  else{
+   const f=node('form');f.style.cssText='display:grid;gap:.45rem;margin-top:.5rem'
+   const ch=node('select');ch.setAttribute('aria-label','已授權工具');for(const k of tools)ch.append(node('option',k))
    const args=node('textarea','{}');args.rows=3;args.setAttribute('aria-label','工具 JSON 參數')
-   const runBtn=button('執行授權工具',null,'dw-ghost');runBtn.type='submit';runBtn.style.justifySelf='start'
-   const out=node('span','');out.className='dw-sem-sub'
-   form.append(choice,args,runBtn,out)
-   form.onsubmit=async(e)=>{
-    e.preventDefault();runBtn.disabled=true
-    try{
-     await local('runtime19',{action:'submit-tool',project_id:lastData.project.id,tool_id:choice.value,arguments:JSON.parse(args.value),request_id:crypto.randomUUID()})
-     out.textContent='已排入執行。';await refresh();loadTasksView()
-    }catch(err){out.textContent=err.message;runBtn.disabled=false}
-   }
-   toolFold.append(form)
+   const rb=button('執行授權工具',null,'dw-ghost');rb.type='submit';rb.style.justifySelf='start'
+   const out=node('span','');out.className='dw-sem-sub';f.append(ch,args,rb,out)
+   f.onsubmit=async(e)=>{e.preventDefault();rb.disabled=true;try{await local('runtime19',{action:'submit-tool',project_id:lastData.project.id,tool_id:ch.value,arguments:JSON.parse(args.value),request_id:crypto.randomUUID()});out.textContent='已排入執行。';await refresh();loadTasksView()}catch(err){out.textContent=err.message;rb.disabled=false}}
+   tf.append(f)
   }
-  semPane.append(toolFold)
+  semPane.append(tf)
  }
 
  const loadEvolutionView=async()=>{
   semPane.replaceChildren()
-  const head=node('div');head.className='dw-sem-head'
-  head.append(node('h1','系統演進'),node('span','Augustine-723/agent · 受控自我演進'))
-  head.lastChild.className='dw-sem-sub';semPane.append(head)
+  const h=node('div');h.className='dw-sem-head';h.append(node('h1','系統演進'),node('span','Augustine-723/agent · 受控自我演進'));h.lastChild.className='dw-sem-sub';semPane.append(h)
   try{
    const ev=await local('orchestrator16',{action:'evolution'})
    const life=node('div');life.className='dw-lifecycle'
-   ev.lifecycle.forEach((st,idx)=>{
-    life.append(node('span',st));life.lastChild.className='dw-stage-pill'
-    if(idx<ev.lifecycle.length-1)life.append(node('span','→'))
-   })
+   ev.lifecycle.forEach((st,i)=>{life.append(node('span',st));life.lastChild.className='dw-stage-pill';if(i<ev.lifecycle.length-1)life.append(node('span','→'))})
    semPane.append(life)
    const kv=node('div');kv.className='dw-kv-grid'
    const add=(k,v)=>{const r=node('div');r.className='dw-kv-wide';r.append(node('span',k),node('code',v));kv.append(r)}
-   add('目前版本',`${ev.current_branch} @ ${ev.current_commit}`)
-   add('演進狀態',ev.status_label)
-   add('隔離工作區',`${ev.worktree_count} 個 worktrees`)
-   add('優先權原則','使用者任務優先；額度耗盡自動暫停 AI 演進')
-   add('已驗證試點',`${ev.pilot.commit} — ${ev.pilot.summary}`)
+   add('目前版本',`${ev.current_branch} @ ${ev.current_commit}`);add('演進狀態',ev.status_label);add('隔離工作區',`${ev.worktree_count} 個 worktrees`);add('優先權原則','使用者任務優先；額度耗盡自動暫停 AI 演進');add('已驗證試點',`${ev.pilot.commit} — ${ev.pilot.summary}`)
    semPane.append(kv)
-   const bSec=node('div');bSec.className='dw-sem-sec'
-   bSec.append(node('h2','限制與閘門'));bSec.lastChild.className='dw-sem-sec-title'
-   const bNote=node('div');bNote.className='dw-notice'
-   for(const b of ev.blockers||[])bNote.append(node('p','• '+b))
-   bSec.append(bNote);semPane.append(bSec)
-   const rSec=node('div');rSec.className='dw-sem-sec'
-   rSec.append(node('h2','近期版本歷史'));rSec.lastChild.className='dw-sem-sec-title'
-   const pre=node('pre',(ev.release_history||[]).join('\n')||'無紀錄');pre.className='dw-pre'
-   rSec.append(pre);semPane.append(rSec)
+   const bS=node('div');bS.className='dw-sem-sec';bS.append(node('h2','限制與閘門'));bS.lastChild.className='dw-sem-sec-title'
+   const bN=node('div');bN.className='dw-notice';for(const b of ev.blockers||[])bN.append(node('p','• '+b));bS.append(bN);semPane.append(bS)
+   const rS=node('div');rS.className='dw-sem-sec';rS.append(node('h2','近期版本歷史'));rS.lastChild.className='dw-sem-sec-title'
+   const pre=node('pre',(ev.release_history||[]).join('\n')||'無紀錄');pre.className='dw-pre';rS.append(pre);semPane.append(rS)
   }catch(e){semPane.append(node('p',`無法載入系統演進狀態：${e.message||e}`))}
  }
 
  const loadSettingsView=()=>{
   semPane.replaceChildren()
-  const head=node('div');head.className='dw-sem-head'
-  head.append(node('h1','設定'),node('span','外觀、活動面板偏好與專案管理'))
-  head.lastChild.className='dw-sem-sub';semPane.append(head)
+  const h=node('div');h.className='dw-sem-head';h.append(node('h1','設定'),node('span','外觀、活動面板偏好與專案管理'));h.lastChild.className='dw-sem-sub';semPane.append(h)
   const kv=node('div');kv.className='dw-kv-grid'
-  const rTheme=node('div');rTheme.className='dw-kv-wide'
-  rTheme.append(node('span','外觀主題'),button('切換深淺色',toggleTheme,'dw-ghost'))
-  const rAct=node('div');rAct.className='dw-kv-wide'
-  rAct.append(node('span','活動面板預設'),button(activityCollapsed?'預設收合（點此展開）':'展開中（點此收合）',()=>{toggleActivity();loadSettingsView()},'dw-ghost'))
-  const rProj=node('div');rProj.className='dw-kv-wide'
-  const pSel=node('select');pSel.setAttribute('aria-label','切換目前專案')
-  for(const p of (lastData?.projects||[])){
-   const o=node('option',`${p.name} (${p.mode==='read_only'?'read_only':'managed'} · ${p.owner||'duo'})`)
-   o.value=p.id;pSel.append(o)
-  }
+  const rT=node('div');rT.className='dw-kv-wide';rT.append(node('span','外觀主題'),button('切換深淺色',toggleTheme,'dw-ghost'))
+  const rA=node('div');rA.className='dw-kv-wide';rA.append(node('span','活動面板預設'),button(activityCollapsed?'預設收合（點此展開）':'展開中（點此收合）',()=>{toggleActivity();loadSettingsView()},'dw-ghost'))
+  const rP=node('div');rP.className='dw-kv-wide';const pSel=node('select');pSel.setAttribute('aria-label','切換目前專案')
+  for(const p of (lastData?.projects||[])){const o=node('option',`${p.name} (${p.mode==='read_only'?'read_only':'managed'} · ${p.owner||'duo'})`);o.value=p.id;pSel.append(o)}
   if(selected)pSel.value=selected
   pSel.onchange=()=>{selected=pSel.value||null;activeChatTopic=null;refresh().then(loadSettingsView)}
-  rProj.append(node('span','專案綁定與權限'),pSel)
-  kv.append(rTheme,rAct,rProj);semPane.append(kv)
-
-  // Project creation (kept cleanly outside conversation canvas!)
-  const createSec=node('div');createSec.className='dw-sem-sec'
-  createSec.append(node('h2','建立新專案'));createSec.lastChild.className='dw-sem-sec-title'
-  const f=node('form');f.style.display='grid';f.style.gap='0.5rem';f.style.maxWidth='420px'
+  rP.append(node('span','專案綁定與權限'),pSel);kv.append(rT,rA,rP);semPane.append(kv)
+  const cS=node('div');cS.className='dw-sem-sec';cS.append(node('h2','建立新專案'));cS.lastChild.className='dw-sem-sec-title'
+  const f=node('form');f.style.cssText='display:grid;gap:.5rem;max-width:420px'
   const pid=node('input');pid.placeholder='專案識別碼';pid.required=true
-  const pname=node('input');pname.placeholder='專案名稱';pname.required=true
-  const pgoal=node('textarea');pgoal.placeholder='目標描述';pgoal.required=true;pgoal.rows=2
-  const pmode=node('select');for(const m of ['AUTONOMOUS','SUPERVISED','MANUAL'])pmode.append(node('option',m))
-  const sub=button('建立專案',null,'dw-ghost');sub.type='submit';sub.style.justifySelf='start'
-  f.append(pid,pname,pgoal,pmode,sub)
-  f.onsubmit=async(e)=>{
-   e.preventDefault();sub.disabled=true
-   try{selected=await local('runtime19',{action:'project',project_id:pid.value,title:pname.value,goal:pgoal.value,mode:pmode.value});await refresh();navigate('conversation')}
-   catch(err){semPane.append(node('p',err.message));sub.disabled=false}
-  }
-  createSec.append(f);semPane.append(createSec)
+  const pn=node('input');pn.placeholder='專案名稱';pn.required=true
+  const pg=node('textarea');pg.placeholder='目標描述';pg.required=true;pg.rows=2
+  const pm=node('select');for(const m of ['AUTONOMOUS','SUPERVISED','MANUAL'])pm.append(node('option',m))
+  const sb=button('建立專案',null,'dw-ghost');sb.type='submit';sb.style.justifySelf='start'
+  f.append(pid,pn,pg,pm,sb)
+  f.onsubmit=async(e)=>{e.preventDefault();sb.disabled=true;try{selected=await local('runtime19',{action:'project',project_id:pid.value,title:pn.value,goal:pg.value,mode:pm.value});await refresh();navigate('conversation')}catch(err){semPane.append(node('p',err.message));sb.disabled=false}}
+  cS.append(f);semPane.append(cS)
  }
 
- const renderSubBar=(items,current,onPick)=>{
-  subBar.replaceChildren()
-  for(const [id,label] of items){
-   const b=button(label,()=>onPick(id),'dw-subtab')
-   b.setAttribute('aria-pressed',String(current===id))
-   subBar.append(b)
-  }
- }
+ const renderSubBar=(items,cur,onPick)=>{subBar.replaceChildren();for(const [id,l] of items){const b=button(l,()=>onPick(id),'dw-subtab');b.setAttribute('aria-pressed',String(cur===id));subBar.append(b)}}
 
  const navigate=(viewId,{pushHistory=true}={})=>{
-  if(viewId==='experiment')researchSub='experiment'
-  if(viewId==='evidence')researchSub='evidence'
-  if(viewId==='studio')researchSub='studio'
-  if(viewId==='models'||viewId==='usage')resourcesSub='models'
-  if(viewId==='hosts'||viewId==='orchestrator16')resourcesSub='hosts'
+  syncSub(viewId)
   const resolved=CANONICAL_VIEWS.includes(viewId)?viewId:(VIEW_ALIASES[viewId]||'conversation')
   activeView=resolved;navOpen=false;shell.classList.remove('dw-nav-open')
   main.dataset.runtime19='true';main.dataset.dwView=resolved;section.hidden=false
   if(pushHistory&&location.hash!==`#view=${resolved}`)history.pushState({dwView:resolved},'',`#view=${resolved}`)
   convPane.hidden=true;semPane.hidden=true;legacyOutlet.hidden=true;subBar.hidden=true
   if(resolved==='conversation'){
-   convPane.hidden=false;loadChatTopics().then(()=>refresh())
+   convPane.hidden=false;loadChatTopics().then(()=>{if(!activeChatTopic)refresh();else renderConversation(lastData)})
   }else if(resolved==='tasks'){
    stopPoll();semPane.hidden=false;if(!lastData)refresh().then(loadTasksView);else loadTasksView()
   }else if(resolved==='evolution'){
@@ -916,13 +718,14 @@ function initRuntimeWorkspace19(){
  window.addEventListener('popstate',()=>{if(!section.hidden)navigate(readHashView(),{pushHistory:false})})
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPoll();else if(!section.hidden&&activeView==='conversation')refresh()})
 
+ const openTopic=(id)=>{openMenuTopicId=null;activeChatTopic=id;activeChatJob=null;navigate('conversation');syncActiveChatJob(id)}
  const renderRail=()=>{
+  const bnb=(i)=>{const b=button('',()=>navigate(i.id),'dw-nav-btn');b.dataset.dwNav=i.id;if(i.id===activeView)b.setAttribute('aria-current','page');const c=node('span',i.ico);c.className='dw-nav-ico';c.setAttribute('aria-hidden','true');b.append(c,node('span',i.label));return b}
   rail.replaceChildren()
   const br=node('div');br.className='dw-brand-row'
   const bt=node('span','Duo');bt.className='dw-brand'
-  const actBtn=button('◫',toggleActivity,'dw-icon-btn')
-  actBtn.setAttribute('aria-label',activityCollapsed?'展開活動面板':'收合活動面板')
-  actBtn.title=activityCollapsed?'展開活動面板':'收合活動面板'
+  const actBtn=button('◫',toggleActivity,'dw-icon-btn'),al=activityCollapsed?'展開活動面板':'收合活動面板'
+  actBtn.setAttribute('aria-label',al);actBtn.title=al
   br.append(bt,actBtn);rail.append(br)
 
   const newBtn=button('✎  新對話',()=>{draft='';requestId=null;statusMsg='';activeChatTopic=null;navigate('conversation')},'dw-new-chat')
@@ -935,13 +738,7 @@ function initRuntimeWorkspace19(){
   rail.append(searchInput)
 
   const hr1=node('hr');hr1.className='dw-divider';rail.append(hr1)
-  for(const item of wsItems.filter(i=>i.id!=='conversation')){
-   const b=button('',()=>navigate(item.id),'dw-nav-btn')
-   b.dataset.dwNav=item.id
-   if(item.id===activeView)b.setAttribute('aria-current','page')
-   const ico=node('span',item.ico);ico.className='dw-nav-ico';ico.setAttribute('aria-hidden','true')
-   b.append(ico,node('span',item.label));rail.append(b)
-  }
+  for(const i of wsItems.filter(x=>x.id!=='conversation'))rail.append(bnb(i))
 
   rail.append(node('div','近期對話'));rail.lastChild.className='dw-rail-group'
   const rList=node('div');rList.className='dw-recent-list'
@@ -952,9 +749,7 @@ function initRuntimeWorkspace19(){
    const archivedCount=chatTopics.filter(t=>t.archived).length
    for(const t of visible){
     const row=node('div');row.className='dw-recent-row'
-    const rb=button(t.title||t.id,()=>{
-     openMenuTopicId=null;activeChatTopic=t.id;activeChatJob=null;navigate('conversation');syncActiveChatJob(t.id)
-    },'dw-recent-btn')
+    const rb=button(t.title||t.id,()=>openTopic(t.id),'dw-recent-btn')
     rb.title=t.title||t.id
     const moreBtn=button('⋯',(e)=>{
      e.stopPropagation();openMenuTopicId=openMenuTopicId===t.id?null:t.id;renderRecentList()
@@ -963,34 +758,11 @@ function initRuntimeWorkspace19(){
     row.append(rb,moreBtn)
     if(openMenuTopicId===t.id){
      const menu=node('div');menu.className='dw-recent-menu'
-     menu.append(button('開啟',()=>{openMenuTopicId=null;activeChatTopic=t.id;activeChatJob=null;navigate('conversation');syncActiveChatJob(t.id)}))
-     menu.append(button('重新命名',async()=>{
-      openMenuTopicId=null
-      const next=window.prompt('輸入新對話名稱：',t.title||t.id)
-      if(!next||!next.trim())return
-      const rec=await local('chat114',{action:'get',id:t.id})
-      rec.body.title=next.trim()
-      await local('chat114',{action:'write',id:t.id,revision:rec.revision,body:rec.body})
-      await loadChatTopics();renderRail()
-     }))
-     menu.append(button(t.archived?'取消封存':'封存',async()=>{
-      openMenuTopicId=null
-      const rec=await local('chat114',{action:'get',id:t.id})
-      rec.body.archived=!t.archived
-      await local('chat114',{action:'write',id:t.id,revision:rec.revision,body:rec.body})
-      await loadChatTopics();renderRail()
-     }))
-     const delBtn=button('刪除',async()=>{
-      openMenuTopicId=null
-      if(!window.confirm(`確定要刪除對話「${t.title||t.id}」？\n（不會刪除專案、研究產物或 Git 儲存庫）`))return
-      try{
-       const rec=await local('chat114',{action:'get',id:t.id})
-       await local('chat114',{action:'write',id:t.id,revision:rec.revision,body:null})
-       if(activeChatTopic===t.id)activeChatTopic=null
-       await loadChatTopics();renderRail();if(activeView==='conversation')renderConversation(lastData)
-      }catch(err){window.alert(err.message||'無法刪除（可能仍有執行中工作）')}
-     },'dw-danger')
-     menu.append(delBtn)
+     menu.append(button('開啟',()=>openTopic(t.id)))
+     const mut=async(fn)=>{openMenuTopicId=null;const rec=await local('chat114',{action:'get',id:t.id});const next=fn(rec.body);if(next!==false)await local('chat114',{action:'write',id:t.id,revision:rec.revision,body:next});await loadChatTopics();renderRail()}
+     menu.append(button('重新命名',()=>{const n=window.prompt('輸入新對話名稱：',t.title||t.id);if(n&&n.trim())mut(b=>(b.title=n.trim(),b))}))
+     menu.append(button(t.archived?'取消封存':'封存',()=>mut(b=>(b.archived=!t.archived,b))))
+     menu.append(button('刪除',async()=>{if(!window.confirm(`確定要刪除對話「${t.title||t.id}」？\n（不會刪除專案、研究產物或 Git 儲存庫）`))return;try{await mut(()=>null);if(activeChatTopic===t.id)activeChatTopic=null;if(activeView==='conversation')renderConversation(lastData)}catch(e){window.alert(e.message||'無法刪除（可能仍有執行中工作）')}},'dw-danger'))
      row.append(menu)
     }
     rList.append(row)
@@ -1005,25 +777,31 @@ function initRuntimeWorkspace19(){
 
   const sp=node('div');sp.className='dw-rail-spacer';rail.append(sp)
   const hr=node('hr');hr.className='dw-divider';rail.append(hr)
-  for(const item of sysItems){
-   const b=button('',()=>navigate(item.id),'dw-nav-btn')
-   b.dataset.dwNav=item.id
-   if(item.id===activeView)b.setAttribute('aria-current','page')
-   const ico=node('span',item.ico);ico.className='dw-nav-ico';ico.setAttribute('aria-hidden','true')
-   b.append(ico,node('span',item.label));rail.append(b)
-  }
+  for(const i of sysItems)rail.append(bnb(i))
  }
 
- const kvRow=(label,value,dotClass)=>{
-  const row=node('div');row.className='dw-kv'
-  const v=node('span')
-  if(dotClass){const d=node('i');d.className=`dw-dot ${dotClass}`;d.style.marginRight='5px';v.append(d)}
-  v.append(document.createTextNode(value==null||value===''?'—':String(value)))
-  row.append(node('span',label),v);return row
- }
+ const kvRow=(l,v,d)=>{const r=node('div');r.className='dw-kv';const s=node('span');if(d){const i=node('i');i.className=`dw-dot ${d}`;i.style.marginRight='5px';s.append(i)}s.append(document.createTextNode(v==null||v===''?'—':String(v)));r.append(node('span',l),s);return r}
 
  const renderActivity=(data)=>{
+  if(activityCollapsed)return
   activity.replaceChildren()
+  if(activeChatTopic){
+   const cs=node('div');cs.className='dw-act-sec'
+   const cd=node('details'),body=node('div')
+   cd.append(node('summary','後端協作紀錄'),body)
+   let loaded=false
+   cd.ontoggle=async()=>{
+    if(!cd.open||loaded)return
+    loaded=true;body.textContent='載入中…'
+    try{
+     const rec=chatLoadedRec?.id===activeChatTopic?chatLoadedRec.rec:await local('chat114',{action:'get',id:activeChatTopic})
+     body.replaceChildren()
+     for(const c of (activeChatJob?.calls||[])){const ci=node('div',`${c.model||c.p} · ${c.title||''} · ${c.duration||0}s`);ci.className='dw-collab-item';body.append(ci)}
+     for(const r of (rec.body?.rows||[])){const ri=node('div');ri.className='dw-collab-item';ri.append(node('div',`${r[0]||r[2]}`),node('pre',String(r[1]||'')));body.append(ri)}
+    }catch(e){body.textContent=e.message||'載入失敗'}
+   }
+   cs.append(cd);activity.append(cs)
+  }
   const latest=(data.tasks&&data.tasks.length)?data.tasks[0]:null
   activity.append(node('div','Execution'));activity.lastChild.className='dw-kv-h'
   if(latest){
@@ -1059,7 +837,7 @@ function initRuntimeWorkspace19(){
     lastData=response
     selected=response.project?.id||null
     renderRail();renderTopbar();renderActivity(response)
-    if(activeView==='conversation')renderConversation(response)
+    if(activeView==='conversation'&&!activeChatTopic)renderConversation(response)
     else if(activeView==='tasks')loadTasksView()
     const active=(response.tasks||[]).some(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state))
     schedulePoll(active)
