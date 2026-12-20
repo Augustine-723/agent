@@ -433,14 +433,30 @@ function initRuntimeWorkspace19(){
   if(!files.length)return null
   const wrap=node('div')
   const grid=node('div');grid.className='dw-artifact-grid'
-  const previewOut=node('pre');previewOut.className='dw-pre';previewOut.hidden=true;previewOut.style.marginTop='0.4rem'
+  const previewWrap=node('div');previewWrap.hidden=true;previewWrap.style.marginTop='0.4rem'
+  const previewHead=node('div');previewHead.style.display='flex';previewHead.style.alignItems='center';previewHead.style.justifyContent='space-between';previewHead.style.gap='0.5rem';previewHead.style.marginBottom='0.25rem'
+  const previewMeta=node('small','');previewMeta.style.fontFamily='var(--font-mono)';previewMeta.style.color='var(--muted)'
+  const dlBtn=button('下載',null,'dw-ghost')
+  previewHead.append(previewMeta,dlBtn)
+  const previewOut=node('pre');previewOut.className='dw-pre'
+  previewWrap.append(previewHead,previewOut)
   const makeCard=(file)=>{
    const btn=button('',async()=>{
-    previewOut.hidden=false;previewOut.textContent='載入中…'
+    previewWrap.hidden=false;previewMeta.textContent='驗證中…';previewOut.textContent='載入中…';dlBtn.disabled=true
     try{
      const body=await local('runtime19',{action:'artifact',project_id:projId,task:task.task_id,path:file.path})
-     previewOut.textContent=`# ${file.path} (sha256: ${body.sha256.slice(0,12)}…)\n\n${body.content}`
-    }catch(err){previewOut.textContent=err.message||'無法預覽'}
+     previewMeta.textContent=`${file.path} · sha256:${body.sha256.slice(0,12)}…`
+     previewOut.textContent=body.content
+     dlBtn.disabled=false
+     dlBtn.onclick=()=>{
+      const blob=new Blob([body.content],{type:'text/plain;charset=utf-8'})
+      const url=URL.createObjectURL(blob)
+      const a=document.createElement('a')
+      a.href=url;a.download=file.path.split('/').pop()||'artifact.txt'
+      document.body.append(a);a.click();a.remove()
+      setTimeout(()=>URL.revokeObjectURL(url),1000)
+     }
+    }catch(err){previewMeta.textContent=file.path;previewOut.textContent=err.message||'無法預覽';dlBtn.disabled=true}
    },'dw-artifact-card')
    btn.append(node('strong',file.path.split('/').pop()||file.path),node('small',file.path))
    return btn
@@ -454,7 +470,7 @@ function initRuntimeWorkspace19(){
    for(const f of files.slice(4))moreGrid.append(makeCard(f))
    more.append(moreGrid);wrap.append(more)
   }
-  wrap.append(previewOut)
+  wrap.append(previewWrap)
   return wrap
  }
 
