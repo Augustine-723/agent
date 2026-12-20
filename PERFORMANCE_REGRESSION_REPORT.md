@@ -1,13 +1,19 @@
-# Performance Regression Report — Unified Workspace UI vs v19.3
+# Performance Regression Report — Direction D vs `1930331`
 
-| Metric | v19.3 Baseline (`5d459cb`) | Unified UI (`feat/unified-workspace-ui`) | Status |
-| --- | --- | --- | --- |
-| Cold FCP median | `142.0 ms` (`n=12`) | `148.0 ms` (`n=5`) | PASS (`<= 150 ms`) |
-| Console errors | `0` | `0` | PASS |
-| Duplicate DOM IDs | `[]` | `[]` | PASS |
-| Overflow (`1440`/`1280`/`768`/`390`) | `false` | `false` (all 4) | PASS |
-| API caching & gzip JSON | Enabled (inherited) | Unchanged (inherited) | PASS |
-| Backend regressions | 349 engine (1 skipped) + 35 integration OK | Zero backend edits | PASS |
+Idle host measurements (10 cold + 10 warm navigations, `1440×900`, `http://127.0.0.1:18769/?runtime19=1`, Playwright Chrome).
 
-## Note
-Production `18747` remains untouched on `release/v19.2-rc @ 798984a` (per explicit cancellation of pending v19.3 deployment).
+| Metric | Target | Baseline (`1930331`) | Direction D (`18769`, idle) | Result |
+| --- | --- | --- | --- | --- |
+| Cold FCP median | `<= 150 ms` | `118.0 ms` | **`80.0 ms`** | PASS |
+| Cold FCP P95 / max | — | — | `432 ms` (1st cold outlier) | Note |
+| Cold CLS max | `<= 0.1` | `0.0` | **`0.0`** | PASS |
+| Cold DCL median | — | — | `92.3 ms` | PASS |
+| Warm FCP median | `<= 100 ms` | `58.0 ms` | **`70.0 ms`** | PASS |
+| Warm FCP P95 / max | — | — | `92.0 ms` | PASS |
+| Warm CLS max | `<= 0.1` | `0.0` | **`0.0`** | PASS |
+| Warm DCL median | — | — | `42.2 ms` | PASS |
+
+## Notes
+- An earlier run executed concurrently with `task-690` (349 Python unit tests) showed elevated FCP (`384 ms` cold / `162 ms` warm) due to CPU contention; the idle re-run above reflects clean browser + server performance.
+- Zero layout shift (`CLS = 0.0`) was preserved across all 10 cold and 10 warm navigations.
+- Zero external CSS/JS/font dependencies or runtime overhead were added.
