@@ -45,9 +45,9 @@
   - `PRODUCTION_DEPLOYMENT_PLAN.md`
   - `DAILY_USAGE_GUIDE.md`
 
-## 5. 未完成工作與阻礙
+## 5. 正式上線狀態與剩餘事項
 
-- 正式服務切換與部署（已達 **GO**，僅等待使用者明確授權；目前仍運行 `v14.0` 於 port `18747`）。
+- **正式上線狀態：`DEPLOYED`**（2026-12-20 20:51:12，實際停機 `2.435s`，正式服務 `duo-engine.service` 與 `duo-scheduler.service` 已切換至 `release/v19.2-rc @ db421e1`，port `18747` HTTP 200，詳見 `PRODUCTION_RELEASE_V192.md` 與 `acceptance/duo192_prod_cutover_receipt.json`）。
 - 雙主機實體 GPU 派工驗收（`FEATURE_BLOCKER`：Host A GPU 目前有外部占用，不干擾現有訓練）。
 - `runtime19.py` 缺乏 `revoke-tool` CLI 子命令（`NON_BLOCKING`，現有撤銷機制已驗證有效）。
 - 跨專案排程公平性（目前依 `project_id` 字典序選取，`NON_BLOCKING`）。
