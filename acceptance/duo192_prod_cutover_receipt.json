@@ -1,0 +1,101 @@
+{
+  "status": "DEPLOYED",
+  "version": "v19.2",
+  "branch": "release/v19.2-rc",
+  "code_commit": "db421e1",
+  "timestamp": "20261220-205112",
+  "port": 18747,
+  "previous_version": "v14.0 (develop/v14 @ ae2555b)",
+  "backup": {
+    "method": "SQLite Online Backup API (quiescent read-only URI)",
+    "stored_locally_only": true,
+    "pushed_to_git": false,
+    "size_bytes": 24567808,
+    "sha256": "3cc305dfb59c3491b7eed3f8999a114cb4175e4ab4e3470b7ad6a0a0e4eb95fd",
+    "elapsed_s": 0.3595
+  },
+  "migration": {
+    "elapsed_s": 0.4721,
+    "before_table_count": 43,
+    "after_table_count": 50,
+    "added_tables": [
+      "dispatch17",
+      "peer181",
+      "peer181_completion",
+      "research17_events",
+      "research17_hosts",
+      "research17_retired_sessions",
+      "research17_tasks"
+    ],
+    "original_table_mismatches": [],
+    "integrity_check": ["ok"],
+    "foreign_key_errors": 0,
+    "runtime_step_noop": {"skills": {}, "dispatch": {}}
+  },
+  "actual_downtime_s": 2.435,
+  "acceptance": {
+    "http_18747_runtime19": 200,
+    "ui19_present_in_html": true,
+    "legacy_chat114_status": 200,
+    "quota_endpoint_status": 200,
+    "workspace_project": {
+      "id": "final_cc_2026",
+      "mode": "read_only",
+      "owner": "antigravity",
+      "skills": []
+    },
+    "workspace_tasks": 0,
+    "workspace_skills": ["structured-analysis", "paired-research"],
+    "workspace_tools": [
+      "native.json-summary",
+      "cli.git-version",
+      "mcp.memory-status",
+      "api.approved-recipe",
+      "script.verify-limiter"
+    ],
+    "memory_mb_at_start": 23.6,
+    "timers_restored": {
+      "duo_scheduler_timer": "active",
+      "duo_luna_timer": "active",
+      "duo_engine_service": "active"
+    },
+    "key_row_counts": {
+      "orch_projects": 1,
+      "orch_locks": 1,
+      "orch_queue": 47,
+      "agent9": 21,
+      "topics114": 9,
+      "chat114": 6,
+      "schedules15": 3,
+      "schedule_runs15": 495,
+      "tasks117": 11,
+      "hypotheses117": 11,
+      "dispatch17": 0,
+      "peer181": 0
+    }
+  },
+  "automatic_rollback_exercises": [
+    {
+      "attempt": 1,
+      "trigger": "In-flight watchdog tick transitioned schedule_runs15 from running to ok during backup",
+      "result": "ROLLED_BACK_CLEANLY",
+      "resolution": "Waited for activating/active oneshot units and verified zero OS fd holders on studio.sqlite"
+    },
+    {
+      "attempt": 2,
+      "trigger": "Acceptance script did not unwrap Duo.py {'answer': ...} envelope",
+      "result": "ROLLED_BACK_CLEANLY",
+      "resolution": "Unwrapped {'answer': ...} envelope"
+    },
+    {
+      "attempt": 3,
+      "trigger": "Acceptance script used /chat114 action='list' instead of 'topics'",
+      "result": "ROLLED_BACK_CLEANLY",
+      "resolution": "Used action='topics'"
+    }
+  ],
+  "notes": [
+    "duo18-soak.service was already unloaded/not found prior to cutover; untouched.",
+    "Dual-host GPU acceptance remains deferred (FEATURE_BLOCKER)."
+  ]
+}
