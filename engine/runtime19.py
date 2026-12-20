@@ -3,6 +3,7 @@ import argparse
 import json
 import sys
 import time
+import uuid
 
 import agent_protocol19 as protocol
 import dispatch17
@@ -14,6 +15,7 @@ import research17 as store
 import studio
 import skills19
 import sync114
+import tool_runtime191
 
 MODE = {"MANUAL", "SUPERVISED", "AUTONOMOUS"}
 
@@ -76,6 +78,7 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
                 memory[name] = [{"key": item["key"], "body": item["body"][:400]}
                                 for item in memory14.search_fts(db, memory_scope, instruction, limit=4) if item["body"]]
         meta["priority"] = priority
+        meta["cli_restricted191"] = True
         context = {"deadline": time.time() + 1800, "runtime19": meta,
                    "project_notes": [list(item) for item in (topic or {}).get("rows", [])[-3:]],
                    "memory": memory}
@@ -86,6 +89,72 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
             raise ValueError("project task budget exhausted")
         store.event(db, "runtime_input", {"role": role, "skill": meta["skill"]}, project_id, task)
         return task
+
+
+def grant_tool(project_id, tool_id):
+    """Explicit operator enrollment. Available through the local CLI only."""
+    if tool_id not in tool_runtime191.SPECS:
+        raise ValueError("unknown tool capability")
+    with store.transaction() as db:
+        _, _ = dispatch17.scope(db, project_id)
+        row = db.execute("SELECT config FROM orch_projects WHERE id=?", (project_id,)).fetchone()
+        config = json.loads(row["config"])
+        policy = config.get("runtime19", {})
+        if "structured-analysis" not in policy.get("skills", ()):
+            raise ValueError("Runtime project enrollment required")
+        tools = policy.setdefault("tools191", [])
+        if tool_id not in tools:
+            tools.append(tool_id)
+            db.execute("UPDATE orch_projects SET config=? WHERE id=?", (json.dumps(config), project_id))
+            store.event(db, "tool_grant", {"tool_id": tool_id}, project_id)
+    return tool_id
+
+
+def submit_tool(project_id, tool_id, arguments, *, request_id):
+    sync114.topic_id(project_id)
+    sync114.topic_id(request_id)
+    timeout = tool_runtime191.validate(tool_id, arguments)
+    with store.transaction() as db:
+        dispatch17.init(db)
+        row, policy = dispatch17.scope(db, project_id)
+        tool_runtime191.authorize(db, project_id, tool_id, arguments)
+        key = research117.fingerprint(["tool191", request_id])
+        requested = {"id": tool_id, "args": arguments}
+        existing = db.execute("SELECT task_id,context FROM dispatch17 WHERE project_id=? AND idempotency_key=?",
+                              (project_id, key)).fetchone()
+        if existing:
+            if json.loads(existing["context"]).get("tool191") != requested:
+                raise ValueError("tool request identity has a different payload")
+            return existing["task_id"]
+        context = {"deadline": time.time() + 1800, "tool191": requested,
+                   "runtime19": protocol.metadata("structured-analysis", "builder", goal=row["goal"])}
+        task = dispatch17.insert(db, project_id, key, "Tool · " + tool_id, context, 1, 50,
+                                 dict(policy, seconds=timeout, retry_limit=0))
+        if not task:
+            raise ValueError("project task budget exhausted")
+        store.event(db, "tool_submit", {"tool_id": tool_id}, project_id, task)
+        return task
+
+
+def adopt_completed(project_id, task):
+    """Attach the Runtime view to a settled legacy dispatch without copying or rewriting its receipt."""
+    with store.transaction() as db:
+        dispatch17.init(db)
+        info, _ = dispatch17.scope(db, project_id)
+        row = db.execute("SELECT state,context FROM dispatch17 WHERE project_id=? AND task_id=?",
+                         (project_id, task)).fetchone()
+        if not row or row["state"] not in {"COMPLETED", "FAILED", "CANCELLED"}:
+            raise ValueError("only settled legacy dispatches can be adopted")
+        context = json.loads(row["context"])
+        if context.get("peer181"):
+            raise ValueError("peer research owns the legacy task")
+        if not context.get("runtime19"):
+            context["runtime19"] = protocol.metadata("structured-analysis", "investigator", goal=info["goal"])
+            context["runtime19"]["adopted191"] = True
+            db.execute("UPDATE dispatch17 SET context=? WHERE project_id=? AND task_id=?",
+                       (json.dumps(context, allow_nan=False), project_id, task))
+            store.event(db, "runtime_adopt", {"state": row["state"]}, project_id, task)
+    return task
 
 
 def configure_runtime_schedule():
@@ -128,7 +197,7 @@ def workspace(project_id=None):
             policy = config.get("dispatch17", {})
             item.update(skills=config.get("runtime19", {}).get("skills", []) +
                         (["paired-research"] if config.get("peer181", {}).get("runtime19") else []),
-                        authorization=policy.get("mode"))
+                        authorization=policy.get("mode"), tools=config.get("runtime19", {}).get("tools191", []))
             projects.append(item)
         selected = next((item for item in projects if item["id"] == project_id), projects[0] if projects and not project_id else None)
         if project_id and selected is None:
@@ -137,7 +206,10 @@ def workspace(project_id=None):
         if selected and db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
             for row in db.execute(
                 """SELECT task_id,prompt,state,reason,agent_id,session_id,exit_code,attempts,approval_state,result,
-                          json_extract(context,'$.runtime19.role') AS role,json_extract(context,'$.runtime19.skill') AS skill
+                          json_extract(context,'$.runtime19.role') AS role,json_extract(context,'$.runtime19.skill') AS skill,
+                          json_extract(context,'$.tool191.id') AS tool_id,
+                          CASE WHEN json_type(context,'$.tool191') IS NOT NULL OR
+                                    json_extract(context,'$.runtime19.cli_restricted191')=1 THEN 1 ELSE 0 END AS cancellable
                    FROM dispatch17 WHERE project_id=? ORDER BY rowid DESC LIMIT 40""", (selected["id"],)):
                 item = dict(row)
                 if item["result"]:
@@ -150,30 +222,67 @@ def workspace(project_id=None):
                 events.append(dict(row) | {"body": json.loads(row["body"])})
         return {"projects": projects, "project": selected, "tasks": tasks, "events": events,
                 "roles": protocol.ROLES, "rankings": skills19.rankings(db, selected["id"]) if selected else [],
-                "skills": skills19.catalogue()}
+                "skills": skills19.catalogue(), "tool_catalogue": tool_runtime191.catalogue()}
 
 
 def control(project_id, task, operation):
     sync114.topic_id(project_id)
     sync114.topic_id(task)
-    with store.transaction(write=False) as db:
-        row = db.execute("SELECT context FROM dispatch17 WHERE project_id=? AND task_id=?",
+    with store.transaction() as db:
+        dispatch17.scope(db, project_id)
+        row = db.execute("SELECT state,approval_state,context FROM dispatch17 WHERE project_id=? AND task_id=?",
                          (project_id, task)).fetchone()
         context = json.loads(row["context"]) if row else {}
-        if context.get("runtime19", {}).get("skill") != "structured-analysis":
+        if not row or context.get("runtime19", {}).get("skill") != "structured-analysis":
             raise ValueError("task is not owned by the structured analysis skill")
-    if operation == "approve":
-        return dispatch17.approve(project_id, task)
-    if operation == "cancel":
-        with store.transaction(write=False) as db:
-            dispatch17.scope(db, project_id)
-        return dispatch17.cancel(project_id, task)
-    raise ValueError("unknown task action")
+        state, reason = row["state"], ""
+        if operation == "pause" and state == "QUEUED":
+            state = "PAUSED"
+        elif operation == "resume" and state == "PAUSED":
+            state = "QUEUED"
+        elif operation == "cancel" and state in {"QUEUED", "PAUSED", "BLOCKED_APPROVAL"}:
+            state = "CANCELLED"
+        elif operation == "cancel" and state == "RUNNING" and (
+                context.get("tool191") or context["runtime19"].get("cli_restricted191")):
+            reason = "execution cancellation requested"
+        elif operation != "approve":
+            raise ValueError("action unavailable for the current task state")
+        if operation != "approve":
+            db.execute("UPDATE dispatch17 SET state=?,reason=? WHERE project_id=? AND task_id=?",
+                       (state, reason, project_id, task))
+            store.event(db, "runtime_control", {"action": operation, "state": state}, project_id, task,
+                        identity=uuid.uuid4().hex)
+            return state
+    return dispatch17.approve(project_id, task)
+
+
+def artifact(project_id, task, path):
+    import hashlib
+    with store.transaction(write=False) as db:
+        dispatch17.scope(db, project_id)
+        row = db.execute("SELECT context,state,result,run_token FROM dispatch17 WHERE project_id=? AND task_id=?",
+                         (project_id, task)).fetchone()
+        if not row or row["state"] != "COMPLETED" or not json.loads(row["context"]).get("tool191"):
+            raise ValueError("completed project tool receipt required")
+    result = json.loads(row["result"])
+    proofs = result.get("artifacts", []) + result["tool_receipt"]["result"].get("evidence", [])
+    proof = next((item for item in proofs if item["path"] == path), None)
+    if not proof or proof["bytes"] > 16384:
+        raise ValueError("artifact is outside the bounded receipt scope")
+    root = tool_runtime191.job_root(project_id, task, row["run_token"])
+    candidate = root / path
+    if not candidate.resolve().is_relative_to(root.resolve()) or candidate.resolve() != candidate:
+        raise ValueError("artifact path is invalid")
+    with candidate.open("rb") as stream:
+        raw = stream.read(16385)
+    if len(raw) != proof["bytes"] or hashlib.sha256(raw).hexdigest() != proof["sha256"]:
+        raise ValueError("artifact receipt verification failed")
+    return {"path": path, "sha256": proof["sha256"], "content": raw.decode("utf-8")}
 
 
 def api(payload):
     action = payload.get("action", "workspace")
-    operations = {"workspace": workspace, "project": project, "submit": submit, "control": control}
+    operations = {"workspace": workspace, "project": project, "submit": submit, "control": control, "submit-tool": submit_tool, "artifact": artifact}
     if action not in operations:
         raise ValueError("unsupported Runtime action")
     data = {key: value for key, value in payload.items() if key != "action"}
@@ -187,11 +296,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dev-state", required=True)
     parser.add_argument("--port", type=int, default=18761)
-    parser.add_argument("action", choices=("setup", "tick", "workspace", "project", "submit", "control"))
+    parser.add_argument("action", choices=("setup", "tick", "workspace", "project", "submit", "control", "submit-tool", "grant-tool", "adopt-completed", "artifact"))
     args = parser.parse_args()
     studio.configure_development(args.dev_state, args.port)
     raw = sys.stdin.read()
     data = json.loads(raw) if raw.strip() else {}
+    local = {"grant-tool": grant_tool, "adopt-completed": adopt_completed}
+    if args.action in local:
+        print(json.dumps(local[args.action](**data), ensure_ascii=False))
+        return
     result = (configure_runtime_schedule() if args.action == "setup" else step(**data) if args.action == "tick"
               else api({"action": args.action, **data}))
     print(json.dumps(result, ensure_ascii=False))

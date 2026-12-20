@@ -147,6 +147,36 @@ function initRuntimeWorkspace19(){
    }
    conversation.append(form)
   }
+  if(data.project?.tools?.length){
+   const tools=node('details')
+   tools.append(node('summary','已授權工具'))
+   const toolForm=node('form')
+   const choice=node('select')
+   choice.setAttribute('aria-label','工具')
+   for(const key of data.project.tools)choice.append(node('option',key))
+   const args=node('textarea','{}')
+   args.setAttribute('aria-label','工具 JSON 參數')
+   const schema=node('pre')
+   const updateSchema=()=>{schema.textContent=JSON.stringify(data.tool_catalogue[choice.value].schema,null,2)}
+   let toolRequestId=null
+   choice.onchange=()=>{toolRequestId=null;updateSchema()}
+   args.oninput=()=>{toolRequestId=null}
+   updateSchema()
+   const run=node('button','提交工具')
+   run.type='submit'
+   toolForm.append(choice,schema,args,run)
+   toolForm.onsubmit=async(event)=>{
+    event.preventDefault()
+    run.disabled=true
+    try{
+     await local('runtime19',{action:'submit-tool',project_id:data.project.id,tool_id:choice.value,
+      arguments:JSON.parse(args.value),request_id:toolRequestId||(toolRequestId=crypto.randomUUID())})
+     await refresh()
+    }catch(error){status.textContent=error.message;run.disabled=false}
+   }
+   tools.append(toolForm)
+   activity.append(tools)
+  }
   for(const task of data.tasks){
    const msg=node('article')
    msg.append(node('strong',task.role||task.skill||'Agent'))
@@ -168,7 +198,21 @@ function initRuntimeWorkspace19(){
    })
    if(task.skill==='structured-analysis'){
     if(task.state==='BLOCKED_APPROVAL'&&task.approval_state==='PENDING')row.append(control('核准','approve'))
-    if(['BLOCKED_APPROVAL','QUEUED'].includes(task.state))row.append(control('取消','cancel'))
+    if(task.state==='QUEUED')row.append(control('暫停','pause'))
+    if(task.state==='PAUSED')row.append(control('恢復','resume'))
+    if(['BLOCKED_APPROVAL','QUEUED','PAUSED'].includes(task.state)||(task.cancellable&&task.state==='RUNNING'))row.append(control('取消','cancel'))
+   }
+   if(task.result?.tool_receipt){
+    const proof=node('details')
+    proof.append(node('summary','工具收據與證據'),node('pre',JSON.stringify(task.result.tool_receipt,null,2)))
+    const files=[...(task.result.artifacts||[]),...(task.result.tool_receipt.result.evidence||[])]
+    for(const file of files)proof.append(button(file.path,async()=>{
+     try{
+      const body=await local('runtime19',{action:'artifact',project_id:data.project.id,task:task.task_id,path:file.path})
+      proof.append(node('pre',body.content))
+     }catch(error){status.textContent=error.message}
+    }))
+    row.append(proof)
    }
    activity.append(row)
   }
@@ -183,7 +227,8 @@ function initRuntimeWorkspace19(){
   details.append(node('summary','活動歷史與資源'))
   for(const event of data.events)details.append(node('p',`${event.seq} · ${event.kind} · ${event.body.state||event.body.agent||''}`))
   details.append(button('研究、主機與額度',()=>{close();window.openOrchestrator16?.()}))
-  details.append(button('模型討論、檔案與工程工具',()=>{close();window.goTab?.('talk')}))
+  details.append(button('模型討論與檔案',()=>{close();window.goTab?.('talk')}))
+  details.append(button('工程工作區、Terminal 與 Git',()=>{close();window.goTab?.('agent8')}))
   activity.append(details)
  }
  if(new URLSearchParams(location.search).get('runtime19')==='1')open()

@@ -181,6 +181,14 @@ def _take(available, project_filter=None, quota_status=None):
                 if (owner["paused"] or owner.get("task") != task
                         or peer["state"] == "QUOTA_PAUSED" and owner.get("quota_source") != "agent"):
                     continue
+            tool = context.get("tool191")
+            if tool:
+                from tool_runtime191 import authorize
+                try:
+                    authorize(db, project, tool["id"], tool["args"])
+                except ValueError:
+                    db.execute("UPDATE dispatch17 SET state='FAILED',reason='tool authority changed' WHERE task_id=?", (task,))
+                    continue
             remaining = context["deadline"] - now if context["deadline"] is not None else row["timeout"]
             if remaining < 1 or row["round"] > policy["max_rounds"] or row["attempts"] >= min(row["retry_limit"],policy["retry_limit"]) + 1:
                 db.execute("UPDATE dispatch17 SET state='FAILED',reason='dispatch budget expired' WHERE project_id=? AND task_id=?", (project, task))
@@ -192,6 +200,8 @@ def _take(available, project_filter=None, quota_status=None):
                 previous_agent = protocol.get("previous_agent")
             eligible = [agent for agent in agent_protocol19.candidates(policy["agents"], protocol, previous=previous_agent)
                         if agent in budget["agents"]]
+            if tool:
+                eligible = ["tool"]
             agent = next((agent for agent in eligible if available.get(agent) and agent not in busy_agents), None)
             if not agent:
                 reason = (agent_protocol19.distinguish_quota(available, eligible, busy_agents, quota_status)
@@ -261,7 +271,10 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
         if agent == "codex":
             Path(cwd, "result.schema.json").write_text(schema, encoding="utf-8")
             command = [exe, "exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
-                       "--json", "--output-schema", "result.schema.json", "-"]
+                       "--json", "--output-schema", "result.schema.json"]
+            if (context.get("runtime19") or {}).get("cli_restricted191"):
+                command += ["--ignore-user-config", "--disable", "shell_tool", "--disable", "hooks"]
+            command.append("-")
             input_text = prompt
         else:
             command = [exe, "--no-server", "--sandbox", "--mode", "plan", "--disable-slash-commands",
@@ -277,15 +290,29 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
         with subprocess.Popen(command, cwd=cwd, env=environment, text=True, start_new_session=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               pass_fds=() if lease_fd is None else (lease_fd,)) as proc:
-            try:
-                stdout, stderr = proc.communicate(input_text, timeout=timeout + 6)
-            except subprocess.TimeoutExpired:
+            cancellable = row.get("task_id") and (context.get("runtime19") or {}).get("cli_restricted191")
+            deadline = time.monotonic() + timeout + 6
+            while True:
                 try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.communicate()
-                return None, None, "CLI timed out", None
+                    remaining = max(0.01, deadline - time.monotonic())
+                    stdout, stderr = proc.communicate(input_text, timeout=min(remaining, 0.5) if cancellable else remaining)
+                    break
+                except subprocess.TimeoutExpired:
+                    input_text = None
+                    cancelled = False
+                    if cancellable:
+                        with store.transaction(write=False) as db:
+                            state = db.execute("SELECT reason FROM dispatch17 WHERE task_id=? AND run_token=?",
+                                               (row["task_id"], row["run_token"])).fetchone()
+                        cancelled = bool(state and state["reason"] == "execution cancellation requested")
+                    if not cancelled and time.monotonic() < deadline:
+                        continue
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    proc.communicate()
+                    return None, None, "execution cancelled" if cancelled else "CLI timed out", None
             return parse_result(agent, stdout, stderr, proc.returncode, response_schema=response_schema)
 
 
@@ -358,8 +385,14 @@ def _finish(row, result, session, reason, code):
         if not current:
             return {"state": "STALE", "task": task}
         context = json.loads(row["context"])
-        deferred = (context.get("peer181") or context.get("runtime19")) and reason in {"agent busy", "quota exhausted"}
-        state = "COMPLETED" if result else "QUEUED" if deferred or current["attempts"] <= current["retry_limit"] else "FAILED"
+        deferred = (context.get("peer181") or context.get("runtime19")) and reason in {
+            "agent busy", "quota exhausted", "tool resource unavailable"}
+        cancelled = current["reason"] == "execution cancellation requested"
+        if cancelled:
+            reason, result = "execution cancelled", None
+        state = ("CANCELLED" if cancelled else "COMPLETED" if result else
+                 "QUEUED" if deferred or not context.get("tool191") and current["attempts"] <= current["retry_limit"]
+                 else "FAILED")
         if deferred:
             db.execute("UPDATE dispatch17 SET attempts=attempts-1 WHERE project_id=? AND task_id=?", (project, task))
         db.execute(
@@ -369,6 +402,10 @@ def _finish(row, result, session, reason, code):
              time.time() + (300 if reason == "quota exhausted" else 30), project, task),
         )
         store.event(db, "watch", dict(state=state, reason=reason, exit_code=code), project, task, identity=token)
+        if context.get("tool191"):
+            store.event(db, "tool_completion", {"tool_id": context["tool191"]["id"], "state": state,
+                         "reason": reason, "exit_code": code, "artifacts": (result or {}).get("artifacts", [])},
+                        project, task, identity=token)
         if not result:
             return {"state": state, "task": task, "reason": reason}
         store.event(db, "evaluate", {"artifact": "structured_result", "validated": True}, project, task)
@@ -423,10 +460,12 @@ def tick(*, execute=None, availability=None, project=None):
         init(db)
     if project is None:
         _watch_experiments()
-    if not any(row["state"] in {"QUEUED", *ACTIVE} for row in status(project)):
+    pending = [row for row in status(project) if row["state"] in {"QUEUED", *ACTIVE}]
+    if not pending:
         return {"state": "IDLE"}
     quota_routes = None
-    if availability is None:
+    has_tools = any(json.loads(row["context"]).get("tool191") for row in pending)
+    if availability is None and any(not json.loads(row["context"]).get("tool191") for row in pending):
         quota = orch.quota_status()
         quota_routes = {agent: False if quota["all_exhausted"] else quota["available"].get(provider)
                         for agent, provider in AGENTS.items()}
@@ -435,13 +474,18 @@ def tick(*, execute=None, availability=None, project=None):
             and not quota["all_exhausted"] and (agent != "codex" or not studio.paused())
             for agent, provider in AGENTS.items()
         }
+    availability = {**(availability or {}), "tool": has_tools}
     row = _take(availability, project, quota_routes)
     if not row:
         return {"state": "IDLE"}
     with store.transaction() as db:
         db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE run_token=? AND state='DISPATCHED'", (row["run_token"],))
     try:
-        outcome = (execute or execute_cli)(row)
+        if json.loads(row["context"]).get("tool191"):
+            import tool_runtime191
+            outcome = (execute or tool_runtime191.execute)(row)
+        else:
+            outcome = (execute or execute_cli)(row)
     except (OSError, ValueError):
         outcome = None, None, "CLI could not run", None
     return _finish(row, *outcome)
