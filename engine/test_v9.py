@@ -83,7 +83,7 @@ class AgentTests(unittest.TestCase):
         self.assertTrue(self.choose.call_args.args[-1])
     def test_pause(self):
         self.create()
-        def pause(*args):
+        def pause(*args, **kwargs):
             self.api('pause')
             return change(1)
         self.model.side_effect=pause

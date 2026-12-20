@@ -85,9 +85,9 @@ def parser():
     for field in ('topic','tool','sha256'):
         revoke.add_argument(field)
     sub.add_parser('schedule-list',help='列出 v15 持久化排程')
-    s_add=sub.add_parser('schedule-add',help='新增或更新 v15 排程（collection/quota_monitor/ci_watch/training_monitor）')
+    s_add=sub.add_parser('schedule-add',help='新增或更新 v15 排程（collection/quota_monitor/ci_watch/training_monitor/web_watch/research_watchdog）')
     s_add.add_argument('id')
-    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor','web_watch'))
+    s_add.add_argument('kind',choices=('collection','quota_monitor','ci_watch','training_monitor','web_watch','research_watchdog'))
     s_add.add_argument('topic')
     s_add.add_argument('--interval',type=int,default=900,help='執行間隔秒數（至少 60）')
     s_add.add_argument('--daily',default=None,help='每日固定時間 HH:MM（24 小時制）')
@@ -104,6 +104,46 @@ def parser():
     s_hist.add_argument('--id',default=None)
     s_hist.add_argument('--limit',type=int,default=20)
     sub.add_parser('schedule-tick',help='掃描並執行到期排程（供 systemd timer 呼叫）')
+    sub.add_parser('orch-status',help='讀取 Research Orchestrator 總覽狀態')
+    o_wd=sub.add_parser('orch-watchdog',help='執行一次零 LLM 雙主機 Watchdog 巡檢')
+    o_wd.add_argument('--dispatch',action='store_true',help='允許 managed 專案派發就緒任務')
+    o_bs=sub.add_parser('orch-bootstrap',help='以唯讀監控模式註冊 final_CC_2026 與雙主機')
+    o_bs.add_argument('--no-schedule',action='store_true')
+    sub.add_parser('orch-hosts',help='列出所有運算主機狀態')
+    o_q=sub.add_parser('orch-queue',help='列出研究任務佇列')
+    o_q.add_argument('--project',default=None)
+    o_add=sub.add_parser('orch-task-add',help='新增任務至持久化研究佇列')
+    o_add.add_argument('project');o_add.add_argument('title')
+    o_add.add_argument('--id',default=None);o_add.add_argument('--priority',type=int,default=50)
+    o_add.add_argument('--host',default=None);o_add.add_argument('--lock',default=None)
+    o_add.add_argument('--depends',action='append',default=[]);o_add.add_argument('--owner',default='duo',choices=('duo','antigravity','human'))
+    o_add.add_argument('--checkpoint',default=None)
+    o_lk=sub.add_parser('orch-lock',help='取得單一所有權資源鎖')
+    o_lk.add_argument('key');o_lk.add_argument('owner_kind',choices=('duo','antigravity','human'));o_lk.add_argument('owner_id')
+    o_lk.add_argument('--note',default='')
+    o_ul=sub.add_parser('orch-unlock',help='釋放單一所有權資源鎖')
+    o_ul.add_argument('key');o_ul.add_argument('--owner-kind',default=None);o_ul.add_argument('--owner-id',default=None)
+    o_ad=sub.add_parser('orch-adapters',help='檢查官方 CLI Agent 介面能力')
+    o_ad.add_argument('--force',action='store_true')
+    sub.add_parser('orch-quota',help='查詢模型額度與路由狀態')
+    o_ev=sub.add_parser('orch-evaluate',help='以決定性規則評估研究專案結果')
+    o_ev.add_argument('project');o_ev.add_argument('--auto-discuss',action='store_true')
+    o_evs=sub.add_parser('orch-events',help='列出異常紀錄與研究事件')
+    o_evs.add_argument('--project',default=None);o_evs.add_argument('--limit',type=int,default=30)
+    o_rec=sub.add_parser('orch-recover',help='恢復逾時或主機故障的 Duo 任務（不動外部任務）')
+    o_rec.add_argument('--project',default=None);o_rec.add_argument('--stale-seconds',type=int,default=1800)
+    o_rt=sub.add_parser('orch-route',help='依難度、額度與 Arena 證據計算自適應模型路由')
+    o_rt.add_argument('--difficulty',default='simple',choices=('simple','complex','critical'))
+    o_rt.add_argument('--project',default=None);o_rt.add_argument('--manual-provider',default=None)
+    sub.add_parser('orch-modes',help='列出五種 AI Research OS 工作模式')
+    o_ws=sub.add_parser('orch-workspace',help='檢視專案隔離工作區與共享 OS 服務')
+    o_ws.add_argument('project')
+    o_ha=sub.add_parser('orch-hyp-add',help='登記研究假設（指紋去重＋複雜度預算）')
+    o_ha.add_argument('project');o_ha.add_argument('statement')
+    o_ha.add_argument('--complexity',type=int,default=1);o_ha.add_argument('--task',default=None)
+    o_hv=sub.add_parser('orch-hyp-advance',help='推進研究循環階段')
+    o_hv.add_argument('id');o_hv.add_argument('stage',choices=('hypothesis','design','execute','evaluate','review','decision'))
+    o_hv.add_argument('--evidence',default='');o_hv.add_argument('--decision',default=None)
     for name,(_,_,fields,help_text) in COMMANDS.items():
         command=sub.add_parser(name,help=help_text,description=help_text)
         for field in fields:
@@ -121,6 +161,54 @@ def run(argv=None, *, base=BASE):
             raise ValueError('不可混用開發模式與自訂 API 位址')
         port=studio.configure_development(path,port)
         base=f'http://127.0.0.1:{port}'
+    if name.startswith('orch-'):
+        import orchestrator16
+        if name=='orch-status':
+            return orchestrator16.dashboard(include_quota=True,include_adapters=True)
+        if name=='orch-watchdog':
+            return orchestrator16.watchdog_tick(sync_results=True,dispatch=args['dispatch'])
+        if name=='orch-bootstrap':
+            return orchestrator16.bootstrap_final_cc_2026(enable_schedule=not args['no_schedule'])
+        if name=='orch-hosts':
+            return orchestrator16.list_hosts()
+        if name=='orch-queue':
+            return orchestrator16.list_tasks(args['project'])
+        if name=='orch-task-add':
+            return orchestrator16.enqueue_task(
+                args['project'],args['title'],task_id=args['id'],priority=args['priority'],
+                host_id=args['host'],resource_lock=args['lock'],depends_on=args['depends'],
+                owner=args['owner'],checkpoint_path=args['checkpoint'],
+            )
+        if name=='orch-lock':
+            return orchestrator16.acquire_lock(args['key'],args['owner_kind'],args['owner_id'],note=args['note'])
+        if name=='orch-unlock':
+            return orchestrator16.release_lock(args['key'],args['owner_kind'],args['owner_id'])
+        if name=='orch-adapters':
+            return orchestrator16.probe_adapters(force=args['force'])
+        if name=='orch-quota':
+            return orchestrator16.quota_status()
+        if name=='orch-evaluate':
+            return orchestrator16.evaluate_project(args['project'],auto_discuss=args['auto_discuss'])
+        if name=='orch-events':
+            return orchestrator16.list_events(limit=args['limit'],project_id=args['project'])
+        if name=='orch-recover':
+            return orchestrator16.recover_stale_tasks(args['project'],stale_seconds=args['stale_seconds'])
+        if name=='orch-route':
+            return orchestrator16.adaptive_route(
+                args['difficulty'],project_id=args['project'],manual_provider=args['manual_provider'],
+            )
+        if name=='orch-modes':
+            return {'working_modes':list(orchestrator16.WORKING_MODES)}
+        if name=='orch-workspace':
+            return orchestrator16.project_workspace(args['project'])
+        if name=='orch-hyp-add':
+            return orchestrator16.register_hypothesis(
+                args['project'],args['statement'],complexity_level=args['complexity'],linked_task_id=args['task'],
+            )
+        if name=='orch-hyp-advance':
+            return orchestrator16.advance_hypothesis(
+                args['id'],args['stage'],evidence_summary=args['evidence'],decision=args['decision'],
+            )
     if name.startswith('schedule-'):
         import scheduler15
         if name=='schedule-list':

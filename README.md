@@ -1,5 +1,19 @@
 # Duo 14.0.0-rc4 · Odoo 19 / Herdr / CLI 工作台
 
+> **v16 Additive 升級**：DuoAI 現已新增 **AI Research Operating System** 控制層（零 LLM 雙主機 Watchdog、持久化佇列、單一所有權鎖、自適應額度路由、5 種工作模式與 Attention-Layered 監控 UI），並以唯讀模式整合 `final_CC_2026`（不中斷現有 Antigravity 訓練任務）。詳見 [RESEARCH_ORCHESTRATOR.md](RESEARCH_ORCHESTRATOR.md)。
+
+v19.2 用 DuoAI 自身完成排程維護實測，並驗證隔離備份、重啟與回退。詳見 [Dogfooding](DOGFOODING_V192_REPORT.md)及[上線準備](PRODUCTION_READINESS_V192.md)。
+
+v19.1 將獲准工具與舊派發收據接入同一任務佇列，並驗證非 ML 工程流程。詳見 [架構收斂](ARCHITECTURE_CONSOLIDATION_V191.md)、[工具規格](TOOL_RUNTIME_SPEC.md)及[實測紀錄](V191_ACCEPTANCE.md)。
+
+v19 提供統一任務入口、動態 Agent 路由與 Projects／Conversation／Activity 工作區。詳見 [架構審查](ARCHITECTURE_AUDIT_V19.md)、[實測紀錄](RUNTIME_V19_VALIDATION.md)及[部署與回退](RUNTIME_V19_DEPLOYMENT.md)。
+
+v18.1 將 agy 完成事件、原有多模型討論及下一輪派發串成有界限的自動互評循環。詳見 [Auto Peer Review](PEER_REVIEW_V181.md)。
+
+v18 加入可恢復的研究執行閉環、隔離訓練與獨立審查。操作方式與授權範圍請見 [v18 架構與部署](RESEARCH_EXECUTION_V18.md)。
+
+v17.5 的隔離部署加入運算節點協調、Agent 指令佇列與三輪真實派發驗證。詳見 [架構與部署](RESEARCH_OS_V17.md)及[驗證紀錄](RESEARCH_OS_V17_VALIDATION.md)。
+
 Odoo 是交辦與決策的入口。Duo 負責模型、Docker 執行、實驗與 Git 驗收。兩者在同一台主機執行，沿用原本 Duo 的 SQLite 及檔案。套件只打包程式和部署設定，未包含任何實際資料庫或帳號憑證。
 
 ## 團隊流程

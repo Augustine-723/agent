@@ -1,0 +1,112 @@
+{
+  "release_candidate": "release/v19.2-rc",
+  "code_baseline_commit": "69aa65b",
+  "source_version": "v14.0 (develop/v14 @ ae2555b)",
+  "target_version": "v19.2 (release/v19.2-rc)",
+  "backup": {
+    "method": "SQLite Online Backup API (read-only URI, WAL-consistent)",
+    "source_journal_mode": "wal",
+    "timestamp": "20261220-202014",
+    "size_bytes": 24567808,
+    "sha256": "b387840bf333f77ba9d19c250549f93c2ee4ff7f5f3024f9b6ab36274e65c8be",
+    "elapsed_seconds": 0.4361,
+    "table_count": 43,
+    "integrity_check": ["ok"],
+    "foreign_key_errors": 0,
+    "stored_locally_only": true,
+    "pushed_to_git": false
+  },
+  "migration_dry_run": {
+    "elapsed_seconds": 0.2349,
+    "before_table_count": 43,
+    "after_table_count": 50,
+    "added_tables": [
+      "dispatch17",
+      "peer181",
+      "peer181_completion",
+      "research17_events",
+      "research17_hosts",
+      "research17_retired_sessions",
+      "research17_tasks"
+    ],
+    "original_table_mismatches": [],
+    "integrity_check": ["ok"],
+    "foreign_key_errors": 0,
+    "side_effects": {
+      "dispatched_tasks": 0,
+      "llm_calls": 0,
+      "gpu_used": false,
+      "runtime_step_noop": {"skills": {}, "dispatch": {}}
+    },
+    "entity_counts_preserved": {
+      "orch_projects": 1,
+      "orch_locks": 1,
+      "orch_queue": 47,
+      "orch_hosts": 2,
+      "orch_events": 51,
+      "orch_decisions": 6,
+      "agent9": 21,
+      "agent9_active": 0,
+      "topics114": 9,
+      "chat114": 6,
+      "schedules15": 3,
+      "schedules15_enabled": 2,
+      "schedule_runs15": 467,
+      "tasks117": 11,
+      "hypotheses117": 11,
+      "requirements116": 7,
+      "project116": 21,
+      "project_rounds116": 4,
+      "failure_receipts117": 3,
+      "failures117": 4,
+      "duo_inbox": 21,
+      "duo_luna_outbox": 21,
+      "web_watch_seen15": 10
+    },
+    "workspace_compatibility": {
+      "workspace_projects": 1,
+      "project_mode": "read_only",
+      "project_owner": "antigravity",
+      "project_skills": [],
+      "schedules_count": 3,
+      "schedules_enabled": 2
+    }
+  },
+  "rollback_dry_run": {
+    "code_only_v14_on_migrated_elapsed_seconds": 0.2189,
+    "code_only_original_table_mismatches": [],
+    "code_only_integrity_check": ["ok"],
+    "code_only_foreign_key_errors": 0,
+    "full_db_restore_elapsed_seconds": 0.3475,
+    "full_db_restore_exact_match": true
+  },
+  "security_verification": {
+    "cross_project_task_id_isolation": {
+      "verdict": "NO_VULNERABILITY",
+      "classification": "NON_BLOCKING",
+      "external_checks": {
+        "control_cancel_cross_project": "BLOCKED",
+        "control_pause_cross_project": "BLOCKED",
+        "artifact_cross_project": "BLOCKED",
+        "adopt_cross_project": "BLOCKED",
+        "dispatch_cancel_cross_project": "BLOCKED"
+      },
+      "internal_task_id_only_sites": [
+        "engine/dispatch17.py:190",
+        "engine/dispatch17.py:305 (also binds run_token)",
+        "engine/tool_runtime191.py:137",
+        "engine/tool_runtime191.py:146"
+      ]
+    },
+    "tool_revocation_without_cli": {
+      "verdict": "EFFECTIVE_AND_VERIFIABLE",
+      "classification": "NON_BLOCKING",
+      "submit_after_revoke": "BLOCKED: tool has no authorization for this project",
+      "claim_after_revoke_state": "FAILED",
+      "claim_after_revoke_reason": "tool authority changed",
+      "execute_after_revoke_reason": "tool validation or authorization failed",
+      "http_grant_tool": "BLOCKED: unsupported Runtime action"
+    }
+  },
+  "estimated_production_downtime_seconds": "10-30"
+}
