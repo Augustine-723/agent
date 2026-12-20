@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -19,7 +20,8 @@ class MultiAgent(unittest.TestCase):
     def fixture(self, *, bad_review=False, quota=False, verified=True):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         threads = []
-        barrier = threading.Barrier(2, timeout=5)
+        # Keep both workers active beyond the filesystem's millisecond timestamp resolution.
+        barrier = threading.Barrier(2, timeout=5, action=lambda: time.sleep(0.02))
 
         def model(provider, name, prompt, **kwargs):
             if "Independently derive" in prompt:

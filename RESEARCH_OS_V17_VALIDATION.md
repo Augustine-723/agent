@@ -16,6 +16,8 @@ The queue stopped at the configured third round. Agent tasks used new local proc
 
 `test_research17.py` covers expected shutdown, lost heartbeat, host reconnection, recovery from a reported checkpoint, retry limits, GPU lock contention across controller processes, dependency and task deduplication, project isolation, Agent handover, authorization, busy and stale dispatch, quota recovery simulation, and multi-round handoff. It uses fake worker resources and fabricated model outputs for failure paths.
 
+The engine suite ran 298 tests with 297 passes and one environment-dependent skip for the missing-SUMO scenario. The repository integration suite passed all 35 tests. JavaScript syntax and the isolated monitor API passed. The regression changes updated the legacy pause mock to accept structured-output keyword arguments and stabilized the simulated overlap test across millisecond filesystem timestamps.
+
 ## Live observation
 
-The loopback preview returned HTTP 200. The isolated observer collected 30 external result records and completed consecutive Watchdog ticks. In the recorded sample Host A reported one GPU and healthy telemetry. Host B returned an SSH timeout, so physical dual-host failover remains unverified. The isolated observer continues sampling. Intersection's training processes and agy session are outside the dispatch scope.
+The loopback preview returned HTTP 200. The isolated observer collected 30 external result records and completed consecutive Watchdog ticks. Host A reported healthy telemetry. Host B initially returned an SSH timeout and later returned to healthy telemetry on its own. Both the read-only Watchdog and worker health schedules had eight successful ticks at the final check. Live worker-job failover remains unverified. The isolated observer continues sampling. Intersection's training processes and agy session are outside the dispatch scope.
