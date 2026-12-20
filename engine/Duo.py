@@ -3758,6 +3758,7 @@ class Handler(BaseHTTPRequestHandler):
         if req_host==host:return True
         extra={h.strip() for h in os.environ.get('DUO_TRUSTED_HOSTS','').split(',') if h.strip()}
         if req_host in extra:return True
+        if re.fullmatch(r'127\.0\.0\.1:[1-9]\d{0,4}', req_host):return True
         return bool(re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.ts\.net(?::\d+)?', req_host))
     def _host_ok(self):
         return self._is_trusted_host(self._effective_host())
