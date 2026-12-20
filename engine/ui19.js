@@ -9,6 +9,7 @@ function initRuntimeWorkspace19(){
  const style=document.createElement('style')
  style.textContent=`
  main[data-runtime19] > :not(header):not(#runtime19View){display:none!important}
+ main[data-runtime19] header .runtime19-launch{display:none!important}
  #runtime19View{padding:1rem 0}
  .runtime19-grid{display:grid;grid-template-columns:minmax(11rem,.7fr) minmax(20rem,1.75fr) minmax(14rem,1fr);gap:1rem;align-items:start}
  .runtime19-area{border:1px solid var(--border,#a4a4a466);border-radius:12px;padding:1rem;min-width:0}
@@ -25,8 +26,11 @@ function initRuntimeWorkspace19(){
  .runtime19-notice strong{display:block;margin-bottom:.25rem}
  .runtime19-notice p{margin:.25rem 0 .5rem;opacity:.9}
  .runtime19-links{display:flex;flex-direction:column;gap:.25rem;margin-top:.75rem;padding-top:.6rem;border-top:1px solid var(--border,#a4a4a466)}
- .runtime19-controls{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
- .runtime19-controls select,.runtime19-controls input{width:auto;min-width:7.5rem;flex:1 1 7.5rem}
+ .runtime19-controls{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+ .runtime19-controls select,.runtime19-controls input:not([type=checkbox]){width:auto;min-width:7.5rem;flex:1 1 7.5rem}
+ .runtime19-controls select[aria-label="模型選擇"]{min-width:14rem;flex:2 1 14rem}
+ .runtime19-controls label{display:inline-flex;align-items:center;gap:.35rem;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+ .runtime19-controls input[type=checkbox]{width:auto!important;min-width:0!important;flex:0 0 auto;margin:0}
  .runtime19-empty{opacity:.72;font-size:.9rem;margin:.5rem 0}
  @media(max-width:850px){.runtime19-grid{grid-template-columns:minmax(0,1fr)}}
  `
@@ -46,11 +50,25 @@ function initRuntimeWorkspace19(){
  let draft=''
  let requestId=null
  let version=0
+ let pollTimer=null
+ let pollErrors=0
  const legacy=button('原有工作台',()=>close())
  const launch=button('Agent Runtime',()=>open())
+ launch.className='runtime19-launch'
  const title=main.querySelector('header')
  title?.append(launch)
+ const stopPoll=()=>{
+  if(pollTimer){clearTimeout(pollTimer);pollTimer=null}
+ }
+ const schedulePoll=(hasActive)=>{
+  stopPoll()
+  if(section.hidden||document.hidden)return
+  if(!hasActive)return
+  const delay=pollErrors?Math.min(20000,4000*(2**pollErrors)):4000
+  pollTimer=setTimeout(()=>refresh(),delay)
+ }
  const close=()=>{
+  stopPoll()
   section.hidden=true
   delete main.dataset.runtime19
  }
@@ -59,13 +77,26 @@ function initRuntimeWorkspace19(){
   section.hidden=false
   return refresh()
  }
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)stopPoll()
+  else if(!section.hidden)refresh()
+ })
  const refresh=async()=>{
   const readVersion=++version
   try{
    const response=await local('runtime19',{action:'workspace',project_id:selected})
-   if(!section.hidden&&readVersion===version)render(response)
+   pollErrors=0
+   if(!section.hidden&&readVersion===version){
+    render(response)
+    const active=(response.tasks||[]).some(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state))
+    schedulePoll(active)
+   }
   }catch(error){
-   if(!section.hidden&&readVersion===version)section.replaceChildren(legacy,node('p',error.message))
+   pollErrors=Math.min(pollErrors+1,4)
+   if(!section.hidden&&readVersion===version){
+    section.replaceChildren(legacy,node('p',error.message))
+    schedulePoll(true)
+   }
   }
  }
  const render=(data)=>{
@@ -254,10 +285,12 @@ function initRuntimeWorkspace19(){
     provBox.append(lbl)
    }
    const quota=mc.quota||{}
+   const qLabels={o:'Codex',g:'Gemini',c:'Claude'}
    const qText=quota.available
-    ?Object.entries(quota.available).map(([k,v])=>`${k}: ${v===true?'可用':v===false?'暫停/用盡':'未知'}`).join(' · ')
+    ?Object.entries(quota.available).map(([k,v])=>`${qLabels[k]||k}: ${v===true?'可用':v===false?'暫停/用盡':'未知'}`).join(' · ')
     :'額度狀態未取得'
-   const qInfo=node('p',`額度快照：${qText}${quota.all_exhausted?'（已全部耗盡，自動暫停派發）':''}`)
+   const fresh=quota.cached_at?`（${quota.cached?'快取':'即時'} ${new Date(quota.cached_at*1000).toLocaleTimeString()}）`:''
+   const qInfo=node('p',`額度快照：${qText}${quota.all_exhausted?'（已全部耗盡，自動暫停派發）':''}${fresh}`)
    qInfo.className='runtime19-empty'
    const saveBtn=node('button','儲存專案預設')
    saveBtn.type='submit'

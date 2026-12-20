@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -248,6 +249,50 @@ print(json.dumps(info, ensure_ascii=False))
 """
 
 _adapter_cache = {'at': 0.0, 'data': None}
+UI_CACHE_TTL_S = 15.0
+_ui_cache_lock = threading.Lock()
+_ui_cache = {}
+_ui_inflight = {}
+
+
+def invalidate_ui_cache():
+    with _ui_cache_lock:
+        _ui_cache.clear()
+
+
+def _cached_ui_call(key, ttl_s, loader, *, force=False):
+    """Short-TTL cache with single-flight request coalescing scoped by studio.ROOT."""
+    cache_key = (str(studio.ROOT), key)
+    if not force:
+        with _ui_cache_lock:
+            entry = _ui_cache.get(cache_key)
+            if entry and (time.monotonic() - entry['mono']) < ttl_s:
+                return dict(entry['value'], cached=True, cached_at=entry['at'])
+            event = _ui_inflight.get(cache_key)
+            is_owner = event is None
+            if is_owner:
+                event = threading.Event()
+                _ui_inflight[cache_key] = event
+        if not is_owner:
+            event.wait(timeout=15.0)
+            with _ui_cache_lock:
+                entry = _ui_cache.get(cache_key)
+                if entry:
+                    return dict(entry['value'], cached=True, cached_at=entry['at'])
+    else:
+        is_owner = False
+    try:
+        value = loader()
+        now_wall = time.time()
+        with _ui_cache_lock:
+            _ui_cache[cache_key] = {'mono': time.monotonic(), 'at': now_wall, 'value': value}
+        return dict(value, cached=False, cached_at=now_wall)
+    finally:
+        if not force and is_owner:
+            with _ui_cache_lock:
+                ev = _ui_inflight.pop(cache_key, None)
+            if ev:
+                ev.set()
 
 
 def init(c):
@@ -490,6 +535,7 @@ def acquire_lock(lock_key, owner_kind, owner_id, *, task_id=None, host_id=None,
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
             (lock_key, owner_kind, owner_id, task_id, host_id, ts, expires, str(note)[:240]),
         )
+    invalidate_ui_cache()
     return {'lock_key': lock_key, 'owner_kind': owner_kind, 'owner_id': owner_id, 'expires_at': expires}
 
 
@@ -504,6 +550,7 @@ def release_lock(lock_key, owner_kind=None, owner_id=None):
         if owner_id and row[1] != owner_id:
             raise ValueError(f'無權釋放 {lock_key}（目前持有者 {row[0]}:{row[1]}）')
         c.execute('DELETE FROM orch_locks WHERE lock_key=?', (lock_key,))
+    invalidate_ui_cache()
     return {'released': True, 'lock_key': lock_key}
 
 
@@ -1169,7 +1216,7 @@ def adaptive_route(difficulty='simple', *, project_id=None, manual_provider=None
     if manual_provider and manual_provider not in ('o', 'g', 'c'):
         raise ValueError('manual_provider 必須為 o、g 或 c')
 
-    q = quota_status()
+    q = quota_status(force=True)
     avail = q['available']
     arena = _arena_scores(project_id)
     now = time.time()
@@ -1411,8 +1458,7 @@ def advance_hypothesis(hyp_id, next_stage, *, evidence_summary='', decision=None
 # Quota Manager (Reuses usage.py & routing.py)
 # ---------------------------------------------------------------------------
 
-def quota_status(force=False):
-    """Aggregate official CLI quota windows and routing pause status."""
+def _compute_quota_status():
     snap = usage.snapshot()
     now = time.time()
     providers = ('o', 'g', 'c')
@@ -1429,6 +1475,11 @@ def quota_status(force=False):
         'pause_resets': pause.resets if isinstance(pause, routing.FiveHourPause) else None,
         'allow_local_compute': True,
     }
+
+
+def quota_status(force=False):
+    """Aggregate official CLI quota windows with short-TTL cache for UI reads."""
+    return _cached_ui_call('quota', UI_CACHE_TTL_S, _compute_quota_status, force=force)
 
 
 def select_route(config=None, wanted='o', blocked=None, *, project_id=None, off=False):
@@ -1639,7 +1690,7 @@ def evaluate_project(project_id, *, auto_discuss=False, now=None):
             )
 
     if auto_discuss and decision_id:
-        q = quota_status()
+        q = quota_status(force=True)
         if not q['all_exhausted']:
             try:
                 job_cfg = {
@@ -1800,8 +1851,18 @@ def list_decisions(limit=20, project_id=None):
     return out
 
 
-def dashboard(*, include_quota=True, include_adapters=False):
-    """Build complete Research Monitor UI snapshot."""
+def dashboard(*, include_quota=True, include_adapters=False, force=False):
+    """Build complete Research Monitor UI snapshot with short-TTL cache and coalescing."""
+    key = f'dashboard:{int(include_quota)}:{int(include_adapters)}'
+    return _cached_ui_call(
+        key, UI_CACHE_TTL_S,
+        lambda: _build_dashboard(include_quota=include_quota, include_adapters=include_adapters),
+        force=force,
+    )
+
+
+def _build_dashboard(*, include_quota=True, include_adapters=False):
+    """Build uncached Research Monitor UI snapshot."""
     projects = list_projects()
     hosts = list_hosts()
     queue = list_tasks()
@@ -1874,6 +1935,7 @@ def api(payload):
         return dashboard(
             include_quota=bool(payload.get('include_quota', True)),
             include_adapters=bool(payload.get('include_adapters', False)),
+            force=bool(payload.get('force', False)),
         )
     if action in ('peer_pause', 'peer_resume', 'peer_approve'):
         import peer181
@@ -1882,6 +1944,7 @@ def api(payload):
             peer181.approve(project, _safe_id(payload.get('task')))
         else:
             peer181.pause(project, action == 'peer_pause')
+        invalidate_ui_cache()
         return {'ok': True}
     if action == 'watchdog':
         return watchdog_tick(

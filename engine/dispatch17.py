@@ -486,7 +486,7 @@ def tick(*, execute=None, availability=None, project=None):
     quota_routes = None
     has_tools = any(json.loads(row["context"]).get("tool191") for row in pending)
     if availability is None and any(not json.loads(row["context"]).get("tool191") for row in pending):
-        quota = orch.quota_status()
+        quota = orch.quota_status(force=True)
         quota_routes = {agent: False if quota["all_exhausted"] else quota["available"].get(provider)
                         for agent, provider in AGENTS.items()}
         availability = {

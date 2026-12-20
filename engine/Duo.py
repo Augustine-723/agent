@@ -3736,11 +3736,16 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def send(self,n,obj):
         html=isinstance(obj,str)
-        payload=(obj if html else json.dumps(obj)).encode()
+        raw=(obj if html else json.dumps(obj)).encode()
+        use_gzip=(not html and len(raw)>1024 and 'gzip' in (self.headers.get('Accept-Encoding') or ''))
+        payload=gzip.compress(raw,compresslevel=5) if use_gzip else raw
         self.send_response(n)
         self.send_header('Content-Type',('text/html' if html else 'application/json')+'; charset=utf-8')
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Frame-Options','DENY')
+        if use_gzip:
+            self.send_header('Content-Encoding','gzip')
+            self.send_header('Vary','Accept-Encoding')
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
         try:self.wfile.write(payload)

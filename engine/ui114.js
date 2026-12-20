@@ -219,8 +219,9 @@ async function start114(){
   else if(!book[current])selectTopic(Object.keys(book)[0])
  }
  const cycle=async()=>{
-  if(!document.hidden)await refresh114()
-  poll114=setTimeout(cycle,busyChat114()?850:3500)
+  const inRuntime19=document.querySelector('main')?.dataset?.runtime19==='true'
+  if(!document.hidden&&!inRuntime19)await refresh114()
+  poll114=setTimeout(cycle,inRuntime19?10000:busyChat114()?850:3500)
  }
  cycle()
  document.addEventListener('visibilitychange',()=>{
