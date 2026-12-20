@@ -653,78 +653,128 @@
  }
  html.zen15:has(#lab9:not([hidden])) #zenAuthBanner15{max-width:1380px}
 
- /* v16 Research OS Monitor View (attention-layered: max 3 hero KPIs) */
+ /* v16 Direction D — Hosts & Resources (surfaces over boxes, hairline dividers, tabular-nums) */
  #orchestrator16View{
-  max-width:1040px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px;
+  width:100%;margin:0;padding:4px 0 32px;display:grid;gap:18px;
+  color:var(--ink);font-family:var(--font-sans);
+  border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
  }
  #orchestrator16View[hidden]{display:none!important}
- .orch16-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+ .orch16-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding-bottom:10px;border-bottom:1px solid var(--line);
+ }
  .orch16-head-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  .orch16-head-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
- .orch16-head h2{margin:0;font-size:19px;font-weight:750;letter-spacing:-.01em}
+ .orch16-head h2{
+  margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em;
+  font-family:var(--font-serif);color:var(--ink);
+ }
+ .orch16-meta-inline{
+  font-family:var(--font-mono);font-size:11.5px;color:var(--muted);
+  font-variant-numeric:tabular-nums;margin-top:-8px;
+ }
+ .orch16-btn,.orch16-btn-primary{
+  margin:0;padding:5px 11px;font-size:12.5px;font-weight:500;border-radius:5px;
+  cursor:pointer;white-space:nowrap;line-height:1.3;
+ }
+ .orch16-btn{
+  background:transparent;color:var(--ink);border:1px solid var(--line);
+ }
+ .orch16-btn:hover{background:var(--subtle)}
+ .orch16-btn-primary{
+  background:var(--accent,#1e56a0);color:#fff;border:1px solid transparent;font-weight:600;
+ }
+ html.night .orch16-btn-primary{color:#0d1526}
+ .orch16-btn:disabled,.orch16-btn-primary:disabled{opacity:.55;cursor:not-allowed}
+ .orch16-btn:focus-visible,.orch16-btn-primary:focus-visible{outline:2px solid var(--accent,#1e56a0);outline-offset:2px}
  .orch16-modes{
-  display:flex;gap:6px;flex-wrap:wrap;padding:6px;
-  border:1px solid var(--line);border-radius:14px;background:var(--paper);
+  display:flex;gap:4px;flex-wrap:wrap;padding:0 0 8px;border-bottom:1px solid var(--line);
  }
  .orch16-mode-btn{
-  border:0;background:transparent;color:var(--muted);font-size:13px;font-weight:600;
-  padding:6px 12px;border-radius:10px;cursor:pointer;transition:background .15s,color .15s;
+  border:0;background:transparent;color:var(--muted);font-size:12.5px;font-weight:550;
+  padding:5px 10px;border-radius:4px;cursor:pointer;margin:0;
  }
- .orch16-mode-btn:hover{background:color-mix(in srgb,var(--brand,#146c53) 9%,transparent);color:var(--ink)}
- .orch16-mode-btn[aria-pressed="true"]{
-  background:var(--brand,#146c53);color:#fff;
+ .orch16-mode-btn:hover{background:var(--subtle);color:var(--ink)}
+ .orch16-mode-btn[aria-pressed="true"]{background:var(--tint,#eaf0f8);color:var(--accent,#1e56a0);font-weight:600}
+
+ /* Compact 3-column summary strip separated by hairlines (no rounded card boxes) */
+ .orch16-strip{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
+  border-bottom:1px solid var(--line);padding:6px 0 14px;
  }
- .orch16-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
- @media (max-width:720px){.orch16-hero{grid-template-columns:1fr}}
- .orch16-kpi{
-  background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px 16px;
-  display:grid;gap:6px;box-shadow:var(--shadow-sm);
+ @media (max-width:720px){.orch16-strip{grid-template-columns:1fr;gap:12px}}
+ .orch16-stat{
+  display:grid;gap:2px;padding:0 16px;border-left:1px solid var(--line);min-width:0;
  }
- .orch16-kpi-label{font-size:12px;color:var(--muted);font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:6px}
- .orch16-kpi-val{font-size:24px;font-weight:780;color:var(--ink);letter-spacing:-.02em}
- .orch16-kpi-sub{font-size:12px;color:var(--muted);line-height:1.4}
- .orch16-bar{height:6px;border-radius:999px;background:color-mix(in srgb,var(--line) 80%,transparent);overflow:hidden}
- .orch16-bar>i{display:block;height:100%;background:var(--brand,#146c53);border-radius:999px;transition:width .25s ease}
- .orch16-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
- @media (max-width:780px){.orch16-grid2{grid-template-columns:1fr}}
- .orch16-card{
-  background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:13px 14px;
-  display:grid;gap:8px;
+ .orch16-stat:first-child{padding-left:0;border-left:0}
+ @media (max-width:720px){.orch16-stat{padding:0;border-left:0}}
+ .orch16-stat-label{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+ .orch16-stat-val{
+  font-size:20px;font-weight:700;color:var(--ink);letter-spacing:-.02em;
+  font-family:var(--font-mono);font-variant-numeric:tabular-nums;
  }
- .orch16-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
- .orch16-card-top strong{font-size:14px}
- .orch16-badge{
-  font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;
-  background:color-mix(in srgb,var(--line) 55%,transparent);color:var(--muted);white-space:nowrap;
+ .orch16-stat-sub{font-size:12px;color:var(--muted)}
+ .orch16-stat-sub[data-tone="ok"]{color:var(--ok,#15803d)}
+ .orch16-stat-sub[data-tone="warn"]{color:var(--warn,#9a6700)}
+ .orch16-stat-sub[data-tone="error"]{color:var(--danger,#b42318)}
+
+ .orch16-section{
+  display:grid;gap:8px;min-width:0;
+  border:0!important;border-radius:0!important;background:transparent!important;
+  padding:0!important;margin:0!important;box-shadow:none!important;
  }
- .orch16-badge[data-tone="ok"]{background:color-mix(in srgb,#146c53 16%,transparent);color:#0f5a44}
- .orch16-badge[data-tone="warn"]{background:color-mix(in srgb,#d97706 16%,transparent);color:#92400e}
- .orch16-badge[data-tone="error"]{background:color-mix(in srgb,#d93025 14%,transparent);color:#9b1c1c}
- .orch16-badge[data-tone="lock"]{background:color-mix(in srgb,#2563eb 13%,transparent);color:#1e40af}
- .orch16-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;font-size:12.5px;color:var(--ink)}
- .orch16-metrics span{color:var(--muted)}
- .orch16-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--muted);word-break:break-all}
- .orch16-fold{
-  background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+ .orch16-sec-title{
+  margin:0;font-size:11.5px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;
+  color:var(--muted);font-family:var(--font-sans);
  }
+ .orch16-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .orch16-table{
+  width:100%;border-collapse:collapse;font-size:12.5px;min-width:560px;
+  font-variant-numeric:tabular-nums;border:0!important;margin:0!important;
+ }
+ .orch16-table th{
+  text-align:left;font-weight:600;font-size:11px;color:var(--muted);
+  padding:7px 10px 7px 0;border:0!important;border-bottom:1px solid var(--line)!important;
+  white-space:nowrap;background:transparent!important;
+ }
+ .orch16-table td{
+  padding:10px 10px 10px 0;border:0!important;border-bottom:1px solid var(--line)!important;
+  vertical-align:top;color:var(--ink);background:transparent!important;
+ }
+ .orch16-cell-stack{display:grid;gap:2px;min-width:0}
+ .orch16-cell-stack strong{font-size:12.5px;font-weight:600;color:var(--ink)}
+ .orch16-cell-log{max-width:210px}
+ .orch16-num{font-family:var(--font-mono);font-size:11.5px;white-space:nowrap;line-height:1.5}
+ .orch16-mono{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);overflow-wrap:anywhere;line-height:1.45}
+
+ /* Quiet dot + text status (never pill inflation) */
+ .orch16-status{
+  display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);
+  font-size:11.5px;font-weight:500;color:var(--ink);white-space:nowrap;
+ }
+ .orch16-status[data-tone="ok"]{color:var(--ok,#15803d)}
+ .orch16-status[data-tone="warn"]{color:var(--warn,#9a6700)}
+ .orch16-status[data-tone="error"]{color:var(--danger,#b42318)}
+ .orch16-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);display:inline-block;flex:0 0 6px}
+ .orch16-dot[data-tone="ok"]{background:var(--ok,#15803d)}
+ .orch16-dot[data-tone="warn"]{background:var(--warn,#9a6700)}
+ .orch16-dot[data-tone="error"]{background:var(--danger,#b42318)}
+
+ .orch16-fold{border-top:1px solid var(--line);background:transparent}
  .orch16-fold>summary{
-  cursor:pointer;list-style:none;padding:11px 14px;font-size:13.5px;font-weight:680;
+  cursor:pointer;list-style:none;padding:9px 2px;font-size:13px;font-weight:600;
   color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none;
  }
  .orch16-fold>summary::-webkit-details-marker{display:none}
- .orch16-fold>summary::after{content:'▸';font-size:11px;opacity:.65;transition:transform .15s}
+ .orch16-fold>summary::after{content:'▸';font-size:11px;color:var(--muted);transition:transform .15s}
  .orch16-fold[open]>summary::after{transform:rotate(90deg)}
- .orch16-fold-body{padding:0 14px 12px;display:grid;gap:8px;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent);padding-top:10px}
- .orch16-row{
-  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
-  padding:8px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);
+ .orch16-fold-body{padding:2px 0 12px;display:grid;gap:6px}
+ .orch16-log-row{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:7px 2px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);
   font-size:12.5px;
  }
- .orch16-row-main{display:grid;gap:2px;min-width:0}
- .orch16-empty{margin:0;font-size:12.5px;color:var(--muted)}
- .orch16-banner{
-  padding:9px 12px;border-radius:12px;font-size:12.5px;
-  background:color-mix(in srgb,#d97706 12%,var(--paper));
-  border:1px solid color-mix(in srgb,#d97706 42%,var(--line));color:var(--ink);
- }
+ .orch16-log-main{display:grid;gap:2px;min-width:0}
+ .orch16-empty{margin:4px 0;font-size:12.5px;color:var(--muted)}
 }

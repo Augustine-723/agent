@@ -620,6 +620,44 @@ def list_hosts():
     return [_host_row(r) for r in rows]
 
 
+def _is_training_process(proc):
+    """Return True only for actual training/eval workers, not Duo services or probes."""
+    cmd = str((proc or {}).get('cmd') or '')
+    if not cmd:
+        return False
+    ignore = (
+        'Duo.py', 'agy --hub', 'duoctl.py', 'unittest', 'pytest',
+        'python -c', 'python3 -c', 'sqlite3', 'bash -c', 'grep ',
+    )
+    return not any(tok in cmd for tok in ignore)
+
+
+def _latest_log_completed(logs):
+    """Return True if the newest .status file marks DONE and is not older than the newest .log."""
+    log_items = [lg for lg in logs if str(lg.get('name', '')).endswith('.log')]
+    status_items = [lg for lg in logs if str(lg.get('name', '')).endswith('.status')]
+    if not log_items or not status_items:
+        return False
+    newest_log_mtime = max(float(lg.get('mtime') or 0.0) for lg in log_items)
+    for st in status_items:
+        tail = str(st.get('tail') or '').strip().upper()
+        st_mtime = float(st.get('mtime') or 0.0)
+        if tail.startswith('DONE') and st_mtime >= newest_log_mtime - 600.0:
+            return True
+    return False
+
+
+def _host_connectivity(host):
+    """Derive host reachability independently from watchdog training-health faults."""
+    status = host.get('status')
+    fault = host.get('fault_class') or 'ok'
+    if fault in ('ssh_unreachable', 'ssh_timeout', 'ssh_auth_failed', 'probe_error'):
+        return 'offline'
+    if status in ('online', 'degraded', 'fault') and host.get('snapshot'):
+        return 'online'
+    return 'unknown'
+
+
 def classify_host_fault(snapshot, config=None, probe_error=None):
     """Classify host health deterministically with zero LLM calls."""
     cfg = config or {}
@@ -665,11 +703,12 @@ def classify_host_fault(snapshot, config=None, probe_error=None):
     if missing:
         return 'process_missing', '缺少預期 tmux session：' + ', '.join(missing)
 
-    # Check log heartbeat only when active training processes exist.
+    # Check log heartbeat only when actual training processes exist and latest run is not DONE.
     stall_s = float(cfg.get('stall_seconds', DEFAULT_STALL_SECONDS))
-    active_procs = [p for p in (snapshot.get('python_procs') or []) if 'Duo.py' not in p.get('cmd', '') and 'agy --hub' not in p.get('cmd', '')]
-    logs = [lg for lg in (snapshot.get('logs') or []) if str(lg.get('name', '')).endswith('.log')]
-    if active_procs and logs:
+    active_procs = [p for p in (snapshot.get('python_procs') or []) if _is_training_process(p)]
+    all_logs = list(snapshot.get('logs') or [])
+    logs = [lg for lg in all_logs if str(lg.get('name', '')).endswith('.log')]
+    if active_procs and logs and not _latest_log_completed(all_logs):
         freshest = min(float(lg.get('idle_s', 0)) for lg in logs)
         if freshest >= stall_s:
             return 'log_stalled', f'最新訓練日誌已 {int(freshest)} 秒未更新（門檻 {int(stall_s)} 秒）'
@@ -1865,6 +1904,9 @@ def _build_dashboard(*, include_quota=True, include_adapters=False):
     """Build uncached Research Monitor UI snapshot."""
     projects = list_projects()
     hosts = list_hosts()
+    for h in hosts:
+        h['connectivity'] = _host_connectivity(h)
+        h['health'] = 'ok' if h['fault_class'] == 'ok' and h['status'] == 'online' else h['status']
     queue = list_tasks()
     locks = list_locks()
     events = list_events(limit=30)
@@ -1900,6 +1942,7 @@ def _build_dashboard(*, include_quota=True, include_adapters=False):
     import research17
     adapters = probe_adapters() if include_adapters else _adapter_cache['data']
     healthy = sum(1 for h in hosts if h['status'] == 'online')
+    connected = sum(1 for h in hosts if h.get('connectivity') == 'online')
     faulty = [h['id'] for h in hosts if h['status'] in ('degraded', 'fault')]
     return {
         'ok': True,
@@ -1913,6 +1956,7 @@ def _build_dashboard(*, include_quota=True, include_adapters=False):
         'watchdog': {
             'schedule': sched_info,
             'healthy_hosts': healthy,
+            'connected_hosts': connected,
             'total_hosts': len(hosts),
             'faulty_hosts': faulty,
         },

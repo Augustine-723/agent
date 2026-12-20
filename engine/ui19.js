@@ -175,6 +175,32 @@ function initRuntimeWorkspace19(){
  .dw-legacy-outlet h1,.dw-legacy-outlet h2{font-family:var(--font-serif)}
  .dw-legacy-outlet table,.dw-legacy-outlet pre,.dw-legacy-outlet code{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 
+ /* Semantic UI Consolidation: suppress redundant legacy chrome inside unified .dw-shell */
+ main[data-runtime19] .zen-back-btn15{display:none!important}
+ main[data-runtime19] .orch16-modes{display:none!important}
+ main[data-runtime19][data-dw-view="orchestrator16"] #heading,
+ main[data-runtime19][data-dw-view="orchestrator16"] #printTitle,
+ main[data-runtime19][data-dw-view="orchestrator16"] #managementStatus,
+ main[data-runtime19][data-dw-view="orchestrator16"] .workspace > .chips,
+ main[data-runtime19][data-dw-view="studio"] #heading,
+ main[data-runtime19][data-dw-view="studio"] #printTitle,
+ main[data-runtime19][data-dw-view="studio"] .workspace > .chips,
+ main[data-runtime19][data-dw-view="usage"] #heading,
+ main[data-runtime19][data-dw-view="usage"] #printTitle,
+ main[data-runtime19][data-dw-view="usage"] .workspace > .chips,
+ main[data-runtime19][data-dw-view="agent8"] #heading,
+ main[data-runtime19][data-dw-view="agent8"] #printTitle,
+ main[data-runtime19][data-dw-view="agent8"] .workspace > .chips,
+ main[data-runtime19][data-dw-view="library"] #heading,
+ main[data-runtime19][data-dw-view="library"] #printTitle,
+ main[data-runtime19][data-dw-view="library"] .workspace > .chips,
+ main[data-runtime19][data-dw-view="experiment"] #heading,
+ main[data-runtime19][data-dw-view="experiment"] #printTitle,
+ main[data-runtime19][data-dw-view="experiment"] .workspace > .chips{display:none!important}
+ main[data-runtime19] #studio > section,
+ main[data-runtime19] #usage .card,
+ main[data-runtime19] #usage section{border-radius:4px!important;box-shadow:none!important}
+
  /* Right collapsible tabular Activity inspector */
  .dw-activity{
   background:var(--subtle);border-left:1px solid var(--line);

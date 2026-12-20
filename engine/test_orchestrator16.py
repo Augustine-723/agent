@@ -67,6 +67,32 @@ class Orchestrator16Tests(unittest.TestCase):
         stall = {**ok_snap, 'logs': [{'name': 't.log', 'idle_s': 1200.0, 'error': ''}]}
         self.assertEqual(orchestrator16.classify_host_fault(stall, {'stall_seconds': 900})[0], 'log_stalled')
 
+        # Repro: stale completed logs with DONE status marker must NOT fault the host.
+        done_stale = {
+            **ok_snap,
+            'logs': [
+                {'name': 'e64_model3.log', 'idle_s': 40771.9, 'mtime': 1000.0, 'tail': 'Compatibility PASS', 'error': ''},
+                {'name': 'e63_holdout_a.status', 'idle_s': 41069.0, 'mtime': 702.0, 'tail': 'DONE', 'error': ''},
+            ],
+        }
+        self.assertEqual(orchestrator16.classify_host_fault(done_stale, {'stall_seconds': 1800})[0], 'ok')
+
+        # Repro: non-training Duo/CLI utility procs must NOT trigger log_stalled.
+        utility_only = {
+            **ok_snap,
+            'python_procs': [
+                {'cmd': '/home/augustine/DuoAI-dev/.venv/bin/python /home/augustine/DuoAI-v19.2-rc/engine/Duo.py --no-browser'},
+                {'cmd': '/home/augustine/.gemini/bin/agy --hub --hub-port=35673'},
+                {'cmd': 'python /home/augustine/DuoAI-dev/engine/duoctl.py schedule-tick'},
+            ],
+            'logs': [{'name': 'e64_model3.log', 'idle_s': 40771.9, 'mtime': 1000.0, 'tail': 'Compatibility PASS', 'error': ''}],
+        }
+        self.assertEqual(orchestrator16.classify_host_fault(utility_only, {'stall_seconds': 1800})[0], 'ok')
+
+        # Connectivity stays distinct from watchdog health faults.
+        self.assertEqual(orchestrator16._host_connectivity({'status': 'degraded', 'fault_class': 'log_stalled', 'snapshot': ok_snap}), 'online')
+        self.assertEqual(orchestrator16._host_connectivity({'status': 'fault', 'fault_class': 'ssh_timeout', 'snapshot': None}), 'offline')
+
     def test_watchdog_finite_retry_and_recovery_notice(self):
         orchestrator16.upsert_host('host-b', 'Host B', transport='ssh', ssh_alias='worker-b', config={'max_retries': 2})
         t0 = 1800000000.0
