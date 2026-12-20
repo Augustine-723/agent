@@ -18,17 +18,23 @@
 - **Activity collapse toggle**: `true`.
 - **Keyboard focus on `.dw-rail`**: `true` (`talk`).
 
-## 3. Performance Baseline Comparison (`n=10` cold / `n=10` warm)
-> **Test Condition Note**: Playwright perf run executed concurrently with the 349-test CPU-bound engine suite (`task-527`), inflating tail/paint timings relative to idle single-host runs (`v19.3` idle baseline: Cold FCP `142 ms`, Warm FCP `70 ms`).
+## 3. Idle Performance Baseline Comparison (`n=10` cold / `n=10` warm)
+After applying the minimal 2-line CLS reservation fix in `engine/ui19.js` (`.dw-topbar { min-height: 2.4rem }` and `.dw-shell { min-height: 60vh }`):
 
-| Metric | Cold Median / P95 | Warm Median / P95 | Requests (med) |
-| --- | --- | --- | --- |
-| TTFB (ms) | `3.90` / `5.86` | `8.00` / `12.00` | `12` / `11` |
-| FCP (ms) | `244.00` / `284.40` | `114.00` / `158.20` | — |
-| Load (ms) | `285.90` / `388.59` | `99.80` / `152.12` | — |
-| LCP (ms) | `444.00` / `2584.60` | `152.00` / `1489.60` | — |
-| CLS | `0.06` / `0.13` | `0.14` / `0.59` | — |
+| Metric | v19.3 Idle Baseline | Before CLS Fix (Idle) | After CLS Fix (Idle) | Status |
+| --- | --- | --- | --- | --- |
+| Cold TTFB median (ms) | `3.45` | `2.35` | **`2.35`** | PASS |
+| Cold FCP median (ms) | `142.0` | `116.0` | **`118.0`** | PASS (`<= 150 ms`) |
+| Cold Load median (ms) | `127.8` | `102.05` | **`98.45`** | PASS |
+| Cold LCP median (ms) | `208.0` | `170.0` | **`166.0`** | PASS |
+| Cold CLS (median / P95 / max) | `0.0` | `0.0229` (`DIV.dw-shell`) | **`0.0` / `0.0` / `0.0`** | PASS |
+| Warm TTFB median (ms) | `2.85` | `2.25` | **`2.70`** | PASS |
+| Warm FCP median (ms) | `70.0` | `62.0` | **`58.0`** | PASS (`<= 100 ms`) |
+| Warm Load median (ms) | `59.75` | `48.55` | **`49.85`** | PASS |
+| Warm LCP median (ms) | `120.0` | `76.0` | **`80.0`** | PASS |
+| Warm CLS (median / P95 / max) | `0.0` | `0.1489` / `0.2417` | **`0.0` / `0.0` / `0.0`** | PASS |
+| Overflow (`1440`/`1280`/`768`/`390`) | `false` | `false` | **`false` (all 4)** | PASS |
 
 ## 4. Known Non-Blocking Notes
-- CLS shows minor shift (`0.06` cold / `0.14` warm median) because `.dw-shell` populates async `/runtime19` workspace data after initial paint; worth noting for future skeleton-height polish.
 - Physical dual-host GPU execution remains deferred (`BLOCKED`, external occupancy on Host A).
+- Ready for user UX acceptance on `http://127.0.0.1:18767/?runtime19=1` (no production changes applied).

@@ -14,7 +14,7 @@ function initRuntimeWorkspace19(){
  main[data-runtime19] header .runtime19-launch{display:none!important}
  main[data-runtime19] #zenMenuBtn15{display:none!important}
  #runtime19View{padding:.65rem 0}
- .dw-shell{display:grid;grid-template-columns:13rem minmax(0,1fr) 18.5rem;gap:.85rem;align-items:start}
+ .dw-shell{display:grid;grid-template-columns:13rem minmax(0,1fr) 18.5rem;gap:.85rem;align-items:start;min-height:60vh}
  .dw-shell.dw-activity-collapsed{grid-template-columns:13rem minmax(0,1fr)}
  .dw-shell.dw-activity-collapsed .dw-activity{display:none}
  .dw-panel{background:var(--paper,#fff);border:1px solid var(--line,#a4a4a455);border-radius:12px;padding:.85rem;min-width:0}
@@ -24,7 +24,7 @@ function initRuntimeWorkspace19(){
  .dw-nav-btn{width:100%;text-align:left;padding:.42rem .58rem;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink,inherit);font-size:.86rem;cursor:pointer;margin:0}
  .dw-nav-btn:hover{background:var(--subtle,#0000000d)}
  .dw-nav-btn[aria-current="page"]{background:var(--tint,#e4f3ec);color:var(--accent,#006e64);font-weight:600}
- .dw-topbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap}
+ .dw-topbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap;min-height:2.4rem}
  .dw-topbar-left,.dw-topbar-right{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
  .dw-topbar button{margin:0;padding:.35rem .65rem;font-size:.84rem}
  .dw-outlet{min-width:0}
