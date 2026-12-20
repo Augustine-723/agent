@@ -2052,4 +2052,149 @@ def api(payload):
             evidence_summary=payload.get('evidence_summary', ''),
             decision=payload.get('decision'),
         )
+    if action in ('workspace-files', 'workspace-preview', 'workspace-git', 'workspace-terminal'):
+        return inspect_project_workspace(
+            payload.get('project_id'),
+            action.removeprefix('workspace-'),
+            rel_path=payload.get('path'),
+        )
     raise ValueError('未知 orchestrator16 操作：' + str(action))
+
+
+def _resolve_project_dir(project_id):
+    if not project_id:
+        projects = list_projects()
+        if not projects:
+            return None, None
+        proj = projects[0]
+    else:
+        proj = get_project(project_id)
+    cfg = proj.get('config') or {}
+    raw = cfg.get('project_dir') or cfg.get('git_repo')
+    if not raw:
+        return proj, None
+    p = Path(os.path.expanduser(raw)).resolve()
+    if not p.is_dir():
+        return proj, None
+    return proj, p
+
+
+def inspect_project_workspace(project_id, kind, *, rel_path=None):
+    """Strictly read-only workspace inspection for Files, Git, and Terminal views.
+
+    Never executes mutations or arbitrary shell commands, never follows symlinks,
+    and rejects secret-like filenames via workspace11.accepted().
+    """
+    import workspace11
+
+    proj, root = _resolve_project_dir(project_id)
+    meta = {
+        'project_id': proj['id'] if proj else None,
+        'project_name': proj['name'] if proj else None,
+        'mode': proj['mode'] if proj else 'read_only',
+        'owner': proj['owner'] if proj else 'unknown',
+        'root': str(root) if root else None,
+    }
+    if root is None:
+        return {**meta, 'available': False, 'reason': '專案尚未綁定本機工作區目錄'}
+
+    if kind == 'files':
+        entries = []
+        skipped_secrets = 0
+        for base, dirs, files in os.walk(root, followlinks=False):
+            rel_base = Path(base).relative_to(root)
+            if len(rel_base.parts) >= 2:
+                dirs[:] = []
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d.lower() not in workspace11.SKIP and not (Path(base) / d).is_symlink())
+            for name in sorted(files):
+                fpath = Path(base) / name
+                rel = fpath.relative_to(root).as_posix()
+                try:
+                    if not workspace11.accepted(rel):
+                        skipped_secrets += 1
+                        continue
+                    st = fpath.lstat()
+                    if not os.path.isfile(fpath) or fpath.is_symlink():
+                        continue
+                except (OSError, ValueError):
+                    continue
+                entries.append({
+                    'path': rel,
+                    'kind': workspace11.kind(rel),
+                    'bytes': st.st_size,
+                    'mtime': st.st_mtime,
+                })
+                if len(entries) >= 120:
+                    break
+            if len(entries) >= 120:
+                break
+        return {**meta, 'available': True, 'entries': entries, 'skipped': skipped_secrets}
+
+    if kind == 'preview':
+        if not rel_path:
+            raise ValueError('缺少預覽檔案路徑')
+        workspace11.valid_relative(rel_path)
+        if not workspace11.accepted(rel_path):
+            raise ValueError('此檔案類型或名稱不允許於瀏覽器預覽')
+        candidate = (root / rel_path).resolve()
+        if not candidate.is_relative_to(root) or candidate.is_symlink() or not candidate.is_file():
+            raise ValueError('檔案路徑無效或超出專案範圍')
+        if workspace11.kind(rel_path) != 'text':
+            st = candidate.stat()
+            return {**meta, 'available': True, 'path': rel_path, 'binary': True, 'bytes': st.st_size, 'content': ''}
+        with candidate.open('rb') as fh:
+            raw = fh.read(32769)
+        truncated = len(raw) > 32768
+        text = raw[:32768].decode('utf-8', errors='replace')
+        return {**meta, 'available': True, 'path': rel_path, 'binary': False, 'truncated': truncated, 'content': text}
+
+    if kind == 'git':
+        def _git(args):
+            try:
+                p = subprocess.run(
+                    ['git', '-C', str(root)] + args,
+                    capture_output=True, text=True, timeout=6, stdin=subprocess.DEVNULL,
+                )
+                return p.returncode, p.stdout.strip(), p.stderr.strip()
+            except Exception as exc:
+                return -1, '', str(exc)
+
+        rc_top, top, err_top = _git(['rev-parse', '--show-toplevel'])
+        if rc_top != 0:
+            return {**meta, 'available': False, 'is_repo': False, 'reason': err_top or '此目錄不是 Git repository'}
+        _, branch, _ = _git(['rev-parse', '--abbrev-ref', 'HEAD'])
+        _, status, _ = _git(['status', '--short', '-b'])
+        _, log, _ = _git(['log', '-n', '12', '--oneline'])
+        _, diff_stat, _ = _git(['diff', '--stat'])
+        _, branches, _ = _git(['branch', '--list'])
+        return {
+            **meta,
+            'available': True,
+            'is_repo': True,
+            'toplevel': top,
+            'branch': branch,
+            'status': status,
+            'log': log,
+            'diff_stat': diff_stat,
+            'branches': [b.strip() for b in branches.splitlines() if b.strip()][:20],
+            'read_only_enforced': meta['mode'] == 'read_only',
+        }
+
+    if kind == 'terminal':
+        hosts = list_hosts()
+        local_host = next((h for h in hosts if h['transport'] == 'local'), None)
+        snap = (local_host or {}).get('snapshot') or {}
+        return {
+            **meta,
+            'available': True,
+            'cwd': str(root),
+            'tmux_sessions': snap.get('tmux_sessions') or [],
+            'active_processes': [
+                {'pid': p.get('pid'), 'cpu_pct': p.get('cpu_pct'), 'mem_pct': p.get('mem_pct'), 'etime': p.get('etime'), 'cmd': p.get('cmd')}
+                for p in (snap.get('python_procs') or [])[:12]
+            ],
+            'interactive_shell_enabled': False,
+            'policy': '基於最小權限原則，瀏覽器不直接開放互動式 PTY shell；僅顯示工作目錄、tmux session 與本機程序狀態。受授權任務請由對話送出或於主機終端機操作。',
+        }
+
+    raise ValueError('未知 workspace 檢視類型：' + str(kind))

@@ -1,21 +1,32 @@
-# Navigation & State Map — DuoAI Unified Workspace
+# Navigation and State Map
 
-## Navigation Map (No Internal Names Exposed)
+## Canonical Routes & Backward-Compatible Aliases
 
-| Group | User-Facing Label | Target Handler | Underlying Route / API |
-| --- | --- | --- | --- |
-| 工作區 | 對話 | `open()` | `/runtime19` (`workspace`, `submit`, `control`, `configure-models`) |
-| 工作區 | 討論與檔案 | `close('talk')` | `window.goTab('talk')` (`/chat114`) |
-| 工作區 | Terminal 與 Git | `close('agent8')` | `window.goTab('agent8')` (`/agent9`) |
-| 研究與資源 | 研究任務 | `close('studio')` | `window.goTab('studio')` (`/studio`) |
-| 研究與資源 | 審查與證據 | `close('evidence')` | `window.goTab('evidence')` |
-| 研究與資源 | 主機與資源 | `close('orchestrator16')` | `window.goTab('orchestrator16')` (`/orchestrator16`) |
-| 研究與資源 | 額度與用量 | `close('usage')` | `window.goTab('usage')` (`/usage`) |
+| Hash Route | Canonical View | Mount Target |
+| --- | --- | --- |
+| `#view=conversation` (default) | `conversation` | `.dw-conversation` |
+| `#view=talk` (alias) | `conversation` | `.dw-conversation` |
+| `#view=files` | `files` | `.dw-sem-view` |
+| `#view=terminal` | `terminal` | `.dw-sem-view` |
+| `#view=agent8` (alias) | `terminal` | `.dw-sem-view` |
+| `#view=git` | `git` | `.dw-sem-view` |
+| `#view=research` | `research` | `.dw-legacy-outlet` (`#studio` / `#experiment`) |
+| `#view=studio` (alias) | `research` (`studio` sub-tab) | `.dw-legacy-outlet` |
+| `#view=experiment` (alias) | `research` (`experiment` sub-tab) | `.dw-legacy-outlet` |
+| `#view=evidence` | `evidence` | `.dw-legacy-outlet` (`#evidence`) |
+| `#view=knowledge` | `knowledge` | `.dw-legacy-outlet` (`#library`) |
+| `#view=library` (alias) | `knowledge` | `.dw-legacy-outlet` |
+| `#view=hosts` | `hosts` | `.dw-legacy-outlet` (`#orchestrator16View`) |
+| `#view=orchestrator16` (alias) | `hosts` | `.dw-legacy-outlet` |
+| `#view=models` | `models` | `.dw-legacy-outlet` (`#usage`) |
+| `#view=usage` (alias) | `models` | `.dw-legacy-outlet` |
+| `#view=settings` | `settings` | `.dw-sem-view` |
 
-## Shared State (Single Source of Truth)
-- **Project selection & authorization**: `orch_projects` via `/runtime19` (`workspace`).
-- **Conversation & task state**: `dispatch17` via `/runtime19` (`submit`, `control`).
-- **Model preferences & provider allowlist**: `orch_projects.config` (`dispatch17.agents`, `runtime19.model_defaults`).
-- **Quota snapshot**: `orchestrator16.quota_status()` (15s UI TTL cache; authoritative `force=True` on dispatch).
-- **Polling ownership**: When `main[data-runtime19]='true'`, legacy `poll114` pauses; `ui19.js` polls conditionally only when tasks are `QUEUED`/`DISPATCHED`/`RUNNING`.
-- **Duplicate stores created**: **0**.
+## Persistent State Boundaries
+
+- **Existing SQLite (`studio.sqlite`)**: zero schema changes, zero second database.
+- **Activity Inspector state**: `localStorage['duo.activity.open']` (defaults to collapsed `'0'`).
+- **Polling discipline**:
+  - `conversation`: polls `/runtime19` every 4s (backoff on error) **only** when active task exists and tab is visible.
+  - `hosts`: zero background `setInterval`; fetches once on open and on explicit `立即巡檢` / `重新整理` click.
+  - `files` / `terminal` / `git` / `settings`: fetch on view open / project switch only.

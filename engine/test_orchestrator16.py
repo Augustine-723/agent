@@ -289,6 +289,34 @@ class Orchestrator16Tests(unittest.TestCase):
         self.assertEqual(ev['runs_count'], 1)
         self.assertEqual(ev['verdict'], 'tracking')
 
+    def test_workspace_inspect_readonly_and_secret_filtering(self):
+        pdir = self.root / 'proj'
+        pdir.mkdir()
+        (pdir / 'README.md').write_text('# Hello', encoding='utf-8')
+        (pdir / 'secret.txt').write_text('should never leak', encoding='utf-8')
+        (pdir / 'sub').mkdir()
+        (pdir / 'sub' / 'app.py').write_text('print(1)\n', encoding='utf-8')
+        orchestrator16.upsert_project('ws', 'WS Proj', 'Readonly inspect', mode='read_only',
+                                      config={'project_dir': str(pdir)})
+        files = orchestrator16.inspect_project_workspace('ws', 'files')
+        names = [e['path'] for e in files['entries']]
+        self.assertIn('README.md', names)
+        self.assertIn('sub/app.py', names)
+        self.assertNotIn('secret.txt', names)
+
+        prev = orchestrator16.inspect_project_workspace('ws', 'preview', rel_path='README.md')
+        self.assertEqual(prev['content'], '# Hello')
+        with self.assertRaises(ValueError):
+            orchestrator16.inspect_project_workspace('ws', 'preview', rel_path='secret.txt')
+        with self.assertRaises(ValueError):
+            orchestrator16.inspect_project_workspace('ws', 'preview', rel_path='../escape.txt')
+
+        term = orchestrator16.inspect_project_workspace('ws', 'terminal')
+        self.assertFalse(term['interactive_shell_enabled'])
+
+        git_info = orchestrator16.inspect_project_workspace('ws', 'git')
+        self.assertFalse(git_info['is_repo'])
+
 
 if __name__ == '__main__':
     unittest.main()

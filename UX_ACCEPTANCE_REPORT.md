@@ -1,29 +1,47 @@
-# UX Acceptance Report — Complete Unified Application Shell
+# UX Acceptance Report
 
-## Application-Shell Integration Verdict: **`PASS`**
+## Status: **READY FOR USER UX ACCEPTANCE** (Production `18747` Untouched)
 
-- **Branch**: `feat/unified-workspace-ui`（基於 `develop/v19.3 @ 5d459cb`）
-- **Isolated Preview**: `http://127.0.0.1:18767/?runtime19=1`（`duo-unified-ui-preview.service`）
-- **Production Safety**: `duo-engine.service`（`18747`）維持 `release/v19.2-rc @ 798984a` 未變更。
+- **Branch**: `refactor/ia-semantic-workspace`
+- **Isolated Preview**: `http://127.0.0.1:18772/?runtime19=1`
+- **Production (`18747`)**: Untouched (no deploy, no restart, no DB mutation)
 
-## Architecture Delivered
-- **Single persistent `.dw-shell`** created once at startup (global topbar + persistent left rail `.dw-rail` + dynamic central outlet `.dw-outlet` + collapsible right Activity panel `.dw-activity`).
-- **Zero iframes, zero cloning, zero duplicate DOM IDs, zero lost listeners**: the real existing `.workspace` DOM node and `#orchestrator16View` are mounted directly inside `.dw-legacy-outlet`.
-- **Browser history & reload persistence**: `#view=<id>` synced with `history.pushState` / `popstate` — `history_ok: true`, `reload_preserves_view_in_shell: true`.
+## Automated Validation Results
 
-## Bugs Caught & Fixed During Real Browser Review
-1. `<aside class="dw-activity">` inherited legacy `zen15 aside` off-screen drawer CSS → changed to `<section class="dw-activity">`.
-2. `initOrchestrator16()` appended `#orchestrator16View` to `<main>` instead of `.workspace` → updated `engine/ui114.js:439` to mount inside `.dw-legacy-outlet .workspace || .layout .workspace || main` (`ORCH16_INSIDE_SHELL: True`).
-3. Mobile nav pills and project buttons shared one row → fixed `≤760px` wrap rules.
+- **JS Syntax**: `node --check engine/ui19.js && node --check engine/ui114.js` → **PASS**
+- **Python Unit & Integration Tests**: `test_orchestrator16`, `test_runtime19`, `test_scheduler15`, `test_ui15` → **36/36 OK (25.1s)** (includes `test_workspace_inspect_readonly_and_secret_filtering` & Watchdog `DONE`/utility-process regression tests)
+- **Playwright 10-View & Alias Audit** (`1440×900` Light/Dark + `390×844` Mobile):
+  - `console_errors`: `[]`
+  - `page_errors`: `[]`
+  - `duplicate_ids`: `{}`
+  - `overflow_1440`: `{}`
+  - `overflow_390`: `{}` (fixed `files` mobile overflow; verified `390/390`, `overflow: false`)
+  - `alias_results`: **7/7 `true`** (`talk`, `agent8`, `studio`, `experiment`, `library`, `orchestrator16`, `usage`)
+  - `activity_default_collapsed`: **`true`**
+  - `activity_persists_open`: **`true`** (verified across `page.reload()`)
+  - `topbar_has_global_refresh`: **`false`**
+  - `files_loaded`: **`true`** (live `DUO_HANDOFF.md` preview verified)
+  - `terminal_policy_shown`: **`true`**
+  - `git_checked`: **`true`** (honestly detects non-git directory `/home/augustine/final_CC_2026`)
+  - `research_subtabs_ok`: **`true`**
+  - `cmdk_ok`: **`true`**
+  - `hosts_requests_on_load` / `hosts_requests_after_wait`: **`1` / `1`** (zero duplicate polling)
+  - `readonly_notice_ok`: **`true`**
 
-## Evidence
-- Machine-readable results: [shell_acceptance.json](unified_ui/shell_acceptance.json)
-- Screenshots inside `.dw-shell`:
-  - [unified_desktop_1440x900.png](unified_ui/screenshots/unified_desktop_1440x900.png)
-  - [shell_talk_1440x900.png](unified_ui/screenshots/shell_talk_1440x900.png)
-  - [shell_agent8_1440x900.png](unified_ui/screenshots/shell_agent8_1440x900.png)
-  - [shell_orchestrator16_1440x900.png](unified_ui/screenshots/shell_orchestrator16_1440x900.png)
-  - [shell_studio_1440x900.png](unified_ui/screenshots/shell_studio_1440x900.png)
-  - [shell_evidence_1440x900.png](unified_ui/screenshots/shell_evidence_1440x900.png)
-  - [shell_usage_1440x900.png](unified_ui/screenshots/shell_usage_1440x900.png)
-  - [unified_mobile_390x844.png](unified_ui/screenshots/unified_mobile_390x844.png)
+## Screenshots (`ia_screenshots/`)
+
+- `ia_conversation_light_1440.png` / `ia_conversation_dark_1440.png` / `ia_conversation_light_390.png`
+- `ia_files_light_1440.png` / `ia_files_dark_1440.png` / `ia_files_light_390.png`
+- `ia_terminal_light_1440.png`
+- `ia_git_light_1440.png`
+- `ia_research_light_1440.png` / `ia_research_dark_1440.png`
+- `ia_hosts_light_1440.png` / `ia_hosts_dark_1440.png` / `ia_hosts_light_390.png`
+- `ia_models_light_1440.png`
+- `ia_settings_light_1440.png`
+
+## Honest Remaining Limitations
+
+1. **Interactive PTY shell in browser**: Intentionally disabled over HTTP for least-privilege safety; `terminal` shows read-only working directory, `tmux`, and local processes.
+2. **Git repository binding for `final_CC_2026`**: `/home/augustine/final_CC_2026` itself is not a Git repository (the repo is `/home/augustine/final_CC_git`), so `git` honestly reports "尚未綁定 Git repository" until `git_repo` is configured to point to `/home/augustine/final_CC_git`.
+3. **Inline `chat114` transcript rendering**: Thread selector reads existing `chat114` topics cleanly; opening full multi-model legacy transcript currently routes through the `多模型歷史` shortcut rather than rewriting `chat114`'s streaming renderer.
+4. **Long project name clipping in narrow left rail**: `final_CC_2026 · Intersection-v0` visually clips the `RO` tag inside the `216px` left rail button (full name and `read_only` remain visible via `title` tooltip and `.dw-topbar`).
