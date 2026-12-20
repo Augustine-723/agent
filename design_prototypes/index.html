@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DuoAI — Interactive Design Selection Gallery</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Inter","Noto Sans TC",sans-serif;background:#111317;color:#f3f4f6;height:100vh;display:grid;grid-template-rows:46px 1fr;overflow:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #262a33;background:#161920;gap:10px;flex-wrap:wrap}
+.grp{display:flex;align-items:center;gap:6px}
+.title{font-weight:700;font-size:13px;margin-right:6px}
+.pill{font-size:11px;color:#9ca3af;border:1px solid #2e3440;border-radius:4px;padding:2px 7px;font-family:ui-monospace,monospace}
+button{background:#232833;color:#e5e7eb;border:1px solid #323846;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+button:hover{background:#2e3442}
+button.active{background:#3b82f6;border-color:#3b82f6;color:#fff;font-weight:600}
+main{display:grid;place-items:center;overflow:auto;background:#0c0e12;padding:0}
+iframe{border:0;width:100%;height:100%;background:#fff;transition:width .2s ease}
+main.tablet{padding:16px}main.tablet iframe{width:768px;max-width:100%;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+main.mobile{padding:16px}main.mobile iframe{width:390px;max-width:100%;height:844px;max-height:100%;border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<header>
+  <div class="grp">
+    <span class="title">DuoAI Design Gallery</span>
+    <span class="pill">PROTOTYPE ONLY · 非正式後端</span>
+  </div>
+  <div class="grp" id="dirs">
+    <button data-src="direction_a_conversation.html">A · Conversation</button>
+    <button data-src="direction_b_engineering.html">B · Engineering</button>
+    <button data-src="direction_c_research.html">C · Research</button>
+    <button data-src="direction_d_hybrid.html" class="active">D · Hybrid (推薦)</button>
+  </div>
+  <div class="grp">
+    <button id="themeBtn" onclick="toggleTheme()">深色 / 淺色</button>
+    <button data-vp="desktop" class="active">Desktop</button>
+    <button data-vp="tablet">768px</button>
+    <button data-vp="mobile">390px</button>
+  </div>
+</header>
+<main id="stage"><iframe id="frame" src="direction_d_hybrid.html" title="DuoAI Design Prototype"></iframe></main>
+<script>
+let theme='light';
+const frame=document.getElementById('frame');
+const stage=document.getElementById('stage');
+function applyTheme(){
+  try{frame.contentDocument.documentElement.dataset.theme=theme;}catch(e){}
+}
+frame.addEventListener('load',applyTheme);
+function toggleTheme(){theme=theme==='light'?'dark':'light';applyTheme();}
+document.querySelectorAll('#dirs button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('#dirs button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    frame.src=b.dataset.src;
+  };
+});
+document.querySelectorAll('[data-vp]').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('[data-vp]').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    stage.className=b.dataset.vp==='desktop'?'':b.dataset.vp;
+  };
+});
+</script>
+</body></html>
