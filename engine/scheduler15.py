@@ -17,7 +17,7 @@ import studio
 
 SCHEDULE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 DAILY_RE = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
-KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch')
+KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch', 'research_watchdog')
 DEFAULT_MAX_FAILURES = 3
 
 
@@ -362,6 +362,23 @@ def run_one(schedule_id, *, slot=None, force=False, now=None):
         elif schedule['kind'] == 'web_watch':
             import web_watch15
             outcome = web_watch15.run_watch(schedule['id'], schedule['config'])
+        elif schedule['kind'] == 'research_watchdog':
+            import orchestrator16
+            wd = orchestrator16.watchdog_tick(
+                sync_results=bool(schedule['config'].get('sync_results', True)),
+                dispatch=bool(schedule['config'].get('dispatch', False)),
+            )
+            outcome = {
+                'status': 'ok',
+                'changed': bool(wd.get('changed')),
+                'fingerprint': research117.fingerprint([
+                    [(h['id'], h['status'], h['fault_class']) for h in wd.get('hosts', [])],
+                    wd.get('healthy_hosts'),
+                ]),
+                'summary': wd.get('summary', 'Watchdog 完成'),
+                'detail': wd,
+                'notice_state': None,
+            }
         else:
             raise ValueError('未知排程類型：' + schedule['kind'])
     except Exception as exc:

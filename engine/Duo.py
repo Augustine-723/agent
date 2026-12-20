@@ -4,6 +4,10 @@ try:
     import scheduler15
 except Exception:
     scheduler15=None
+try:
+    import orchestrator16
+except Exception:
+    orchestrator16=None
 import io, base64, json, webbrowser, threading, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -3845,7 +3849,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/orchestrator16','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])
@@ -3893,6 +3897,10 @@ class Handler(BaseHTTPRequestHandler):
                 answer={'alerts':usage.auth_alerts(force=bool(payload.get('force')))}
             elif self.path=='/health15':
                 answer=system_health15(force=bool(payload.get('force')))
+            elif self.path=='/orchestrator16':
+                if orchestrator16 is None:
+                    raise ValueError('Research Orchestrator 模組未啟用')
+                answer=orchestrator16.api(payload)
             elif self.path=='/scheduler15':
                 if scheduler15 is None:
                     raise ValueError('排程模組未啟用')
@@ -4004,7 +4012,8 @@ def system_health15(force=False):
     try:
         if scheduler15 is not None:
             for item in scheduler15.list_schedules():
-                if item.get('enabled') and item.get('last_status')=='error':
+                last_st=(item.get('state') or {}).get('last_status') or item.get('last_status')
+                if item.get('enabled') and last_st=='error':
                     sched_errors+=1
                     name=str(item.get('name') or item.get('id') or '排程')[:24]
                     alerts.append({

@@ -1,5 +1,7 @@
 # Duo 14.0.0-rc4 · Odoo 19 / Herdr / CLI 工作台
 
+> **v16 Additive 升級**：DuoAI 現已新增 **AI Research Operating System** 控制層（零 LLM 雙主機 Watchdog、持久化佇列、單一所有權鎖、自適應額度路由、5 種工作模式與 Attention-Layered 監控 UI），並以唯讀模式整合 `final_CC_2026`（不中斷現有 Antigravity 訓練任務）。詳見 [RESEARCH_ORCHESTRATOR.md](RESEARCH_ORCHESTRATOR.md)。
+
 Odoo 是交辦與決策的入口。Duo 負責模型、Docker 執行、實驗與 Git 驗收。兩者在同一台主機執行，沿用原本 Duo 的 SQLite 及檔案。套件只打包程式和部署設定，未包含任何實際資料庫或帳號憑證。
 
 ## 團隊流程
