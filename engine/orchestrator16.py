@@ -1834,6 +1834,7 @@ def dashboard(*, include_quota=True, include_adapters=False):
             quota = {'error': str(exc)[:120], 'all_exhausted': False, 'allow_local_compute': True}
 
     import director18
+    import peer181
     import dispatch17
     import research17
     adapters = probe_adapters() if include_adapters else _adapter_cache['data']
@@ -1860,6 +1861,7 @@ def dashboard(*, include_quota=True, include_adapters=False):
         'worker_coordination': research17.snapshot(),
         'agent_dispatch': dispatch17.summary(),
         'execution_research': director18.dashboard(),
+        'peer_review': peer181.dashboard(),
         'hypotheses': list_hypotheses(),
         'loop_stages': list(LOOP_STAGES),
     }
@@ -1873,6 +1875,14 @@ def api(payload):
             include_quota=bool(payload.get('include_quota', True)),
             include_adapters=bool(payload.get('include_adapters', False)),
         )
+    if action in ('peer_pause', 'peer_resume', 'peer_approve'):
+        import peer181
+        project = _safe_id(payload.get('project'))
+        if action == 'peer_approve':
+            peer181.approve(project, _safe_id(payload.get('task')))
+        else:
+            peer181.pause(project, action == 'peer_pause')
+        return {'ok': True}
     if action == 'watchdog':
         return watchdog_tick(
             sync_results=bool(payload.get('sync_results', True)),

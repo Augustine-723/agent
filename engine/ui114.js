@@ -492,6 +492,7 @@ function initOrchestrator16(){
  window.openOrchestrator16=()=>window.goTab?.('orchestrator16')
 
  let lastData=null
+ let peerOnly=false
  const render=(data)=>{
   lastData=data
   view.replaceChildren()
@@ -545,7 +546,64 @@ function initOrchestrator16(){
    mb.onclick=()=>window.goTab?.(m.tab||'talk')
    modeBar.append(mb)
   }
+  const peerRows=data.peer_review||[]
+  if(peerRows.length){
+   const peerButton=mk('button','orch16-mode-btn','自動互評 (Auto Peer Review)')
+   peerButton.type='button'
+   peerButton.setAttribute('aria-pressed',String(peerOnly))
+   peerButton.onclick=()=>{peerOnly=!peerOnly;render(data)}
+   modeBar.append(peerButton)
+  }
   view.append(modeBar)
+
+  if(peerOnly&&peerRows.length){
+   const metrics=mk('div','orch16-hero')
+   const completed=peerRows.filter(row=>['GOAL_REACHED','BUDGET_EXHAUSTED'].includes(row.state))
+   const intervention=peerRows.filter(row=>row.paused||['BLOCKED_APPROVAL','QUOTA_PAUSED','RESOURCE_PAUSED','FAILED','RECOVERING'].includes(row.state))
+   for(const [label,value] of [['研究進度',`${completed.length} / ${peerRows.length}`],
+       ['目前研究階段',peerRows[0].state],['待使用者介入事項',String(intervention.length)]]){
+    const tile=mk('div','orch16-kpi')
+    tile.append(mk('div','orch16-kpi-label',label),mk('div','orch16-kpi-val',value))
+    metrics.append(tile)
+   }
+   view.append(metrics)
+   for(const row of peerRows){
+    const detail=mk('details','orch16-card')
+    detail.append(mk('summary','',`${row.project} · 第 ${row.iteration} 輪 · ${row.state}`))
+    if(row.reason)detail.append(mk('p','',row.reason))
+    if(row.best?.mean_mse!=null)detail.append(mk('p','',`最佳留出 MSE · ${row.best.mean_mse.toPrecision(5)}`))
+    const transcript=mk('button','','查看原討論')
+    transcript.type='button'
+    transcript.onclick=async()=>{
+     try{
+      await refresh114({strict:true})
+      window.goTab?.('talk')
+      selectTopic(row.project)
+     }catch(error){detail.append(mk('p','',error.message))}
+    }
+    detail.append(transcript)
+    const control=mk('button','',row.paused?'恢復後續工作':'暫停後續工作')
+    control.type='button'
+    control.onclick=async()=>{
+     try{await local('orchestrator16',{action:row.paused?'peer_resume':'peer_pause',project:row.project});await load(true)}
+     catch(error){detail.append(mk('p','',error.message))}
+    }
+    detail.append(control)
+    if(row.state==='BLOCKED_APPROVAL'&&row.task){
+     const approve=mk('button','','核准派發')
+     approve.type='button'
+     approve.onclick=async()=>{
+      try{await local('orchestrator16',{action:'peer_approve',project:row.project,task:row.task});await load(true)}
+      catch(error){detail.append(mk('p','',error.message))}
+     }
+     detail.append(approve)
+    }
+    if(row.decision)detail.append(mk('pre','',JSON.stringify(row.decision,null,2)))
+    if(row.prompt)detail.append(mk('pre','',row.prompt))
+    view.append(detail)
+   }
+   return
+  }
 
   const statusLine=mk('small','orch16-mono',`最後更新 ${fmtTime(data.generated_at)} · Watchdog 每 ${wd.schedule?.interval_s||60}s 執行（零 LLM）`)
   view.append(statusLine)

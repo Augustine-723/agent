@@ -139,7 +139,7 @@ def cancel(project, task):
         store.event(db, "cancelled", {}, project, task)
 
 
-def _take(available):
+def _take(available, project_filter=None):
     now = time.time()
     with store.transaction() as db:
         init(db)
@@ -152,6 +152,8 @@ def _take(available):
         rows = db.execute("SELECT * FROM dispatch17 WHERE state='QUEUED' AND retry_at<=? ORDER BY priority DESC,rowid", (now,)).fetchall()
         for row in rows:
             project, task = row["project_id"], row["task_id"]
+            if project_filter is not None and project != project_filter:
+                continue
             if project in busy_projects:
                 db.execute("UPDATE dispatch17 SET reason='another turn is active for this project' WHERE project_id=? AND task_id=?",
                            (project, task))
@@ -165,12 +167,20 @@ def _take(available):
                 db.execute("UPDATE dispatch17 SET state='BLOCKED_APPROVAL',approval_state='PENDING',reason='project scope changed' WHERE project_id=? AND task_id=?", (project, task))
                 continue
             context = json.loads(row["context"])
+            if context.get("peer181"):
+                peer = db.execute("SELECT state,data FROM peer181 WHERE project=?", (project,)).fetchone()
+                if not peer or peer["state"] not in {"DISPATCHING", "WAITING_AGENT", "QUOTA_PAUSED"}:
+                    continue
+                owner = json.loads(peer["data"])
+                if (owner["paused"] or owner.get("task") != task
+                        or peer["state"] == "QUOTA_PAUSED" and owner.get("quota_source") != "agent"):
+                    continue
             remaining = context["deadline"] - now if context["deadline"] is not None else row["timeout"]
             if remaining < 1 or row["round"] > policy["max_rounds"] or row["attempts"] >= min(row["retry_limit"],policy["retry_limit"]) + 1:
                 db.execute("UPDATE dispatch17 SET state='FAILED',reason='dispatch budget expired' WHERE project_id=? AND task_id=?", (project, task))
                 continue
             budget = json.loads(row["resource_budget"])
-            previous_agent = row["agent_id"] if row["attempts"] else context.get("previous_round", {}).get("agent")
+            previous_agent = row["agent_id"] if row["attempts"] else (context.get("previous_round") or {}).get("agent")
             candidates = sorted(policy["agents"], key=lambda item: item == previous_agent)
             agent = next((agent for agent in candidates
                           if agent in budget["agents"] and available.get(agent) and agent not in busy_agents), None)
@@ -210,6 +220,13 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
     if not exe:
         raise OSError(f"{agent} executable unavailable")
     context = json.loads(row["context"])
+    if context.get("peer181"):
+        plan = context["plan"]
+        response_schema = response_schema | {"properties": response_schema["properties"] | {
+            "next_step": {"type": "string", "enum": [plan]}
+        }}
+        row = row | {"prompt": row["prompt"] + "\nReturn only a JSON object with finding (two concise sentences) "
+                     + "and next_step set to " + json.dumps(plan) + "."}
     if context["deadline"] is not None:
         context["seconds_remaining"] = max(0, int(context["deadline"] - time.time()))
     context.pop("deadline")
@@ -234,7 +251,10 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
         else:
             command = [exe, "--no-server", "--sandbox", "--mode", "plan", "--disable-slash-commands",
                        "--print-timeout", f"{timeout}s", "--output-format", "stream-json",
-                       "--json-schema", schema, "-p", prompt]
+                       "--json-schema", schema]
+            if context.get("peer181"):
+                command += ["--model", "gemini-4-hydrogen-low"]
+            command += ["-p", prompt]
             input_text = None
         command = [supervisor, "--kill-after=5s", f"{timeout}s", *command]
         with subprocess.Popen(command, cwd=cwd, env=environment, text=True, start_new_session=True,
@@ -256,6 +276,7 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
     session = None
     result = None
     fallback = None
+    agy_status = None
     for line in stdout.splitlines():
         try:
             item = json.loads(line)
@@ -271,7 +292,8 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
         if agent == "agy" and item.get("event") == "result" and isinstance(item.get("result"), dict):
             payload = item["result"]
             session = payload.get("conversation_id")
-            if payload.get("status") == "SUCCESS":
+            agy_status = payload.get("status")
+            if agy_status == "SUCCESS":
                 result = payload.get("structured_output")
                 fallback = payload.get("response")
     if code == 124:
@@ -281,6 +303,11 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
         output = (stdout + stderr).lower()
         reason = "quota exhausted" if re.search(r"quota|rate.limit|usage limit|resource_exhausted", output) else "CLI exited with an error"
         return None, session, reason, code
+    if agy_status and agy_status != "SUCCESS" and re.fullmatch(r"[A-Z_]{3,40}", str(agy_status)):
+        if any(token in agy_status for token in ("QUOTA", "RATE_LIMIT", "RESOURCE_EXHAUSTED")):
+            return None, session, "quota exhausted", code
+        return None, session, "agy terminal status " + agy_status, code
+
     def validate(value):
         return (isinstance(value, dict) and set(value) == set(response_schema["required"])
                 and all(isinstance(text, str) and text.strip() and len(text) <= 4000 for text in value.values())
@@ -313,7 +340,11 @@ def _finish(row, result, session, reason, code):
         ).fetchone()
         if not current:
             return {"state": "STALE", "task": task}
-        state = "COMPLETED" if result else "QUEUED" if current["attempts"] <= current["retry_limit"] else "FAILED"
+        context = json.loads(row["context"])
+        deferred = context.get("peer181") and reason in {"agent busy", "quota exhausted"}
+        state = "COMPLETED" if result else "QUEUED" if deferred or current["attempts"] <= current["retry_limit"] else "FAILED"
+        if deferred:
+            db.execute("UPDATE dispatch17 SET attempts=attempts-1 WHERE project_id=? AND task_id=?", (project, task))
         db.execute(
             """UPDATE dispatch17 SET state=?,result=?,session_id=?,reason=?,exit_code=?,retry_at=?
                WHERE project_id=? AND task_id=?""",
@@ -328,10 +359,9 @@ def _finish(row, result, session, reason, code):
             _, policy = scope(db, project)
         except ValueError:
             policy = None
-        context = json.loads(row["context"])
         context["previous_round"] = {"task_id": task, "agent": row["agent_id"], "session_id": session, "result": result}
         next_task = None
-        if policy and (context["deadline"] is None or context["deadline"] > time.time()):
+        if policy and not context.get("peer181") and (context["deadline"] is None or context["deadline"] > time.time()):
             next_task = insert(
                 db, project, research117.fingerprint([task, "next-round"]),
                 "Independently check the prior recommendation against the original evidence. "
@@ -371,11 +401,12 @@ def _watch_experiments():
             store.event(db, "wake", {"source": event["seq"], "dispatch_task": task}, event["project"], event["task"])
 
 
-def tick(*, execute=None, availability=None):
+def tick(*, execute=None, availability=None, project=None):
     with store.transaction() as db:
         init(db)
-    _watch_experiments()
-    if not any(row["state"] in {"QUEUED", *ACTIVE} for row in status()):
+    if project is None:
+        _watch_experiments()
+    if not any(row["state"] in {"QUEUED", *ACTIVE} for row in status(project)):
         return {"state": "IDLE"}
     if availability is None:
         quota = orch.quota_status()
@@ -384,7 +415,7 @@ def tick(*, execute=None, availability=None):
             and not quota["all_exhausted"] and (agent != "codex" or not studio.paused())
             for agent, provider in AGENTS.items()
         }
-    row = _take(availability)
+    row = _take(availability, project)
     if not row:
         return {"state": "IDLE"}
     with store.transaction() as db:
