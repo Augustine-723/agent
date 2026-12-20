@@ -18,6 +18,14 @@ function initRuntimeWorkspace19(){
  .runtime19-area textarea,.runtime19-area input{width:100%;box-sizing:border-box}
  .runtime19-area pre{white-space:pre-wrap;overflow-wrap:anywhere}
  .runtime19-area article{padding:.65rem 0;border-top:1px solid var(--border,#a4a4a466);overflow-wrap:anywhere}
+ .runtime19-area article small{display:block;margin-top:.2rem;opacity:.75;font-size:.82rem}
+ .runtime19-meta{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0}
+ .runtime19-badge{font-size:.78rem;padding:.12rem .45rem;border:1px solid var(--border,#a4a4a466);border-radius:6px;opacity:.85}
+ .runtime19-notice{border:1px solid var(--border,#a4a4a466);border-radius:8px;padding:.75rem .9rem;margin-bottom:.75rem;line-height:1.45}
+ .runtime19-notice strong{display:block;margin-bottom:.25rem}
+ .runtime19-notice p{margin:.25rem 0 .5rem;opacity:.9}
+ .runtime19-links{display:flex;flex-direction:column;gap:.25rem;margin-top:.75rem;padding-top:.6rem;border-top:1px solid var(--border,#a4a4a466)}
+ .runtime19-empty{opacity:.72;font-size:.9rem;margin:.5rem 0}
  @media(max-width:850px){.runtime19-grid{grid-template-columns:minmax(0,1fr)}}
  `
  document.head.append(style)
@@ -117,10 +125,33 @@ function initRuntimeWorkspace19(){
   add.append(setup)
   projects.append(add)
   if(data.project){
+   const meta=node('div')
+   meta.className='runtime19-meta'
+   meta.append(node('span',data.project.mode||'unknown'))
+   meta.append(node('span','owner: '+(data.project.owner||'unknown')))
+   if(data.project.authorization)meta.append(node('span',data.project.authorization))
+   for(const badge of meta.children)badge.className='runtime19-badge'
+   projects.append(meta)
    projects.append(node('p',data.project.goal))
-   if(data.project.authorization)projects.append(node('p',data.project.authorization))
   }
-  if(data.project?.skills.includes('structured-analysis')){
+  const quick=node('div')
+  quick.className='runtime19-links'
+  quick.append(button('模型討論與檔案',()=>{close();window.goTab?.('talk')}))
+  quick.append(button('工程工作區、Terminal 與 Git',()=>{close();window.goTab?.('agent8')}))
+  quick.append(button('研究、主機與額度',()=>{close();window.openOrchestrator16?.()}))
+  projects.append(quick)
+  const openCreate=()=>{
+   add.open=true
+   projectId.focus()
+  }
+  if(!data.project){
+   const notice=node('div')
+   notice.className='runtime19-notice'
+   notice.append(node('strong','尚未選擇專案'))
+   notice.append(node('p','建立一個 Duo 管理的專案即可開始交付任務。'))
+   notice.append(button('建立可寫專案',openCreate))
+   conversation.append(notice)
+  }else if(data.project.skills.includes('structured-analysis')){
    const form=node('form')
    const input=node('textarea',draft)
    input.placeholder='描述你希望 Agent 完成的工作'
@@ -146,6 +177,24 @@ function initRuntimeWorkspace19(){
     }catch(error){status.textContent=error.message;send.disabled=false}
    }
    conversation.append(form)
+  }else{
+   const notice=node('div')
+   notice.className='runtime19-notice'
+   const isReadOnly=data.project.mode==='read_only'
+   const owner=data.project.owner||'external'
+   notice.append(node('strong',isReadOnly?'唯讀專案 — 已停用任務派發':'尚未啟用 Agent 對話技能'))
+   notice.append(node('p',isReadOnly
+    ?`此專案目前由 ${owner} 擁有，模式為 read_only（skills: ${data.project.skills.join(', ')||'無'}）。為避免干擾外部工作，DuoAI 不會自動派發任務或修改此專案。`
+    :`此專案未授權 structured-analysis 技能（mode: ${data.project.mode}，owner: ${owner}），因此輸入框已停用。`))
+   const actions=node('div')
+   actions.className='runtime19-meta'
+   actions.append(button('建立可寫專案',openCreate))
+   const writable=data.projects.find(item=>item.skills.includes('structured-analysis'))
+   if(writable){
+    actions.append(button(`切換至 ${writable.name}`,()=>{selected=writable.id;draft='';requestId=null;refresh()}))
+   }
+   notice.append(actions)
+   conversation.append(notice)
   }
   if(data.project?.tools?.length){
    const tools=node('details')
@@ -216,6 +265,14 @@ function initRuntimeWorkspace19(){
    }
    activity.append(row)
   }
+  if(!data.tasks.length){
+   const emptyConv=node('p','尚無任務或對話紀錄。')
+   emptyConv.className='runtime19-empty'
+   conversation.append(emptyConv)
+   const emptyAct=node('p','目前無執行中或歷史任務。')
+   emptyAct.className='runtime19-empty'
+   activity.append(emptyAct)
+  }
   const ranked=data.rankings||[]
   if(ranked.length){
    const ranking=node('details')
@@ -224,11 +281,8 @@ function initRuntimeWorkspace19(){
    activity.append(ranking)
   }
   const details=node('details')
-  details.append(node('summary','活動歷史與資源'))
+  details.append(node('summary','活動歷史'))
   for(const event of data.events)details.append(node('p',`${event.seq} · ${event.kind} · ${event.body.state||event.body.agent||''}`))
-  details.append(button('研究、主機與額度',()=>{close();window.openOrchestrator16?.()}))
-  details.append(button('模型討論與檔案',()=>{close();window.goTab?.('talk')}))
-  details.append(button('工程工作區、Terminal 與 Git',()=>{close();window.goTab?.('agent8')}))
   activity.append(details)
  }
  if(new URLSearchParams(location.search).get('runtime19')==='1')open()
