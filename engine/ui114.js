@@ -623,6 +623,25 @@ function initOrchestrator16(){
   if(!hosts.length)hostGrid.append(mk('p','orch16-empty','尚無註冊主機，請執行 duoctl.py orch-bootstrap。'))
   view.append(hostGrid)
 
+  const coordination=data.worker_coordination||{}
+  const dispatch=data.agent_dispatch||[]
+  if(coordination.hosts?.length||coordination.tasks?.length||dispatch.length){
+   const workerPanel=mk('details','orch16-card')
+   workerPanel.append(mk('summary','','運算節點、任務所有權與下一步'))
+   const rows=mk('ul','')
+   for(const h of coordination.hosts||[])
+    rows.append(mk('li','',`${h.id} · ${h.state} · ${h.reason}`))
+   for(const task of coordination.tasks||[])
+    rows.append(mk('li','',[`${task.project}/${task.id}`,task.owner,task.state,task.host,task.reason].filter(Boolean).join(' · ')))
+   for(const decision of (coordination.events||[]).filter(e=>e.kind==='decide').slice(0,5))
+    rows.append(mk('li','',`${decision.project}/${decision.task} · 待審閱實驗證據`))
+   for(const task of dispatch)
+    rows.append(mk('li','',[`${task.project_id} · 第 ${task.round} 輪`,task.owner,task.agent_id,task.state,task.approval_state,task.reason].filter(Boolean).join(' · ')))
+   workerPanel.append(rows)
+   view.append(workerPanel)
+  }
+
+
   // Progressive Fold 1: Running Tasks & Research Backlog
   const qFold=mk('details','orch16-fold')
   qFold.open=true

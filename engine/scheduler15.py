@@ -17,7 +17,7 @@ import studio
 
 SCHEDULE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 DAILY_RE = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
-KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch', 'research_watchdog')
+KINDS = ('collection', 'quota_monitor', 'ci_watch', 'training_monitor', 'web_watch', 'research_watchdog', 'research_worker_health', 'research_agent_dispatch')
 DEFAULT_MAX_FAILURES = 3
 
 
@@ -362,6 +362,23 @@ def run_one(schedule_id, *, slot=None, force=False, now=None):
         elif schedule['kind'] == 'web_watch':
             import web_watch15
             outcome = web_watch15.run_watch(schedule['id'], schedule['config'])
+        elif schedule['kind'] == 'research_agent_dispatch':
+            import dispatch17
+            detail = dispatch17.tick()
+            outcome = {
+                'status': 'ok', 'changed': detail['state'] != 'IDLE',
+                'fingerprint': research117.fingerprint(detail),
+                'detail': {key: detail[key] for key in ('state', 'task') if key in detail},
+                'summary': detail['state'], 'notice_state': None,
+            }
+        elif schedule['kind'] == 'research_worker_health':
+            import research17
+            detail = research17.tick()
+            outcome = {
+                'status': 'ok', 'changed': bool(detail['expired_hosts']),
+                'fingerprint': research117.fingerprint(detail), 'detail': detail,
+                'summary': f"逾期運算主機 {detail['expired_hosts']} 台", 'notice_state': None,
+            }
         elif schedule['kind'] == 'research_watchdog':
             import orchestrator16
             wd = orchestrator16.watchdog_tick(
