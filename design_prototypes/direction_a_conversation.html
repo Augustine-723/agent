@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DuoAI — Direction A: Conversation-First Workspace</title>
+<style>
+:root{
+  --canvas:#ffffff;--sidebar:#f8f8f6;--surface:#f2f2ef;--ink:#181817;--muted:#686862;
+  --line:#e6e6e0;--accent:#0f6b5f;--accent-soft:#e8f3f1;--dot-ok:#16803c;--dot-ro:#8a6b2f;
+  --sans:-apple-system,BlinkMacSystemFont,"Inter","Noto Sans TC","Segoe UI",sans-serif;
+  --mono:ui-monospace,"SFMono-Regular","JetBrains Mono",Menlo,monospace;
+}
+[data-theme="dark"]{
+  --canvas:#151514;--sidebar:#1b1b19;--surface:#232320;--ink:#f0efe9;--muted:#9a9990;
+  --line:#2d2d28;--accent:#3ab8a5;--accent-soft:#182b28;--dot-ok:#4ade80;--dot-ro:#e0b565;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--canvas);color:var(--ink);font-size:14.5px;line-height:1.65;height:100vh;overflow:hidden}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr) 268px;height:100vh}
+/* Left quiet rail — zero boxed buttons */
+.rail{background:var(--sidebar);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px;gap:2px;overflow-y:auto}
+.brand{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 14px}
+.brand-mark{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;letter-spacing:-.01em}
+.logo{width:22px;height:22px;border-radius:6px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:12px}
+.group{font-size:11px;font-weight:600;color:var(--muted);padding:12px 10px 4px;letter-spacing:.04em}
+.nav-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13.5px;cursor:pointer;border:0;background:transparent;width:100%;text-align:left}
+.nav-item:hover{background:var(--surface)}
+.nav-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.proj{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:8px;font-size:13px;color:var(--ink);cursor:pointer}
+.proj:hover{background:var(--surface)}
+.proj.active{font-weight:600}
+.proj small{font-size:11px;color:var(--muted)}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:0 0 6px}
+.dot.ok{background:var(--dot-ok)}.dot.ro{background:var(--dot-ro)}
+.rail-foot{margin-top:auto;padding:10px 8px 2px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.theme-btn{border:1px solid var(--line);background:var(--canvas);color:var(--ink);border-radius:999px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+/* Center borderless reading canvas */
+.center{display:flex;flex-direction:column;height:100vh;min-width:0}
+.topbar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.crumb{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.crumb strong{font-weight:600}.crumb span{color:var(--muted);font-size:12.5px}
+.thread{flex:1;overflow-y:auto;padding:28px 24px 16px}
+.measure{max-width:700px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+.user-msg{align-self:flex-end;background:var(--surface);padding:11px 16px;border-radius:18px 18px 4px 18px;max-width:85%;font-size:14.5px}
+.agent-msg{display:flex;flex-direction:column;gap:8px}
+.agent-head{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.agent-head strong{color:var(--ink);font-weight:600;font-size:13px}
+.agent-body p{margin-bottom:8px;color:var(--ink)}
+.agent-meta{font-family:var(--mono);font-size:11.5px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
+/* Bottom cohesive composer */
+.composer-wrap{padding:8px 24px 20px;flex:0 0 auto}
+.composer{max-width:700px;margin:0 auto;border:1px solid var(--line);border-radius:18px;background:var(--canvas);padding:12px 14px 10px;box-shadow:0 2px 12px rgba(0,0,0,.04)}
+.composer textarea{width:100%;border:0;background:transparent;color:var(--ink);font:inherit;resize:none;outline:none;min-height:46px}
+.composer-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);flex-wrap:wrap}
+.chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:0;background:var(--surface);color:var(--ink);padding:4px 10px;border-radius:999px;font-size:12px;cursor:pointer}
+.send{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+/* Right quiet inspector */
+.inspector{background:var(--sidebar);border-left:1px solid var(--line);padding:16px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
+.ins-sec h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:8px;font-weight:600}
+.ins-row{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)}
+.ins-row:last-child{border-bottom:0}
+.ins-mono{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+@media(max-width:960px){.app{grid-template-columns:200px minmax(0,1fr)}.inspector{display:none}}
+@media(max-width:680px){body{overflow:auto;height:auto}.app{grid-template-columns:1fr;height:auto}.rail{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;overflow-x:auto;padding:8px}.group,.proj,.rail-foot{display:none}.center{height:auto}.thread{padding:18px 16px}.composer-wrap{padding:8px 16px 18px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="主導覽">
+    <div class="brand"><div class="brand-mark"><span class="logo">D</span>DuoAI</div></div>
+    <div class="group">工作區</div>
+    <button class="nav-item active">對話</button>
+    <button class="nav-item">討論與檔案</button>
+    <button class="nav-item">Terminal 與 Git</button>
+    <div class="group">研究與系統</div>
+    <button class="nav-item">研究任務</button>
+    <button class="nav-item">審查與證據</button>
+    <button class="nav-item">主機與資源</button>
+    <button class="nav-item">額度與用量</button>
+    <div class="group">專案</div>
+    <div class="proj active"><span><i class="dot ok"></i>&nbsp; Unified Demo</span><small>Auto</small></div>
+    <div class="proj"><span><i class="dot ro"></i>&nbsp; final_CC_2026</span><small>唯讀</small></div>
+    <div class="rail-foot"><span>v19.3 Preview</span><button class="theme-btn" onclick="toggleTheme()">深淺</button></div>
+  </nav>
+  <main class="center">
+    <header class="topbar">
+      <div class="crumb"><strong>Unified Demo</strong><span>·</span><span>managed · owner: duo · AUTONOMOUS</span></div>
+      <div class="crumb"><span>Direction A · Conversation-First</span></div>
+    </header>
+    <div class="thread">
+      <div class="measure">
+        <div class="user-msg">確認統一工作區左側導覽列、中央對話與右側可收合活動面板是否正常運作，並驗證模型參數傳遞。</div>
+        <article class="agent-msg">
+          <div class="agent-head"><i class="dot ok"></i><strong>agy · investigator</strong><span>已完成 · 1.4s</span></div>
+          <div class="agent-body">
+            <p>已驗證統一三欄工作區、左側常駐導覽列與右側活動面板。模型參數 <code>gemini-4-helium-medium</code>、推理強度 <code>medium</code> 與 <code>single</code> 模式皆已寫入任務紀錄並與執行契約一致。</p>
+            <p>建議下一步：切換至 <code>final_CC_2026</code> 確認唯讀隔離提示清楚顯示，且後端持續拒絕未授權的派發與設定變更。</p>
+          </div>
+          <div class="agent-meta"><span>Session: unified-fixture-001</span><span>Requested: gemini-4-helium-medium</span><span>Verified: 未回報</span></div>
+        </article>
+      </div>
+    </div>
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea placeholder="描述下一步要交給 DuoAI 的任務…"></textarea>
+        <div class="composer-bar">
+          <div class="chip-row">
+            <button class="chip">investigator</button>
+            <button class="chip">Gemini Hydrogen (Low) · agy</button>
+            <button class="chip">adaptive</button>
+          </div>
+          <button class="send">送出</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <aside class="inspector">
+    <div class="ins-sec">
+      <h3>執行狀態</h3>
+      <div class="ins-row"><span>目前任務</span><span><i class="dot ok"></i> 已完成</span></div>
+      <div class="ins-row"><span>後端</span><span class="ins-mono">agy</span></div>
+      <div class="ins-row"><span>模式</span><span class="ins-mono">single</span></div>
+    </div>
+    <div class="ins-sec">
+      <h3>模型額度</h3>
+      <div class="ins-row"><span>Codex</span><span class="ins-mono">未知</span></div>
+      <div class="ins-row"><span>Gemini</span><span class="ins-mono">可用</span></div>
+      <div class="ins-row"><span>Claude</span><span class="ins-mono">可用</span></div>
+    </div>
+    <div class="ins-sec">
+      <h3>保護專案</h3>
+      <div class="ins-row"><span>final_CC_2026</span><span class="ins-mono">read_only</span></div>
+      <div class="ins-row"><span>擁有者</span><span class="ins-mono">antigravity</span></div>
+    </div>
+  </aside>
+</div>
+<script>function toggleTheme(){const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'}</script>
+</body></html>

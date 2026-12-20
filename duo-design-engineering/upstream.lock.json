@@ -1,0 +1,41 @@
+{
+  "generated_at": "2026-12-21T00:55:00+08:00",
+  "policy": "Read-only reference inspection. No upstream scripts executed. No packages installed.",
+  "upstreams": [
+    {
+      "name": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "1be577ad6aba2a030a6b3e6410c3d451bef5ab86",
+      "license": "MIT",
+      "key_skills": ["ui-ux-pro-max", "design-system", "ui-styling", "brand"]
+    },
+    {
+      "name": "plugin87/ux-ui-agent-skills",
+      "url": "https://github.com/plugin87/ux-ui-agent-skills",
+      "commit": "d0ee2fa38edea5eba0b3d3a4a43f6b7e9ab923a6",
+      "license": "MIT",
+      "key_skills": ["design-review", "design-code", "token-build", "performance", "gate"]
+    },
+    {
+      "name": "Leonxlnx/taste-skill",
+      "url": "https://github.com/Leonxlnx/taste-skill",
+      "commit": "bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb",
+      "license": "MIT",
+      "key_skills": ["taste-skill", "subskills/workspace", "taste-copywriting"]
+    },
+    {
+      "name": "pbakaus/impeccable",
+      "url": "https://github.com/pbakaus/impeccable",
+      "commit": "ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f",
+      "license": "Apache-2.0",
+      "key_skills": ["impeccable", "critique", "audit", "polish", "typeset", "layout"]
+    },
+    {
+      "name": "jakubkrehel/skills",
+      "url": "https://github.com/jakubkrehel/skills",
+      "commit": "2c72762dbc0c87b787ee4ec3e8c9de2579e57c5a",
+      "license": "MIT",
+      "key_skills": ["better-interface", "better-layout", "better-typography", "better-colors", "interface-review"]
+    }
+  ]
+}
