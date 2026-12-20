@@ -7,6 +7,7 @@ from unittest.mock import patch
 import agent_protocol19 as protocol
 import dispatch17
 import memory14
+import orchestrator16
 import peer181
 import research17 as store
 import runtime19 as runtime
@@ -38,6 +39,17 @@ class UnifiedRuntimeTests(unittest.TestCase):
             self.assertEqual(runtime.step("zzz-runtime")["skills"], {"zzz-runtime": "DISPATCHING"})
             self.assertEqual(peer181.tick_all(), {"zzz-legacy": "DISPATCHING", "zzz-runtime": "DISPATCHING"})
         self.assertEqual(advance.call_count, 4)
+
+    def test_peer_selector_matches_canonical_ownership_for_duo_and_foreign_locks(self):
+        peer181.start("duo-locked", runtime=True)
+        peer181.start("foreign-locked", runtime=True)
+        orchestrator16.acquire_lock("project:duo-locked", "duo", "duo-worker")
+        orchestrator16.acquire_lock("project:foreign-locked", "human", "manual-owner")
+        with store.transaction(write=False) as db:
+            eligible = peer181.runnable_projects(db, runtime_only=True)
+            for project in ("duo-locked", "foreign-locked"):
+                self.assertEqual(project in eligible, store.managed(db, project, 0))
+        self.assertEqual(eligible, ["duo-locked"])
 
     def test_idempotent_ingress_reuses_legacy_dispatch_table(self):
         self.project()

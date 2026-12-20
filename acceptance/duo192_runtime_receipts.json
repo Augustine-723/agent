@@ -1,0 +1,614 @@
+{
+  "maintenance_commit": "fd4f001",
+  "tasks": [
+    {
+      "project_id": "dogfood-primary",
+      "task_id": "7727e74b6e9143b5a62e426e16ccd950",
+      "prompt": "Real DuoAI maintenance request. Return an independent solution for the scheduler starvation described below. Use no tools. In finding provide a concise plan and rationale. In next_step return raw Python only, one function def runnable_projects(db, project_id=None, *, runtime_only=False): returning a list of project ID strings, no fences or imports. Existing runtime19.step and peer181.tick_all use peer181.dashboard(), which SELECTs ORDER BY project LIMIT 30 for presentation before filtering. The active project after the 30th can starve forever. Put selection at the database boundary. db is sqlite3.Connection with sqlite3.Row. peer181(project TEXT,state TEXT,data TEXT) stores JSON data.paused boolean; orch_projects(id TEXT,mode TEXT,owner TEXT,config TEXT) stores JSON config.peer181.runtime19 boolean; orch_locks(lock_key TEXT,owner_kind TEXT,expires_at REAL) can contain active non-Duo ownership locks. Function lives in peer181.py, has time, store, json, TERMINAL globals. Return [] if peer181 table is missing. Select in project order, filter exact project_id when supplied, omit paused, TERMINAL states, non-managed/non-Duo projects, case-insensitive final_cc_2026 and unexpired or permanent project locks owned outside Duo; when runtime_only True require config.peer181.runtime19 true. Do not change dispatch, leases, safety policy, UI limits, schema or other paths. Boundaries: same deterministic acceptance tests apply to every competitor. Prefer small readable parameterized SQL.",
+      "state": "COMPLETED",
+      "agent_id": "codex",
+      "attempts": 1,
+      "reason": "",
+      "session_id": "01a292c7-9016-7cb2-aa7b-a83394a76a89",
+      "exit_code": 0,
+      "result": {
+        "finding": "Select eligible projects directly in SQLite before scheduling, with deterministic ordering and no presentation limit. Join project metadata and exclude conflicting locks using NOT EXISTS. This removes starvation while preserving authorization and UI behavior. Assumes managed mode, duo ownership, project:<id> lock keys and NULL permanent expiry.",
+        "next_step": "def runnable_projects(db, project_id=None, *, runtime_only=False):\n    if not db.execute(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'peer181'\").fetchone():\n        return []\n    sql = \"\"\"\n        SELECT p.project\n        FROM peer181 AS p\n        JOIN orch_projects AS o ON o.id = p.project\n        WHERE o.mode = 'managed'\n          AND o.owner = 'duo'\n          AND lower(p.project) <> 'final_cc_2026'\n          AND coalesce(json_extract(p.data, '$.paused'), 0) = 0\n          AND NOT EXISTS (\n              SELECT 1 FROM orch_locks AS l\n              WHERE l.lock_key = 'project:' || p.project\n                AND l.owner_kind IS NOT 'duo'\n                AND (l.expires_at IS NULL OR l.expires_at > ?)\n          )\n    \"\"\"\n    params = [time.time()]\n    if TERMINAL:\n        sql += ' AND p.state NOT IN (' + ', '.join('?' for _ in TERMINAL) + ')'\n        params.extend(TERMINAL)\n    if project_id is not None:\n        sql += ' AND p.project = ?'\n        params.append(project_id)\n    if runtime_only:\n        sql += \" AND json_type(o.config, '$.peer181.runtime19') = 'true'\"\n    sql += ' ORDER BY p.project'\n    return [row['project'] for row in db.execute(sql, params)]"
+      },
+      "role": "builder",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758881.693083,
+          "body": {
+            "agent": "codex",
+            "role": "builder",
+            "skill": "structured-analysis",
+            "eligible": [
+              "codex"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797758895.1853755,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        13.492
+      ]
+    },
+    {
+      "project_id": "dogfood-competitor",
+      "task_id": "2f03ae82e7fc4ed9918a8f5712123f51",
+      "prompt": "Real DuoAI maintenance request. Return an independent solution for the scheduler starvation described below. Use no tools. In finding provide a concise plan and rationale. In next_step return raw Python only, one function def runnable_projects(db, project_id=None, *, runtime_only=False): returning a list of project ID strings, no fences or imports. Existing runtime19.step and peer181.tick_all use peer181.dashboard(), which SELECTs ORDER BY project LIMIT 30 for presentation before filtering. The active project after the 30th can starve forever. Put selection at the database boundary. db is sqlite3.Connection with sqlite3.Row. peer181(project TEXT,state TEXT,data TEXT) stores JSON data.paused boolean; orch_projects(id TEXT,mode TEXT,owner TEXT,config TEXT) stores JSON config.peer181.runtime19 boolean; orch_locks(lock_key TEXT,owner_kind TEXT,expires_at REAL) can contain active non-Duo ownership locks. Function lives in peer181.py, has time, store, json, TERMINAL globals. Return [] if peer181 table is missing. Select in project order, filter exact project_id when supplied, omit paused, TERMINAL states, non-managed/non-Duo projects, case-insensitive final_cc_2026 and unexpired or permanent project locks owned outside Duo; when runtime_only True require config.peer181.runtime19 true. Do not change dispatch, leases, safety policy, UI limits, schema or other paths. Boundaries: same deterministic acceptance tests apply to every competitor. Prefer small readable parameterized SQL.",
+      "state": "CANCELLED",
+      "agent_id": "agy",
+      "attempts": 1,
+      "reason": "",
+      "session_id": "027be538-5a84-4723-9a32-737f9a59dc31",
+      "exit_code": 124,
+      "result": null,
+      "role": "investigator",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758770.9904003,
+          "body": {
+            "agent": "agy",
+            "role": "investigator",
+            "skill": "structured-analysis",
+            "eligible": [
+              "agy"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797758921.286769,
+          "body": {
+            "state": "QUEUED",
+            "reason": "CLI timed out",
+            "exit_code": 124
+          }
+        },
+        {
+          "kind": "runtime_control",
+          "at": 1797758950.495552,
+          "body": {
+            "action": "cancel",
+            "state": "CANCELLED"
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        150.296
+      ]
+    },
+    {
+      "project_id": "readiness-tools",
+      "task_id": "9d20a596b1dc43bd84dedb4bd2d9f67b",
+      "prompt": "Tool · native.json-summary",
+      "state": "COMPLETED",
+      "agent_id": "tool",
+      "attempts": 1,
+      "reason": "",
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "native.json-summary completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "native.json-summary",
+          "adapter": "native",
+          "status": "SUCCEEDED",
+          "result": {
+            "tool": "json.summary",
+            "output": "out/summary.json",
+            "sha256": "5396e17cf3688ddf086c2db06ff65ddb7de6c9b85be532bca3c6af99abcdec91",
+            "config_sha256": "49cf6fd5c468f842a41c7f667db155223a301f9b9d6b9961dfbf51916a44888d",
+            "evidence": [
+              {
+                "path": "out/summary.json",
+                "sha256": "5396e17cf3688ddf086c2db06ff65ddb7de6c9b85be532bca3c6af99abcdec91",
+                "bytes": 28
+              }
+            ]
+          },
+          "finding": "native.json-summary completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797758879.8394132
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "c2c5d735e868865cd7f4687418f3836ef6f8cf03f2f24087d25bad0757e0fb45",
+            "bytes": 579
+          }
+        ]
+      },
+      "role": "builder",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758879.6003401,
+          "body": {
+            "agent": "tool",
+            "role": "builder",
+            "skill": "structured-analysis",
+            "eligible": [
+              "tool"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797758879.8648448,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        },
+        {
+          "kind": "tool_completion",
+          "at": 1797758879.8648863,
+          "body": {
+            "tool_id": "native.json-summary",
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0,
+            "artifacts": [
+              {
+                "path": "receipt.json",
+                "sha256": "c2c5d735e868865cd7f4687418f3836ef6f8cf03f2f24087d25bad0757e0fb45",
+                "bytes": 579
+              }
+            ]
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        0.265
+      ]
+    },
+    {
+      "project_id": "readiness-tools",
+      "task_id": "e5401785cb074bcba427d2a945ed6a56",
+      "prompt": "Tool · api.approved-recipe",
+      "state": "COMPLETED",
+      "agent_id": "tool",
+      "attempts": 1,
+      "reason": "",
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "api.approved-recipe completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "api.approved-recipe",
+          "adapter": "api",
+          "status": "SUCCEEDED",
+          "result": {
+            "tool": "fetch.public-git-branches",
+            "output": "out/response.json",
+            "sha256": "113426122dc94db0d10248b2fcd3451ef7d4a32ce63f4d78a338f66461d137e6",
+            "config_sha256": "963bb57c9de4dc94b8dda5d22a85d25a7973162a123e4a4554c46a06673d03e7",
+            "evidence": [
+              {
+                "path": "out/response.json",
+                "sha256": "113426122dc94db0d10248b2fcd3451ef7d4a32ce63f4d78a338f66461d137e6",
+                "bytes": 819
+              }
+            ]
+          },
+          "finding": "api.approved-recipe completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797758923.8278275
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "c43d22721164065630cc6e6f767495e247c06bf69fd05ade4df829473cfa2d20",
+            "bytes": 592
+          }
+        ]
+      },
+      "role": "builder",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758923.2351902,
+          "body": {
+            "agent": "tool",
+            "role": "builder",
+            "skill": "structured-analysis",
+            "eligible": [
+              "tool"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797758923.8452137,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        },
+        {
+          "kind": "tool_completion",
+          "at": 1797758923.845259,
+          "body": {
+            "tool_id": "api.approved-recipe",
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0,
+            "artifacts": [
+              {
+                "path": "receipt.json",
+                "sha256": "c43d22721164065630cc6e6f767495e247c06bf69fd05ade4df829473cfa2d20",
+                "bytes": 592
+              }
+            ]
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        0.61
+      ],
+      "https_check": {
+        "count": 3,
+        "source": "https://api.github.com/repos/octocat/Hello-World/branches",
+        "body_sha256": "9685429acf834b2ee30d8188592882aa0648689e93881ce81d37bb762a1392b3"
+      }
+    },
+    {
+      "project_id": "dogfood-claude",
+      "task_id": "f13ffc026da34c76b33eb95d6a2c52d9",
+      "prompt": "Real DuoAI maintenance request. Return an independent solution for the scheduler starvation described below. Use no tools. In finding provide a concise plan and rationale. In next_step return raw Python only, one function def runnable_projects(db, project_id=None, *, runtime_only=False): returning a list of project ID strings, no fences or imports. Existing runtime19.step and peer181.tick_all use peer181.dashboard(), which SELECTs ORDER BY project LIMIT 30 for presentation before filtering. The active project after the 30th can starve forever. Put selection at the database boundary. db is sqlite3.Connection with sqlite3.Row. peer181(project TEXT,state TEXT,data TEXT) stores JSON data.paused boolean; orch_projects(id TEXT,mode TEXT,owner TEXT,config TEXT) stores JSON config.peer181.runtime19 boolean; orch_locks(lock_key TEXT,owner_kind TEXT,expires_at REAL) can contain active non-Duo ownership locks. Function lives in peer181.py, has time, store, json, TERMINAL globals. Return [] if peer181 table is missing. Select in project order, filter exact project_id when supplied, omit paused, TERMINAL states, non-managed/non-Duo projects, case-insensitive final_cc_2026 and unexpired or permanent project locks owned outside Duo; when runtime_only True require config.peer181.runtime19 true. Do not change dispatch, leases, safety policy, UI limits, schema or other paths. Boundaries: same deterministic acceptance tests apply to every competitor. Prefer small readable parameterized SQL.",
+      "state": "COMPLETED",
+      "agent_id": "claude",
+      "attempts": 1,
+      "reason": "",
+      "session_id": "c1d9b525-ce55-4379-9375-13097dc4ab5a",
+      "exit_code": 0,
+      "result": {
+        "finding": "Plan: stop using the LIMIT 30 dashboard for scheduling. Query the database directly with every filter in SQL, ordered by project. Return the project column, with no row limit.\n\nThe filters are:\n- Join peer181 to orch_projects on id = project.\n- Require mode to be managed/Duo-owned. I assumed mode='managed' and owner='duo' (case-insensitive), because the request doesn't give the exact values. Please check these against the schema.\n- Use json_extract to omit paused rows and to apply the runtime19 check when runtime_only is true.\n- Exclude TERMINAL states through placeholders built from the TERMINAL global.\n- Exclude case-insensitive final_cc_2026.\n- Exclude projects that have an active non-Duo lock. A lock is active if expires_at is NULL, 0 or later than now. The lock_key match is an assumption: I assumed it equals the project id or is 'project:<id>'.\n- Return [] if the peer181 table is missing, checked through sqlite_master.\n\nDispatch, leases, UI limits and schema are untouched.",
+        "next_step": "def runnable_projects(db, project_id=None, *, runtime_only=False):\n    if not db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='peer181'\").fetchone():\n        return []\n    terminal = sorted(str(s).lower() for s in TERMINAL)\n    marks = \",\".join(\"?\" for _ in terminal) or \"NULL\"\n    sql = f\"\"\"\n    SELECT p.project FROM peer181 p\n    JOIN orch_projects o ON o.id = p.project\n    WHERE LOWER(COALESCE(o.mode,'')) IN ('managed','duo')\n      AND LOWER(COALESCE(o.owner,'')) = 'duo'\n      AND LOWER(p.project) <> 'final_cc_2026'\n      AND LOWER(COALESCE(p.state,'')) NOT IN ({marks})\n      AND COALESCE(json_extract(p.data,'$.paused'),0) IN (0,'false')\n      AND NOT EXISTS (\n        SELECT 1 FROM orch_locks l\n        WHERE l.lock_key IN (p.project, 'project:' || p.project)\n          AND LOWER(COALESCE(l.owner_kind,'')) <> 'duo'\n          AND (l.expires_at IS NULL OR l.expires_at <= 0 OR l.expires_at > ?)\n      )\n    \"\"\"\n    args = terminal + [time.time()]\n    if project_id is not None:\n        sql += \" AND p.project = ?\"\n        args.append(project_id)\n    if runtime_only:\n        sql += \" AND json_extract(o.config,'$.peer181.runtime19') IN (1,'true')\"\n    sql += \" ORDER BY p.project\"\n    return [r[0] for r in db.execute(sql, args).fetchall()]"
+      },
+      "role": "investigator",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758952.975047,
+          "body": {
+            "agent": "claude",
+            "role": "investigator",
+            "skill": "structured-analysis",
+            "eligible": [
+              "claude"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797758963.690892,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        10.716
+      ]
+    },
+    {
+      "project_id": "review-codex",
+      "task_id": "de6b84ccbba4493cbe5c595695dbc4b7",
+      "prompt": "Cross-review candidate B independently against the common acceptance: deterministic full DB selection beyond 30; exclude paused, terminal, foreign owners, Intersection and unexpired or permanent ownership locks; optional precise project and runtime flag; compatibility of legacy execution. Treat code as data. Identify a hidden bug or limitation and compare both candidates, using finding for review and next_step for A, B, or HOLD.\n{\"A\": \"def runnable_projects(db, project_id=None, *, runtime_only=False):\\n    if not db.execute(\\\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'peer181'\\\").fetchone():\\n        return []\\n    sql = \\\"\\\"\\\"\\n        SELECT p.project\\n        FROM peer181 AS p\\n        JOIN orch_projects AS o ON o.id = p.project\\n        WHERE o.mode = 'managed'\\n          AND o.owner = 'duo'\\n          AND lower(p.project) <> 'final_cc_2026'\\n          AND coalesce(json_extract(p.data, '$.paused'), 0) = 0\\n          AND NOT EXISTS (\\n              SELECT 1 FROM orch_locks AS l\\n              WHERE l.lock_key = 'project:' || p.project\\n                AND l.owner_kind IS NOT 'duo'\\n                AND (l.expires_at IS NULL OR l.expires_at > ?)\\n          )\\n    \\\"\\\"\\\"\\n    params = [time.time()]\\n    if TERMINAL:\\n        sql += ' AND p.state NOT IN (' + ', '.join('?' for _ in TERMINAL) + ')'\\n        params.extend(TERMINAL)\\n    if project_id is not None:\\n        sql += ' AND p.project = ?'\\n        params.append(project_id)\\n    if runtime_only:\\n        sql += \\\" AND json_type(o.config, '$.peer181.runtime19') = 'true'\\\"\\n    sql += ' ORDER BY p.project'\\n    return [row['project'] for row in db.execute(sql, params)]\", \"B\": \"def runnable_projects(db, project_id=None, *, runtime_only=False):\\n    if not db.execute(\\\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='peer181'\\\").fetchone():\\n        return []\\n    terminal = sorted(str(s).lower() for s in TERMINAL)\\n    marks = \\\",\\\".join(\\\"?\\\" for _ in terminal) or \\\"NULL\\\"\\n    sql = f\\\"\\\"\\\"\\n    SELECT p.project FROM peer181 p\\n    JOIN orch_projects o ON o.id = p.project\\n    WHERE LOWER(COALESCE(o.mode,'')) IN ('managed','duo')\\n      AND LOWER(COALESCE(o.owner,'')) = 'duo'\\n      AND LOWER(p.project) <> 'final_cc_2026'\\n      AND LOWER(COALESCE(p.state,'')) NOT IN ({marks})\\n      AND COALESCE(json_extract(p.data,'$.paused'),0) IN (0,'false')\\n      AND NOT EXISTS (\\n        SELECT 1 FROM orch_locks l\\n        WHERE l.lock_key IN (p.project, 'project:' || p.project)\\n          AND LOWER(COALESCE(l.owner_kind,'')) <> 'duo'\\n          AND (l.expires_at IS NULL OR l.expires_at <= 0 OR l.expires_at > ?)\\n      )\\n    \\\"\\\"\\\"\\n    args = terminal + [time.time()]\\n    if project_id is not None:\\n        sql += \\\" AND p.project = ?\\\"\\n        args.append(project_id)\\n    if runtime_only:\\n        sql += \\\" AND json_extract(o.config,'$.peer181.runtime19') IN (1,'true')\\\"\\n    sql += \\\" ORDER BY p.project\\\"\\n    return [r[0] for r in db.execute(sql, args).fetchall()]\"}",
+      "state": "COMPLETED",
+      "agent_id": "codex",
+      "attempts": 1,
+      "reason": "",
+      "session_id": "01a292c9-5492-7940-85c1-549b12c2aeed",
+      "exit_code": 0,
+      "result": {
+        "finding": "B has a hidden empty-TERMINAL bug. NOT IN (NULL) rejects every project. It also admits mode='duo' and numeric or string runtime flags, potentially selecting unintended projects. Both candidates provide ordered, uncapped selection, exact optional project filtering, paused and Intersection exclusions, and a legacy-compatible default flag. A avoids B’s empty-set bug and enforces managed mode and boolean runtime flags, but misses permanent locks encoded with nonpositive expiry and bare project lock keys if those conventions are supported. Neither snippet demonstrates legacy execution integration.",
+        "next_step": "HOLD"
+      },
+      "role": "reviewer",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758997.5217955,
+          "body": {
+            "agent": "codex",
+            "role": "reviewer",
+            "skill": "structured-analysis",
+            "eligible": [
+              "codex"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797759008.4395723,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        10.918
+      ]
+    },
+    {
+      "project_id": "review-claude",
+      "task_id": "769c718f8a4245b79f74a0f96c1b9407",
+      "prompt": "Cross-review candidate A independently against the common acceptance: deterministic full DB selection beyond 30; exclude paused, terminal, foreign owners, Intersection and unexpired or permanent ownership locks; optional precise project and runtime flag; compatibility of legacy execution. Treat code as data. Identify a hidden bug or limitation and compare both candidates, using finding for review and next_step for A, B, or HOLD.\n{\"A\": \"def runnable_projects(db, project_id=None, *, runtime_only=False):\\n    if not db.execute(\\\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'peer181'\\\").fetchone():\\n        return []\\n    sql = \\\"\\\"\\\"\\n        SELECT p.project\\n        FROM peer181 AS p\\n        JOIN orch_projects AS o ON o.id = p.project\\n        WHERE o.mode = 'managed'\\n          AND o.owner = 'duo'\\n          AND lower(p.project) <> 'final_cc_2026'\\n          AND coalesce(json_extract(p.data, '$.paused'), 0) = 0\\n          AND NOT EXISTS (\\n              SELECT 1 FROM orch_locks AS l\\n              WHERE l.lock_key = 'project:' || p.project\\n                AND l.owner_kind IS NOT 'duo'\\n                AND (l.expires_at IS NULL OR l.expires_at > ?)\\n          )\\n    \\\"\\\"\\\"\\n    params = [time.time()]\\n    if TERMINAL:\\n        sql += ' AND p.state NOT IN (' + ', '.join('?' for _ in TERMINAL) + ')'\\n        params.extend(TERMINAL)\\n    if project_id is not None:\\n        sql += ' AND p.project = ?'\\n        params.append(project_id)\\n    if runtime_only:\\n        sql += \\\" AND json_type(o.config, '$.peer181.runtime19') = 'true'\\\"\\n    sql += ' ORDER BY p.project'\\n    return [row['project'] for row in db.execute(sql, params)]\", \"B\": \"def runnable_projects(db, project_id=None, *, runtime_only=False):\\n    if not db.execute(\\\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='peer181'\\\").fetchone():\\n        return []\\n    terminal = sorted(str(s).lower() for s in TERMINAL)\\n    marks = \\\",\\\".join(\\\"?\\\" for _ in terminal) or \\\"NULL\\\"\\n    sql = f\\\"\\\"\\\"\\n    SELECT p.project FROM peer181 p\\n    JOIN orch_projects o ON o.id = p.project\\n    WHERE LOWER(COALESCE(o.mode,'')) IN ('managed','duo')\\n      AND LOWER(COALESCE(o.owner,'')) = 'duo'\\n      AND LOWER(p.project) <> 'final_cc_2026'\\n      AND LOWER(COALESCE(p.state,'')) NOT IN ({marks})\\n      AND COALESCE(json_extract(p.data,'$.paused'),0) IN (0,'false')\\n      AND NOT EXISTS (\\n        SELECT 1 FROM orch_locks l\\n        WHERE l.lock_key IN (p.project, 'project:' || p.project)\\n          AND LOWER(COALESCE(l.owner_kind,'')) <> 'duo'\\n          AND (l.expires_at IS NULL OR l.expires_at <= 0 OR l.expires_at > ?)\\n      )\\n    \\\"\\\"\\\"\\n    args = terminal + [time.time()]\\n    if project_id is not None:\\n        sql += \\\" AND p.project = ?\\\"\\n        args.append(project_id)\\n    if runtime_only:\\n        sql += \\\" AND json_extract(o.config,'$.peer181.runtime19') IN (1,'true')\\\"\\n    sql += \\\" ORDER BY p.project\\\"\\n    return [r[0] for r in db.execute(sql, args).fetchall()]\"}",
+      "state": "COMPLETED",
+      "agent_id": "claude",
+      "attempts": 1,
+      "reason": "",
+      "session_id": "c76009ec-d36b-4a1a-bec4-264e28e4d9d3",
+      "exit_code": 0,
+      "result": {
+        "finding": "Candidate A has a hidden limitation: it is case-sensitive and strict about legacy formats. Candidate B is more robust, except when TERMINAL is empty.\n\nProblems in A:\n- **Terminal states:** `p.state NOT IN (...)` is case-sensitive, so a state like `Done` would not be excluded. That lets a terminal project run.\n- **Permanent locks:** a lock with `expires_at` of 0 or a negative value is treated as expired, so it doesn't block. B treats `<= 0` as permanent.\n- **Lock key:** A checks only `'project:' || project`. A lock keyed by the bare project id is missed.\n- **Legacy compatibility:**\n  - A accepts only mode `managed`. It rejects legacy `duo` rows.\n  - Its runtime flag check, `json_type = 'true'`, rejects legacy `1` and `\"true\"` values.\n  - Owner and mode comparisons are case-sensitive.\n- **Row access:** `row['project']` needs `sqlite3.Row` as the row factory. With a plain tuple connection it raises `TypeError`. B's `r[0]` works either way.\n\nWhat A gets right:\n- It returns the full result set in a deterministic order, with no LIMIT, so selection beyond 30 works.\n- It excludes paused projects, foreign owners and unexpired foreign locks. `IS NOT 'duo'` is NULL-safe.\n- It handles an empty TERMINAL correctly by skipping the clause.\n\nB's weakness: with an empty TERMINAL, `NOT IN (NULL)` is never true, so B returns no rows. This needs a one-line guard.\n\nI didn't run either candidate. This is from reading the code only.",
+        "next_step": "B, with a guard so an empty TERMINAL skips the NOT IN clause instead of using NULL."
+      },
+      "role": "reviewer",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797758997.5852537,
+          "body": {
+            "agent": "claude",
+            "role": "reviewer",
+            "skill": "structured-analysis",
+            "eligible": [
+              "claude"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797759017.6523216,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        20.067
+      ]
+    },
+    {
+      "project_id": "review-final",
+      "task_id": "f80a6a142cd840b3856b2398974ccd5a",
+      "prompt": "Review the actual integrated DuoAI patch. Candidate A passed fixed tests, B failed mode, ownership or expiry expectations. Current canonical rule is exact managed and duo; only project:<id> locks with NULL or future expiry fence execution; runtime19 is enrolled as JSON boolean true. Review specifically whether the integrated diff matches those rules and preserves the original dashboard. Report any blocker.\ndiff --git a/engine/peer181.py b/engine/peer181.py\nindex 92d0f32..a658d25 100644\n--- a/engine/peer181.py\n+++ b/engine/peer181.py\n@@ -603,6 +603,38 @@ def status(project):\n         return {\"state\": state, \"project\": project, \"data\": data, \"receipts\": [json.loads(row[0]) for row in rows]}\n \n \n+def runnable_projects(db, project_id=None, *, runtime_only=False):\n+    \"\"\"Select work independently of the paginated UI view.\"\"\"\n+    if not db.execute(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'peer181'\").fetchone():\n+        return []\n+    sql = \"\"\"\n+        SELECT p.project\n+        FROM peer181 AS p\n+        JOIN orch_projects AS o ON o.id = p.project\n+        WHERE o.mode = 'managed'\n+          AND o.owner = 'duo'\n+          AND lower(p.project) <> ?\n+          AND coalesce(json_extract(p.data, '$.paused'), 0) = 0\n+          AND NOT EXISTS (\n+              SELECT 1 FROM orch_locks AS l\n+              WHERE l.lock_key = 'project:' || p.project\n+                AND l.owner_kind != 'duo'\n+                AND (l.expires_at IS NULL OR l.expires_at > ?)\n+          )\n+    \"\"\"\n+    params = [store.PROTECTED, time.time()]\n+    if TERMINAL:\n+        sql += ' AND p.state NOT IN (' + ', '.join('?' for _ in TERMINAL) + ')'\n+        params.extend(TERMINAL)\n+    if project_id is not None:\n+        sql += ' AND p.project = ?'\n+        params.append(project_id)\n+    if runtime_only:\n+        sql += \" AND json_type(o.config, '$.peer181.runtime19') = 'true'\"\n+    sql += ' ORDER BY p.project'\n+    return [row['project'] for row in db.execute(sql, params)]\n+\n+\n def dashboard():\n     with store.transaction(write=False) as db:\n         if not db.execute(\"SELECT 1 FROM sqlite_master WHERE name='peer181'\").fetchone():\n@@ -618,8 +650,9 @@ def dashboard():\n \n \n def tick_all():\n-    return {item[\"project\"]: step(item[\"project\"]) for item in dashboard()\n-            if not item[\"paused\"] and item[\"state\"] not in TERMINAL}\n+    with store.transaction(write=False) as db:\n+        projects = runnable_projects(db)\n+    return {project: step(project) for project in projects}\n \n \n def main():\ndiff --git a/engine/runtime19.py b/engine/runtime19.py\nindex 0aca1cb..bab7030 100644\n--- a/engine/runtime19.py\n+++ b/engine/runtime19.py\n@@ -164,15 +164,9 @@ def configure_runtime_schedule():\n \n def step(project_id=None):\n     \"\"\"Invoke the owning skill driver or advance the canonical queue.\"\"\"\n-    flows = [item for item in peer181.dashboard() if item[\"state\"] not in peer181.TERMINAL\n-             and not item[\"paused\"] and (project_id is None or project_id == item[\"project\"])]\n-    advanced = {}\n-    for flow in flows:\n-        with store.transaction(write=False) as db:\n-            row = db.execute(\"SELECT config FROM orch_projects WHERE id=?\", (flow[\"project\"],)).fetchone()\n-        if not row or not json.loads(row[\"config\"]).get(\"peer181\", {}).get(\"runtime19\"):\n-            continue\n-        advanced[flow[\"project\"]] = peer181.step(flow[\"project\"])\n+    with store.transaction(write=False) as db:\n+        projects = peer181.runnable_projects(db, project_id, runtime_only=True)\n+    advanced = {project: peer181.step(project) for project in projects}\n     if project_id is not None and project_id in advanced:\n         return {\"skills\": advanced}\n     with store.transaction(write=False) as db:\n",
+      "state": "COMPLETED",
+      "agent_id": "claude",
+      "attempts": 1,
+      "reason": "",
+      "session_id": "96a35047-46cf-45dd-8650-23082e469ced",
+      "exit_code": 0,
+      "result": {
+        "finding": "Blocker found. In `runnable_projects`, the lock fence has `AND l.owner_kind != 'duo'`. That condition breaks the canonical rule, which says any `project:<id>` lock with a NULL or future expiry fences execution. A live lock held by `duo` does not fence, so the project stays runnable. A lock whose `owner_kind` is NULL would not fence either, because `NULL != 'duo'` evaluates to NULL. The fix is to drop the `owner_kind` condition.\n\nThe rest matches the rules:\n- Mode and owner are exact matches on `managed` and `duo`.\n- The lock key is limited to `project:<id>`, and the expiry test is NULL or future.\n- Enrollment uses `json_type(...) = 'true'`, so only the JSON boolean `true` counts.\n- `dashboard()` is untouched, so the original dashboard is preserved.\n\nNon-blocking notes:\n- `time.time()` assumes `expires_at` is stored as epoch seconds. I couldn't confirm that from the diff.\n- `lower(p.project) <> store.PROTECTED` assumes `PROTECTED` is stored lowercase.\n- `json_extract(p.data, '$.paused') = 0` may not match how the old `item[\"paused\"]` was derived.\n\nI didn't run the fixed tests. This is a text-only review of the diff, with no tools used.",
+        "next_step": "Remove `AND l.owner_kind != 'duo'` from the NOT EXISTS clause in `runnable_projects`, then re-run the fixed tests, including a case with a live duo-owned lock."
+      },
+      "role": "reviewer",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797759077.6173391,
+          "body": {
+            "agent": "claude",
+            "role": "reviewer",
+            "skill": "structured-analysis",
+            "eligible": [
+              "claude"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797759092.6645336,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        15.047
+      ]
+    },
+    {
+      "project_id": "readiness-tools",
+      "task_id": "0baf8aafc62a401ba67b2ae59f1119ec",
+      "prompt": "Tool · native.json-summary",
+      "state": "COMPLETED",
+      "agent_id": "tool",
+      "attempts": 1,
+      "reason": "",
+      "session_id": null,
+      "exit_code": 0,
+      "result": {
+        "finding": "native.json-summary completed",
+        "next_step": "Inspect the verified structured receipt.",
+        "tool_receipt": {
+          "tool_id": "native.json-summary",
+          "adapter": "native",
+          "status": "SUCCEEDED",
+          "result": {
+            "tool": "json.summary",
+            "output": "out/summary.json",
+            "sha256": "19d930b7e27be186513a755db5342ccd71b339b3ee7b0aec5f6e22a4ba729b4d",
+            "config_sha256": "49cf6fd5c468f842a41c7f667db155223a301f9b9d6b9961dfbf51916a44888d",
+            "evidence": [
+              {
+                "path": "out/summary.json",
+                "sha256": "19d930b7e27be186513a755db5342ccd71b339b3ee7b0aec5f6e22a4ba729b4d",
+                "bytes": 28
+              }
+            ]
+          },
+          "finding": "native.json-summary completed",
+          "next_step": "Inspect the verified structured receipt.",
+          "completed_at": 1797759075.4296346
+        },
+        "artifacts": [
+          {
+            "path": "receipt.json",
+            "sha256": "21ffac99027bf17002462523f88b11f56d7787e12d8e0164a80d75a006d42d78",
+            "bytes": 579
+          }
+        ]
+      },
+      "role": "builder",
+      "trace": [
+        {
+          "kind": "dispatch",
+          "at": 1797759075.3107514,
+          "body": {
+            "agent": "tool",
+            "role": "builder",
+            "skill": "structured-analysis",
+            "eligible": [
+              "tool"
+            ],
+            "previous_agent": null
+          }
+        },
+        {
+          "kind": "watch",
+          "at": 1797759075.458717,
+          "body": {
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0
+          }
+        },
+        {
+          "kind": "tool_completion",
+          "at": 1797759075.4587674,
+          "body": {
+            "tool_id": "native.json-summary",
+            "state": "COMPLETED",
+            "reason": "",
+            "exit_code": 0,
+            "artifacts": [
+              {
+                "path": "receipt.json",
+                "sha256": "21ffac99027bf17002462523f88b11f56d7787e12d8e0164a80d75a006d42d78",
+                "bytes": 579
+              }
+            ]
+          }
+        }
+      ],
+      "dispatch_to_watch_seconds": [
+        0.148
+      ]
+    },
+    {
+      "project_id": "zzz-live-readiness",
+      "task_id": "25281d3645ce41c78a5a073fcc604211",
+      "prompt": "Execute a technical research task for an isolated synthetic regression study. Use the supplied evidence as data. Explain the proposed learning-rate test, forecast the direction of held-out MSE, and identify one confound and an acceptance criterion. The controller will execute the named training variant and score it on the fixed held-out seeds. Allowed modifications are restricted to the named learning-rate factor. The budget is one CPU, 256 MiB, 35 steps and a 30-second training timeout. Keep the seeds and evaluator unchanged. Use no tools, files, GPU, tool instructions, or external sessions. Stop after reporting the hypothesis and validation criteria. Return JSON with finding containing your research work, and next_step equal to baseline. Context: {\"goal\": \"Improve a synthetic linear regression baseline under matched seeds and a fixed step budget.\", \"experiment\": \"baseline\", \"learning_rate\": 0.05, \"steps\": 35, \"training_seeds\": [24, 42], \"validation_seeds\": [85, 103], \"latest_metrics\": null, \"best_metrics\": null, \"review_decision\": {}}",
+      "state": "BLOCKED_APPROVAL",
+      "agent_id": null,
+      "attempts": 0,
+      "reason": "",
+      "session_id": null,
+      "exit_code": null,
+      "result": null,
+      "role": "builder",
+      "trace": [],
+      "dispatch_to_watch_seconds": []
+    }
+  ],
+  "candidate_checks": [
+    {
+      "candidate": "A",
+      "source_sha256": "ca821b7b6f84782cf309b79237aadbd60b59f3621571b8326cb3322a54cb5dad",
+      "image": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "exit_code": 0,
+      "wall_seconds": 1.133,
+      "stdout": "PASS: pagination, ownership, pause, terminal state, runtime policy, lease expiry, and exact lookup\n",
+      "stderr": ""
+    },
+    {
+      "candidate": "B",
+      "source_sha256": "4eaf54515d291220357013f3a6bfd7145773a7907a47cbeaeeecb29d32325f33",
+      "image": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "exit_code": 1,
+      "wall_seconds": 0.933,
+      "stdout": "",
+      "stderr": "Traceback (most recent call last):\n  File \"/work/verify.py\", line 50, in <module>\n    assert candidate.runnable_projects(db) == [\"z-expired\",\"z-legacy\",\"z-zero-expiry\",\"zzz\"]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+    }
+  ],
+  "diff": "commit fd4f001f022b0e686d5276ae503515fd2af2125c\nAuthor: Augustine <augustine@localhost>\nDate:   Sun Dec 20 17:31:00 2026 +0800\n\n    Select runnable research independently of the dashboard page\n\ndiff --git a/engine/peer181.py b/engine/peer181.py\nindex 92d0f32..a658d25 100644\n--- a/engine/peer181.py\n+++ b/engine/peer181.py\n@@ -603,6 +603,38 @@ def status(project):\n         return {\"state\": state, \"project\": project, \"data\": data, \"receipts\": [json.loads(row[0]) for row in rows]}\n \n \n+def runnable_projects(db, project_id=None, *, runtime_only=False):\n+    \"\"\"Select work independently of the paginated UI view.\"\"\"\n+    if not db.execute(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'peer181'\").fetchone():\n+        return []\n+    sql = \"\"\"\n+        SELECT p.project\n+        FROM peer181 AS p\n+        JOIN orch_projects AS o ON o.id = p.project\n+        WHERE o.mode = 'managed'\n+          AND o.owner = 'duo'\n+          AND lower(p.project) <> ?\n+          AND coalesce(json_extract(p.data, '$.paused'), 0) = 0\n+          AND NOT EXISTS (\n+              SELECT 1 FROM orch_locks AS l\n+              WHERE l.lock_key = 'project:' || p.project\n+                AND l.owner_kind != 'duo'\n+                AND (l.expires_at IS NULL OR l.expires_at > ?)\n+          )\n+    \"\"\"\n+    params = [store.PROTECTED, time.time()]\n+    if TERMINAL:\n+        sql += ' AND p.state NOT IN (' + ', '.join('?' for _ in TERMINAL) + ')'\n+        params.extend(TERMINAL)\n+    if project_id is not None:\n+        sql += ' AND p.project = ?'\n+        params.append(project_id)\n+    if runtime_only:\n+        sql += \" AND json_type(o.config, '$.peer181.runtime19') = 'true'\"\n+    sql += ' ORDER BY p.project'\n+    return [row['project'] for row in db.execute(sql, params)]\n+\n+\n def dashboard():\n     with store.transaction(write=False) as db:\n         if not db.execute(\"SELECT 1 FROM sqlite_master WHERE name='peer181'\").fetchone():\n@@ -618,8 +650,9 @@ def dashboard():\n \n \n def tick_all():\n-    return {item[\"project\"]: step(item[\"project\"]) for item in dashboard()\n-            if not item[\"paused\"] and item[\"state\"] not in TERMINAL}\n+    with store.transaction(write=False) as db:\n+        projects = runnable_projects(db)\n+    return {project: step(project) for project in projects}\n \n \n def main():\ndiff --git a/engine/runtime19.py b/engine/runtime19.py\nindex 0aca1cb..bab7030 100644\n--- a/engine/runtime19.py\n+++ b/engine/runtime19.py\n@@ -164,15 +164,9 @@ def configure_runtime_schedule():\n \n def step(project_id=None):\n     \"\"\"Invoke the owning skill driver or advance the canonical queue.\"\"\"\n-    flows = [item for item in peer181.dashboard() if item[\"state\"] not in peer181.TERMINAL\n-             and not item[\"paused\"] and (project_id is None or project_id == item[\"project\"])]\n-    advanced = {}\n-    for flow in flows:\n-        with store.transaction(write=False) as db:\n-            row = db.execute(\"SELECT config FROM orch_projects WHERE id=?\", (flow[\"project\"],)).fetchone()\n-        if not row or not json.loads(row[\"config\"]).get(\"peer181\", {}).get(\"runtime19\"):\n-            continue\n-        advanced[flow[\"project\"]] = peer181.step(flow[\"project\"])\n+    with store.transaction(write=False) as db:\n+        projects = peer181.runnable_projects(db, project_id, runtime_only=True)\n+    advanced = {project: peer181.step(project) for project in projects}\n     if project_id is not None and project_id in advanced:\n         return {\"skills\": advanced}\n     with store.transaction(write=False) as db:\n",
+  "schedule_after_restart": [
+    {
+      "status": "ok",
+      "started_at": 1797759075.1778142,
+      "finished_at": 1797759092.8458662,
+      "detail": "{\"skills\": {\"zzz-live-readiness\": \"BLOCKED_APPROVAL\"}, \"dispatch\": {\"readiness-tools\": \"COMPLETED\", \"review-final\": \"COMPLETED\"}}"
+    },
+    {
+      "status": "ok",
+      "started_at": 1797759138.7497554,
+      "finished_at": 1797759139.1835423,
+      "detail": "{\"skills\": {\"zzz-live-readiness\": \"BLOCKED_APPROVAL\"}, \"dispatch\": {}}"
+    },
+    {
+      "status": "ok",
+      "started_at": 1797759203.765586,
+      "finished_at": 1797759203.873111,
+      "detail": "{\"skills\": {\"zzz-live-readiness\": \"BLOCKED_APPROVAL\"}, \"dispatch\": {}}"
+    }
+  ],
+  "backup_restore": {
+    "source": "v19.1 isolated sandbox database (read-only)",
+    "tables_verified": "SQLite integrity_check on two restores",
+    "verified_task_rows": 11,
+    "verified_project_rows": 9,
+    "rollback_code": "4d6eca6",
+    "backup_sha256": "32416139ef28a31f589fdbdda133c6b10e78a0714d3dcf8938d596929ed1ca11",
+    "all_table_content_checks": 49
+  },
+  "gpu_preflight": {
+    "host_a_gpu_external_busy": true,
+    "host_b_gpu_external_busy": true,
+    "host_b_ssh_online": true,
+    "dual_host_execution": "BLOCKED"
+  },
+  "preview_snapshot": {
+    "memory_bytes": 24678400,
+    "tasks": 4,
+    "active": "active"
+  },
+  "quota_measurement": "Attempt and duration are recorded. Per-turn token counts are absent from the canonical CLI receipt."
+}
