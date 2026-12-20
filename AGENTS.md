@@ -25,3 +25,14 @@ If branch protection requires a PR, use GitHub CLI (`gh`) to create and merge it
 - Preserve rollback history.
 - Stop only for unresolved conflicts, failed acceptance, missing permissions, or security risks.
 - **Git merge authorization does not imply production deployment authorization.**
+
+## Design System Rule (Direction D)
+
+All future UI changes must follow the approved **Direction D (Hybrid Professional Workspace)** design system defined in `PRODUCT.md`, `DESIGN.md`, and `duo-design-engineering/tokens.json`:
+
+- Use shared CSS custom properties (`--page`, `--subtle`, `--paper`, `--ink`, `--muted`, `--line`, `--accent`, `--tint`) in both Light and refined slate Dark (`html.night`) themes.
+- Separate workspace regions with tonal surfaces and single-edge `1px` hairlines — avoid nested rounded card soup, excessive badges, gradients, and decorative animations.
+- Apply serif typography selectively to research findings and project/view titles; use sans for UI chrome and `tabular-nums` monospace for IDs, models, quotas, and logs.
+- Keep `conversation` reading measure capped at `720px` with a docked composer; do **not** cap Terminal, tables, or engineering/research tools.
+- Preserve `:focus-visible`, keyboard navigation (`⌘K` command palette), mobile nav discoverability, and `prefers-reduced-motion: reduce`.
+- Always verify UI changes visually in rendered Light & Dark browser screenshots before finalizing.

@@ -1,0 +1,209 @@
+{
+  "ttfb_ms": 8.5,
+  "dom_content_loaded_ms": 205.60000014305115,
+  "load_ms": 213,
+  "transfer_bytes": 99603,
+  "encoded_bytes": 99303,
+  "decoded_bytes": 320411,
+  "fcp_ms": 232,
+  "resource_count": 12,
+  "resources": [
+    {
+      "name": "http://127.0.0.1:18747/math/katex.min.css",
+      "initiatorType": "link",
+      "duration": 17.200000047683716,
+      "transferSize": 321,
+      "encodedBodySize": 21,
+      "decodedBodySize": 21
+    },
+    {
+      "name": "http://127.0.0.1:18747/math/katex.min.js",
+      "initiatorType": "script",
+      "duration": 17.100000143051147,
+      "transferSize": 321,
+      "encodedBodySize": 21,
+      "decodedBodySize": 21
+    },
+    {
+      "name": "http://127.0.0.1:18747/studio",
+      "initiatorType": "fetch",
+      "duration": 3.1999998092651367,
+      "transferSize": 329,
+      "encodedBodySize": 29,
+      "decodedBodySize": 29
+    },
+    {
+      "name": "http://127.0.0.1:18747/personal",
+      "initiatorType": "fetch",
+      "duration": 4.199999809265137,
+      "transferSize": 6468,
+      "encodedBodySize": 6168,
+      "decodedBodySize": 6168
+    },
+    {
+      "name": "http://127.0.0.1:18747/chat114",
+      "initiatorType": "fetch",
+      "duration": 3.5,
+      "transferSize": 11272,
+      "encodedBodySize": 10972,
+      "decodedBodySize": 10972
+    },
+    {
+      "name": "http://127.0.0.1:18747/runtime19",
+      "initiatorType": "fetch",
+      "duration": 4.599999904632568,
+      "transferSize": 5268,
+      "encodedBodySize": 4968,
+      "decodedBodySize": 4968
+    },
+    {
+      "name": "http://127.0.0.1:18747/agent9",
+      "initiatorType": "fetch",
+      "duration": 123.39999985694885,
+      "transferSize": 39840,
+      "encodedBodySize": 39540,
+      "decodedBodySize": 39540
+    },
+    {
+      "name": "http://127.0.0.1:18747/workspace11",
+      "initiatorType": "fetch",
+      "duration": 25.700000047683716,
+      "transferSize": 5590,
+      "encodedBodySize": 5290,
+      "decodedBodySize": 5290
+    },
+    {
+      "name": "http://127.0.0.1:18747/agent9",
+      "initiatorType": "fetch",
+      "duration": 230.59999990463257,
+      "transferSize": 39840,
+      "encodedBodySize": 39540,
+      "decodedBodySize": 39540
+    },
+    {
+      "name": "http://127.0.0.1:18747/chat114",
+      "initiatorType": "fetch",
+      "duration": 230.79999995231628,
+      "transferSize": 822,
+      "encodedBodySize": 522,
+      "decodedBodySize": 522
+    },
+    {
+      "name": "http://127.0.0.1:18747/takeover12",
+      "initiatorType": "fetch",
+      "duration": 232,
+      "transferSize": 686,
+      "encodedBodySize": 386,
+      "decodedBodySize": 386
+    },
+    {
+      "name": "http://127.0.0.1:18747/agent9",
+      "initiatorType": "fetch",
+      "duration": 3.700000047683716,
+      "transferSize": 49297,
+      "encodedBodySize": 48997,
+      "decodedBodySize": 48997
+    }
+  ],
+  "mem": {
+    "usedJSHeapSize": 2389006,
+    "totalJSHeapSize": 3740834
+  },
+  "http_requests": 13,
+  "duplicate_requests": 3,
+  "console_errors": [],
+  "page_errors": [],
+  "requests_detail": [
+    {
+      "url": "PROD/?runtime19=1",
+      "status": 200,
+      "method": "GET",
+      "content_encoding": "gzip",
+      "cache_control": "no-cache"
+    },
+    {
+      "url": "PROD/math/katex.min.css",
+      "status": 200,
+      "method": "GET",
+      "content_encoding": "none",
+      "cache_control": "public, max-age=86400"
+    },
+    {
+      "url": "PROD/math/katex.min.js",
+      "status": 200,
+      "method": "GET",
+      "content_encoding": "none",
+      "cache_control": "public, max-age=86400"
+    },
+    {
+      "url": "PROD/studio",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/personal",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/chat114",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/runtime19",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/workspace11",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/agent9",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/agent9",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/chat114",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/takeover12",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    },
+    {
+      "url": "PROD/agent9",
+      "status": 200,
+      "method": "POST",
+      "content_encoding": "none",
+      "cache_control": "no-store"
+    }
+  ]
+}

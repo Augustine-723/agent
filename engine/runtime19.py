@@ -192,6 +192,23 @@ def grant_tool(project_id, tool_id):
     return tool_id
 
 
+def revoke_tool(project_id, tool_id):
+    """Explicit operator revocation. Available through the local CLI only."""
+    with store.transaction() as db:
+        _, _ = dispatch17.scope(db, project_id)
+        row = db.execute("SELECT config FROM orch_projects WHERE id=?", (project_id,)).fetchone()
+        config = json.loads(row["config"])
+        policy = config.get("runtime19", {})
+        tools = policy.get("tools191", [])
+        if tool_id in tools:
+            policy["tools191"] = [t for t in tools if t != tool_id]
+            db.execute("UPDATE orch_projects SET config=?,updated=? WHERE id=?",
+                       (json.dumps(config), time.time(), project_id))
+            store.event(db, "tool_revoke", {"tool_id": tool_id}, project_id)
+            return True
+    return False
+
+
 def submit_tool(project_id, tool_id, arguments, *, request_id):
     sync114.topic_id(project_id)
     sync114.topic_id(request_id)
@@ -306,7 +323,8 @@ def workspace(project_id=None):
         try:
             q = orch.quota_status()
             quota = {"available": q.get("available"), "all_exhausted": q.get("all_exhausted"),
-                     "recommended": q.get("recommended"), "pause_resets": q.get("pause_resets")}
+                     "recommended": q.get("recommended"), "pause_resets": q.get("pause_resets"),
+                     "cached": bool(q.get("cached")), "cached_at": q.get("cached_at")}
         except Exception:
             quota = {"available": None, "all_exhausted": None, "note": "quota snapshot unavailable"}
         return {"projects": projects, "project": selected, "tasks": tasks, "events": events,
@@ -390,12 +408,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dev-state", required=True)
     parser.add_argument("--port", type=int, default=18761)
-    parser.add_argument("action", choices=("setup", "tick", "workspace", "project", "submit", "control", "submit-tool", "grant-tool", "adopt-completed", "artifact"))
+    parser.add_argument("action", choices=("setup", "tick", "workspace", "project", "submit", "control", "submit-tool", "grant-tool", "revoke-tool", "adopt-completed", "artifact"))
     args = parser.parse_args()
     studio.configure_development(args.dev_state, args.port)
     raw = sys.stdin.read()
     data = json.loads(raw) if raw.strip() else {}
-    local = {"grant-tool": grant_tool, "adopt-completed": adopt_completed}
+    local = {"grant-tool": grant_tool, "revoke-tool": revoke_tool, "adopt-completed": adopt_completed}
     if args.action in local:
         print(json.dumps(local[args.action](**data), ensure_ascii=False))
         return

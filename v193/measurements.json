@@ -1,0 +1,169 @@
+{
+  "cold_nav": {
+    "ttfb": {
+      "n": 12,
+      "min": 2.2,
+      "median": 3.45,
+      "p95": 4.47,
+      "max": 4.8
+    },
+    "fcp": {
+      "n": 12,
+      "min": 96,
+      "median": 142.0,
+      "p95": 245.0,
+      "max": 256
+    },
+    "load": {
+      "n": 12,
+      "min": 120.8,
+      "median": 127.8,
+      "p95": 260.35,
+      "max": 270.8
+    },
+    "transfer": {
+      "n": 12,
+      "min": 100131,
+      "median": 100131.0,
+      "p95": 100131.0,
+      "max": 100131
+    }
+  },
+  "warm_nav": {
+    "ttfb": {
+      "n": 12,
+      "min": 2,
+      "median": 2.85,
+      "p95": 10.9,
+      "max": 11.5
+    },
+    "fcp": {
+      "n": 12,
+      "min": 56,
+      "median": 70.0,
+      "p95": 95.6,
+      "max": 100
+    },
+    "load": {
+      "n": 12,
+      "min": 53.4,
+      "median": 59.75,
+      "p95": 97.83,
+      "max": 108.5
+    },
+    "transfer": {
+      "n": 12,
+      "min": 100131,
+      "median": 100131.0,
+      "p95": 100131.0,
+      "max": 100131
+    }
+  },
+  "console_errors": 0,
+  "overflow": {
+    "tablet_768x1024": false,
+    "mobile_390x844": false,
+    "desktop_1440x900": false
+  },
+  "duplicate_ids": [],
+  "memory_20_cycles": {
+    "start": 11103982,
+    "end": 2047074,
+    "delta": -9056908
+  },
+  "api_quota_uncached": {
+    "latency_ms": {
+      "n": 10,
+      "min": 0.88,
+      "median": 1.0,
+      "p95": 1166.81,
+      "max": 2120.5
+    },
+    "bytes": {
+      "n": 10,
+      "min": 497,
+      "median": 498.5,
+      "p95": 499.0,
+      "max": 499
+    },
+    "encoding": [
+      "gzip"
+    ]
+  },
+  "api_quota_cached": {
+    "latency_ms": {
+      "n": 20,
+      "min": 0.62,
+      "median": 0.68,
+      "p95": 0.82,
+      "max": 0.9
+    },
+    "bytes": {
+      "n": 20,
+      "min": 498,
+      "median": 498.0,
+      "p95": 498.0,
+      "max": 498
+    },
+    "encoding": [
+      "gzip"
+    ]
+  },
+  "api_dashboard_uncached": {
+    "latency_ms": {
+      "n": 10,
+      "min": 10.01,
+      "median": 10.27,
+      "p95": 54.43,
+      "max": 90.05
+    },
+    "bytes": {
+      "n": 10,
+      "min": 2170,
+      "median": 2171.0,
+      "p95": 2171.55,
+      "max": 2172
+    },
+    "encoding": [
+      "gzip"
+    ]
+  },
+  "api_dashboard_cached": {
+    "latency_ms": {
+      "n": 20,
+      "min": 0.81,
+      "median": 0.84,
+      "p95": 0.99,
+      "max": 1.2
+    },
+    "bytes": {
+      "n": 20,
+      "min": 2166,
+      "median": 2166.0,
+      "p95": 2166.0,
+      "max": 2166
+    },
+    "encoding": [
+      "gzip"
+    ]
+  },
+  "api_dashboard_uncompressed": {
+    "latency_ms": {
+      "n": 5,
+      "min": 0.66,
+      "median": 0.68,
+      "p95": 0.69,
+      "max": 0.69
+    },
+    "bytes": {
+      "n": 5,
+      "min": 6198,
+      "median": 6198,
+      "p95": 6198.0,
+      "max": 6198
+    },
+    "encoding": [
+      "none"
+    ]
+  }
+}
