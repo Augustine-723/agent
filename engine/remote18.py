@@ -1,4 +1,8 @@
-"""Explicit opt-in SSH transport for the offline v18 sandbox trial."""
+"""Explicit opt-in SSH transport for the offline v18 sandbox trial.
+
+DEPRECATED (Orca-first Phase 1): superseded by unified dual_worker15.py / dual_host15.py.
+Retained temporarily for backward compatibility with existing v18 tests.
+"""
 import json
 import re
 import shlex
