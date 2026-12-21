@@ -206,19 +206,80 @@ def server():
 
     @mcp.tool()
     def research_evaluate(
-        baseline: float,
-        candidate: float,
+        baseline: float | None = None,
+        candidate: float | None = None,
         op: str = ">=",
         min_delta: float = 0.0,
+        baseline_seeds: list[float] | None = None,
+        candidate_seeds: list[float] | None = None,
     ) -> dict:
-        """Deterministic baseline-vs-candidate evaluation (IMPROVED, REGRESSED, STAGNATED)."""
+        """Scientific baseline-vs-candidate evaluation with paired 95% CI and promotion gating.
+
+        When paired per-seed arrays are provided, returns PROMOTE, REJECT,
+        NO_MEANINGFUL_CHANGE, or INSUFFICIENT_EVIDENCE so small noisy gains cannot auto-promote.
+        """
+        import math
         if op not in (">=", ">", "<=", "<"):
             raise ValueError("op must be one of >=, >, <=, <")
+        sign = 1.0 if op in (">=", ">") else -1.0
+        thresh = abs(float(min_delta))
+
+        if baseline_seeds is not None or candidate_seeds is not None:
+            if not baseline_seeds or not candidate_seeds or len(baseline_seeds) != len(candidate_seeds):
+                raise ValueError("baseline_seeds and candidate_seeds must be non-empty matched-length lists")
+            n = len(baseline_seeds)
+            if n < 2:
+                return {
+                    "verdict": "INSUFFICIENT_EVIDENCE",
+                    "reason": "at least 2 matched seeds required for confidence interval",
+                    "n_seeds": n, "op": op, "min_delta": thresh,
+                }
+            # Positive gain means candidate improved over baseline in the metric's direction.
+            gains = [sign * (float(c) - float(b)) for b, c in zip(baseline_seeds, candidate_seeds)]
+            mean_gain = sum(gains) / n
+            var = sum((g - mean_gain) ** 2 for g in gains) / (n - 1)
+            sd = math.sqrt(var)
+            se = sd / math.sqrt(n)
+            # Two-sided 95% Student t critical values for df = n - 1 (1..29), else 1.96.
+            t_table = {
+                1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306,
+                9: 2.262, 10: 2.228, 11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131,
+                16: 2.120, 17: 2.110, 18: 2.101, 19: 2.093, 20: 2.086, 24: 2.064, 29: 2.045,
+            }
+            df = n - 1
+            t_crit = t_table.get(df, 2.045 if df > 20 else 1.96)
+            ci_low = mean_gain - t_crit * se
+            ci_high = mean_gain + t_crit * se
+            t_stat = (mean_gain / se) if se > 0 else (math.copysign(math.inf, mean_gain) if mean_gain != 0 else 0.0)
+            if ci_low > thresh:
+                verdict = "PROMOTE"
+            elif ci_high < -thresh:
+                verdict = "REJECT"
+            elif ci_low >= -thresh and ci_high <= thresh:
+                verdict = "NO_MEANINGFUL_CHANGE"
+            else:
+                verdict = "INSUFFICIENT_EVIDENCE"
+            return {
+                "verdict": verdict,
+                "n_seeds": n,
+                "baseline_mean": round(sum(baseline_seeds) / n, 6),
+                "candidate_mean": round(sum(candidate_seeds) / n, 6),
+                "mean_gain": round(mean_gain, 6),
+                "std_gain": round(sd, 6),
+                "ci95_low": round(ci_low, 6),
+                "ci95_high": round(ci_high, 6),
+                "t_stat": None if math.isinf(t_stat) else round(t_stat, 4),
+                "min_delta": thresh,
+                "op": op,
+            }
+
+        if baseline is None or candidate is None:
+            raise ValueError("provide either matched baseline_seeds/candidate_seeds or scalar baseline/candidate")
         delta = candidate - baseline
-        improved_dir = delta if op in (">=", ">") else -delta
-        if improved_dir > abs(min_delta):
+        improved_dir = sign * delta
+        if improved_dir > thresh:
             verdict = "IMPROVED"
-        elif improved_dir < -abs(min_delta):
+        elif improved_dir < -thresh:
             verdict = "REGRESSED"
         else:
             verdict = "STAGNATED"
