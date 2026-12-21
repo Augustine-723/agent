@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent
 SPECS = {
     "native.json-summary": ("native", {"value": (list, dict)}, 10),
     "cli.git-version": ("cli", {}, 10),
+    "cli.git-inspect": ("cli", {"repo": (str,), "symbols": (list,)}, 60),
     "mcp.memory-status": ("mcp", {}, 15),
     "api.approved-recipe": ("api", {"recipe": (str,)}, 30),
     "script.verify-limiter": ("custom-script", {"candidate_task": (str,)}, 40),
@@ -61,6 +62,11 @@ def validate(key, args):
         raise ValueError("tool schema validation failed")
     if key == "script.verify-limiter" and not HEX_ID.fullmatch(args["candidate_task"]):
         raise ValueError("invalid candidate task ID")
+    if key == "cli.git-inspect":
+        if not isinstance(args["repo"], str) or not args["repo"].strip():
+            raise ValueError("repo path required")
+        if not isinstance(args["symbols"], list) or len(args["symbols"]) > 16 or any(not isinstance(s, str) or not s.strip() or len(s) > 64 for s in args["symbols"]):
+            raise ValueError("symbols must be up to 16 short strings")
     return timeout
 
 
@@ -71,6 +77,10 @@ def authorize(db, project, key, args):
     if key not in json.loads(row["config"]).get("runtime19", {}).get("tools191", []):
         raise ValueError("tool has no authorization for this project")
     validate(key, args)
+    if key == "cli.git-inspect":
+        repo_path = Path(args["repo"]).expanduser().resolve()
+        if not str(repo_path).startswith(str(studio.ROOT.resolve())):
+            raise ValueError("repo path must stay inside isolated Duo state")
 
 
 def job_root(project, task, token):
@@ -211,6 +221,22 @@ def worker(request):
         result["evidence"] = [worker17.checkpoint(folder, result["output"])]
     elif key == "cli.git-version":
         result = {"version": training18.git(folder, "--version")}
+    elif key == "cli.git-inspect":
+        repo = Path(args["repo"]).expanduser().resolve()
+        commit = training18.git(repo, "rev-parse", "HEAD")
+        matches = {}
+        for sym in args["symbols"]:
+            proc = subprocess.run(["git", "-C", str(repo), "grep", "-n", "-F", sym, "--", "*.py"],
+                                  capture_output=True, text=True, timeout=15)
+            lines = proc.stdout.splitlines()[:25]
+            matches[sym] = lines
+        summary_path = folder / "out" / "inspect.json"
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        summary_path.write_text(json.dumps({"commit": commit, "repo": str(repo), "matches": matches},
+                                           ensure_ascii=False, indent=2), encoding="utf-8")
+        result = {"commit": commit, "symbols_checked": len(args["symbols"]),
+                  "matched_symbols": sum(1 for v in matches.values() if v),
+                  "evidence": [worker17.checkpoint(folder, "out/inspect.json")]}
     elif key == "mcp.memory-status":
         import asyncio
         result = asyncio.run(memory_status(folder))
