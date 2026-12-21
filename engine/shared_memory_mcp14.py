@@ -2,10 +2,17 @@
 import argparse
 import os
 from mcp.server.fastmcp import FastMCP
-from shared_memory14 import Vault
+from shared_memory14 import Vault, validate_project_binding
 
 
 def server(vault, project, auto_sync=False):
+    project = validate_project_binding(project)
+    vault.folder(project)
+
+    def assert_project(expected_project):
+        if expected_project is not None and expected_project != project:
+            raise ValueError("PROJECT_NAMESPACE_MISMATCH: caller assertion does not match bound project")
+
     def sync_if_enabled():
         if not auto_sync:
             return {"status":"disabled"}
@@ -34,46 +41,54 @@ def server(vault, project, auto_sync=False):
         return result
 
     @mcp.tool()
-    def memory_search(query: str) -> list:
-        """Find relevant personal and bound-project notes."""
-        return vault.search(project,query)
+    def memory_search(query: str, expected_project: str | None = None) -> list:
+        """Find relevant notes in the bound project."""
+        assert_project(expected_project)
+        return vault.search(project, query, include_personal=False)
 
     @mcp.tool()
-    def memory_read(offset: int=0, limit: int=10, ref: str|None=None, personal: bool=False) -> dict:
-        """Read current memory pages or a specific full entry by exact reference."""
+    def memory_read(offset: int = 0, limit: int = 10, ref: str | None = None,
+                    expected_project: str | None = None) -> dict:
+        """Read bound-project memory pages or a full entry by exact reference."""
+        assert_project(expected_project)
         if ref is not None:
-            for entry in vault.entries(None if personal else project):
-                if entry["ref"]==ref:
-                    return entry
+            entries = vault.entries(project, ref=ref)
+            if entries:
+                return entries[0]
             raise ValueError("entry not found in selected scope")
-        return dict(personal=page(vault.read(None),offset,limit),project=page(vault.read(project),offset,limit))
+        return dict(project=page(vault.read(project), offset, limit))
 
     @mcp.tool()
-    def memory_save(text: str, kind: str="progress", key: str|None=None, personal: bool=False) -> dict:
-        """Save progress or propose a decision; cannot approve it."""
-        ref=vault.save(None if personal else project,text,kind,key)
-        return {"ref":ref,"sync":sync_if_enabled()}
+    def memory_save(text: str, kind: str = "progress", key: str | None = None,
+                    expected_project: str | None = None) -> dict:
+        """Save project progress or propose a decision."""
+        assert_project(expected_project)
+        ref = vault.save(project, text, kind, key)
+        return {"ref": ref, "sync": sync_if_enabled()}
 
     @mcp.tool()
-    def memory_handoff(text: str, expected: list[str]) -> dict:
+    def memory_handoff(text: str, expected: list[str], expected_project: str | None = None) -> dict:
         """Save completed work, evidence references, blockers and next action; supply current heads."""
-        ref=vault.handoff(project,text,expected)
-        return {"ref":ref,"sync":sync_if_enabled()}
+        assert_project(expected_project)
+        ref = vault.handoff(project, text, expected)
+        return {"ref": ref, "sync": sync_if_enabled()}
 
     @mcp.tool()
-    def memory_resume() -> dict:
+    def memory_resume(expected_project: str | None = None) -> dict:
         """Restore the latest handoff; ask user on conflicting or pending decisions."""
-        sync=sync_if_enabled()
-        state=vault.resume(project)
-        state["project"]=page(state["project"])
-        state["personal"]=page(state["personal"])
-        state["head_count"]=len(state["heads"])
-        state["heads"]=[dict(e,text=e["text"][:2000]) for e in state["heads"][:10]]
-        return dict(state,sync=sync)
+        assert_project(expected_project)
+        sync = sync_if_enabled()
+        state = vault.resume(project, include_personal=False)
+        state.pop("personal")
+        state["project"] = page(state["project"])
+        state["head_count"] = len(state["heads"])
+        state["heads"] = [dict(e, text=e["text"][:2000]) for e in state["heads"][:10]]
+        return dict(state, sync=sync)
 
     @mcp.tool()
-    def memory_status() -> dict:
-        """Inspect the local memory heads and pending proposals."""
+    def memory_status(expected_project: str | None = None) -> dict:
+        """Inspect the bound project's memory heads and pending proposals."""
+        assert_project(expected_project)
         return vault.status(project)
 
     return mcp
@@ -85,7 +100,11 @@ def main():
     parser.add_argument("--project",required=True)
     parser.add_argument("--auto-sync",action="store_true",help="Opt in to Git commit/push of generated notes only")
     args=parser.parse_args()
-    server(Vault(args.vault),args.project,args.auto_sync).run(transport="stdio")
+    try:
+        mcp = server(Vault(args.vault), args.project, args.auto_sync)
+    except ValueError as exc:
+        parser.error(str(exc))
+    mcp.run(transport="stdio")
 
 
 if __name__=="__main__":

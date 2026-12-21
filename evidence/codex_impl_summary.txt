@@ -1,0 +1,17 @@
+Branch: fix/orca-memory-project-isolation
+Base: 36948d2
+Changes are uncommitted.
+
+engine/shared_memory14.py — binding and artifact validation, exact foreign-reference rejection, per-project flock, read-only namespace audit.
+engine/shared_memory_mcp14.py — immutable startup binding and assertion-only expected_project on all six tools. Personal records are outside the MCP binding and remain available through legacy Vault paths.
+engine/shared_memory_cli14.py — read-only vault-wide audit subcommand.
+engine/test_memory_isolation.py — synthetic namespace, concurrency, restart, legacy audit, and artifact coverage. Existing memory and integration suites ran alongside it.
+
+Command (from engine):
+/home/augustine/DuoAI-dev/.venv/bin/python -m unittest test_memory_isolation test_memory14 test_shared_memory14 test_memory_integration14
+
+The dependency emitted a Pydantic lifespan warning. Test result:
+----------------------------------------------------------------------
+Ran 33 tests in 9.081s
+
+OK

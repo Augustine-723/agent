@@ -1,10 +1,42 @@
-# Migration and rollback rehearsal
+# Duo Memory Isolation — Migration & Rollback Guide
 
-- Take a SQLite online backup from a read-only source. Keep credential files and live service settings outside the copy.
-- Restore the v19.1 isolated Sandbox backup into two fresh marked state directories. Verify SQLite integrity before opening either restore.
-- Open the first with v19.2 and the second with v19.1 code extracted from `4d6eca6`. Compare rows, task and Session identifiers, status and results. All 49 table contents matched after both restores. The rehearsal checked eleven dispatch rows, including nine visible entries in the software engineering project.
-- v19.2 changes executable selection only. The upgraded selector reads the existing tables; migration adds no schema, rewrites no task identities and needs no backfill.
-- For a rollback, disable v19.2 ticks, settle or reconcile active worker claims, keep the database and verified artifacts, and restore the deployed revision and schedule configuration. The prior code can read the same records. Reverting the fix reintroduces the documented scheduling cap.
-- The isolated preview and its timer use `duo192-preview.service`, `duo192-runtime.timer` and `duo192-runtime.service`. Stop only those units for an isolated rollback.
+## 1. Read-Only Legacy Namespace Audit
+Run the new non-mutating audit command against any existing vault:
+```bash
+PYTHONPATH=/home/augustine/orca-memory-isolation/engine \
+  /home/augustine/DuoAI-dev/.venv/bin/python \
+  /home/augustine/orca-memory-isolation/engine/shared_memory_cli14.py \
+  --vault ~/Duo-Memory audit
+```
+Reports 4 issue classes without modifying any file or inferring ownership from content:
+- `cross_project_parent_links`
+- `orphaned_handoffs`
+- `ambiguous_ownership`
+- `invalid_bindings`
 
-The rehearsal uses a genuine prior Sandbox database, not a live production copy. A formal switch needs explicit authorization, verified operational backup and a maintenance window with active research ownership accounted for.
+## 2. Backup Before Activation
+```bash
+TS=$(date +%Y%m%d-%H%M%S)
+mkdir -p ~/duo-backups/memory-isolation-$TS
+cp -a ~/.config/orca/mcp-servers/.orca/bot-tools.json ~/duo-backups/memory-isolation-$TS/
+[ -d ~/Duo-Memory ] && cp -a ~/Duo-Memory ~/duo-backups/memory-isolation-$TS/Duo-Memory
+```
+
+## 3. Migration Policy
+- **Do NOT auto-migrate or reassign** legacy shared records (`duo-orca-research`, `acceptance-test`).
+- Preserve existing entries read-only under their original namespace for auditability.
+- Quarantine ambiguous records logically rather than deleting or overwriting them.
+- New projects must use dedicated per-project MCP instances (`--project <project-id>`).
+
+## 4. Production Activation (Requires Explicit User Authorization)
+1. Merge `fix/orca-memory-project-isolation` into `release/orca-research-rc1` (after reviewing `MODEL_REVIEW_AND_EVIDENCE.md`).
+2. Replace the single shared `duo-memory` entry in `~/.config/orca/mcp-servers/.orca/bot-tools.json` with dedicated project-bound entries (e.g., `duo-memory-wuwa`, `duo-memory-final-cc`), setting each entry's `workspaces` scope where applicable.
+3. Verify with `orca-ide mcp list`.
+
+## 5. Rollback Procedure
+```bash
+cp -a ~/duo-backups/memory-isolation-<TS>/bot-tools.json ~/.config/orca/mcp-servers/.orca/bot-tools.json
+[ -d ~/duo-backups/memory-isolation-<TS>/Duo-Memory ] && \
+  rm -rf ~/Duo-Memory && cp -a ~/duo-backups/memory-isolation-<TS>/Duo-Memory ~/Duo-Memory
+orca-ide mcp list
+```

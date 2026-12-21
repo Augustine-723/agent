@@ -61,6 +61,7 @@ def main():
     parser.add_argument("--project")
     sub=parser.add_subparsers(dest="action",required=True)
     sub.add_parser("status")
+    sub.add_parser("audit", help="Inspect all vault namespaces without changing files")
     sync_p=sub.add_parser("sync")
     sync_p.add_argument("--remote",default="origin")
     review=sub.add_parser("review")
@@ -81,6 +82,8 @@ def main():
     vault=Vault(args.vault)
     if args.action=="status":
         result=dict(status=vault.status(args.project),decisions=vault.decisions(args.project))
+    elif args.action=="audit":
+        result=vault.audit()
     elif args.action=="sync":
         result=sync(args.vault,args.remote)
     elif args.action=="legacy-preview":

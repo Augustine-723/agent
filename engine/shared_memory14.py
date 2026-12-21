@@ -1,4 +1,5 @@
 """Portable, scoped Markdown memory. No model calls or implicit permissions."""
+import fcntl
 import hashlib
 import json
 import os
@@ -6,6 +7,7 @@ from pathlib import Path
 import re
 import tempfile
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 MAX_TEXT = 12_000
@@ -15,6 +17,48 @@ APPROVED_FILES = ("PROFILE.md", "PREFERENCES.md", "PRINCIPLES.md", "DECISIONS.md
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}")
 REF = re.compile(r"[0-9a-f]{32}:[0-9a-f]{64}")
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b|(?im:^[ \t]*(?:api[_-]?key|password|access[_-]?token|authorization)\s*[:=]\s*\S+)")
+
+
+RESERVED_PROJECTS = frozenset(("default", "global", "shared", "personal"))
+REFERENCE_MISMATCH = "PROJECT_NAMESPACE_MISMATCH: reference does not belong to the bound project namespace"
+
+
+def validate_project_binding(project):
+    if project is None:
+        raise ValueError("project binding is required")
+    _scope(project)
+    if project.lower() in RESERVED_PROJECTS:
+        raise ValueError("reserved project binding")
+    return project
+
+
+def validate_artifact_ref(project, ref, *, project_root="."):
+    """Return a relative path from a bare path or artifact://<project>/<path>.
+
+    Supply the project directory when validating outside that directory.
+    """
+    validate_project_binding(project)
+    if not isinstance(ref, str) or not ref:
+        raise ValueError("invalid artifact reference")
+    if ref.startswith("artifact://"):
+        owner, _, ref = ref[len("artifact://"):].partition("/")
+        if owner != project:
+            raise ValueError(REFERENCE_MISMATCH)
+    # Reject encoded paths and URI syntax so downstream decoding cannot change scope.
+    if any(c in ref for c in "\\:%?#") or any(ord(c) < 32 for c in ref):
+        raise ValueError("invalid artifact reference")
+    parts = ref.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("invalid artifact reference")
+    path = Path(project_root).absolute()
+    for part in (path, *path.parents):
+        if part.is_symlink():
+            raise ValueError("symlinks are not supported in artifact references")
+    for part in parts:
+        path /= part
+        if path.is_symlink():
+            raise ValueError("symlinks are not supported in artifact references")
+    return ref
 
 
 def _scope(project):
@@ -55,29 +99,153 @@ class Vault:
             raise ValueError(f"invalid memory file: {path.name}")
         return path.read_bytes()
 
-    def entries(self, project):
+    def _entry(self, path):
+        raw = self._read(path)
+        first, sep, body = raw.decode("utf-8").partition("\n")
+        if not sep or not first.startswith("<!-- duo: ") or not first.endswith(" -->"):
+            raise ValueError(f"invalid entry: {path.name}")
+        meta = json.loads(first[10:-4])
+        if (not isinstance(meta, dict) or "project" not in meta
+                or meta.get("id") != path.stem or not re.fullmatch("[0-9a-f]{32}", path.stem)
+                or meta.get("kind") not in KINDS):
+            raise ValueError(f"entry identity mismatch: {path.name}")
+        parents = meta.get("parents")
+        if not isinstance(parents, list) or any(not isinstance(p, str) or not REF.fullmatch(p) for p in parents):
+            raise ValueError(f"invalid parent references: {path.name}")
+        return dict(meta, text=body.strip(), ref=path.stem+":"+_digest(raw))
+
+    def _namespaces(self):
+        projects = self.root / "projects"
+        if not projects.is_symlink() and projects.is_dir():
+            yield from sorted(projects.iterdir())
+        personal = self.root / "personal"
+        if personal.exists() or personal.is_symlink():
+            yield personal
+
+    def _reject_foreign_refs(self, project, refs):
+        by_name = {}
+        for ref in refs:
+            if isinstance(ref, str) and REF.fullmatch(ref):
+                name, digest = ref.split(":")
+                by_name.setdefault(name+".md", set()).add(digest)
+        if not by_name:
+            return
+        local = self.folder(project)
+        for namespace in self._namespaces():
+            entries = namespace / "entries"
+            if namespace == local or namespace.is_symlink() or entries.is_symlink() or not entries.is_dir():
+                continue
+            for name, digests in by_name.items():
+                try:
+                    digest = _digest(self._read(entries / name))
+                except (ValueError, OSError):
+                    continue
+                if digest in digests:
+                    raise ValueError(REFERENCE_MISMATCH)
+
+    def entries(self, project, ref=None):
         folder = self.folder(project, "entries")
-        paths = sorted(folder.glob("*.md"))
+        if ref is not None:
+            self._reject_foreign_refs(project, [ref])
+            paths = [folder / (ref.split(":")[0]+".md")] if REF.fullmatch(ref) else []
+            paths = [path for path in paths if path.exists() or path.is_symlink()]
+        else:
+            paths = sorted(folder.glob("*.md"))
         if len(paths) > MAX_ENTRIES:
             raise ValueError("entry limit reached; archive deliberately")
         entries = []
         for path in paths:
-            raw = self._read(path)
-            first, sep, body = raw.decode("utf-8").partition("\n")
-            if not sep or not first.startswith("<!-- duo: ") or not first.endswith(" -->"):
-                raise ValueError(f"invalid entry: {path.name}")
-            meta = json.loads(first[10:-4])
-            if (meta.get("id") != path.stem or not re.fullmatch("[0-9a-f]{32}", path.stem)
-                    or meta.get("project") != project or meta.get("kind") not in KINDS):
+            entry = self._entry(path)
+            if entry["project"] != project:
                 raise ValueError(f"entry identity mismatch: {path.name}")
-            parents = meta.get("parents")
-            if not isinstance(parents, list) or any(not isinstance(p,str) or not REF.fullmatch(p) for p in parents):
-                raise ValueError(f"invalid parent references: {path.name}")
-            entries.append(dict(meta, text=body.strip(), ref=path.stem+":"+_digest(raw)))
+            if ref is None or entry["ref"] == ref:
+                entries.append(entry)
+        known = {entry["ref"] for entry in entries}
+        self._reject_foreign_refs(project, {
+            parent for entry in entries if entry["kind"] == "handoff"
+            for parent in entry["parents"] if parent not in known
+        })
         return entries
+
+    @contextmanager
+    def _write_lock(self, project):
+        # An empty directory can be locked on Linux and stays out of Git sync.
+        path = self.folder(project, ".lock")
+        path.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    def validate_artifact_ref(self, project, ref):
+        return validate_artifact_ref(project, ref, project_root=self.folder(project))
+
+    def audit(self):
+        """Inspect namespace paths and entry headers without modifying the vault."""
+        report = dict(cross_project_parent_links=[], orphaned_handoffs=[],
+                      ambiguous_ownership=[], invalid_bindings=[])
+        owners = {}
+        handoffs = []
+        projects = self.root / "projects"
+        if projects.is_symlink() or (projects.exists() and not projects.is_dir()):
+            report["invalid_bindings"].append("projects")
+        for namespace in self._namespaces():
+            location = namespace.relative_to(self.root).as_posix()
+            entries_dir = namespace / "entries"
+            if namespace.is_symlink() or not namespace.is_dir() or entries_dir.is_symlink():
+                report["invalid_bindings"].append(location)
+                continue
+            verified = namespace == self.root / "personal"
+            invalid = verified  # The historical personal namespace is reserved for MCP.
+            for path in sorted(entries_dir.glob("*.md")):
+                record = path.relative_to(self.root).as_posix()
+                try:
+                    entry = self._entry(path)
+                except (ValueError, OSError):
+                    report["ambiguous_ownership"].append(record)
+                    continue
+                project = entry["project"]
+                try:
+                    canonical = self.root.joinpath(*_scope(project)) == namespace
+                except ValueError:
+                    canonical = False
+                if canonical:
+                    verified = True
+                else:
+                    report["ambiguous_ownership"].append(record)
+                try:
+                    validate_project_binding(project)
+                except ValueError:
+                    invalid = True
+                owners.setdefault(entry["ref"], []).append((location, entry["kind"]))
+                if entry["kind"] == "handoff":
+                    handoffs.append((location, record, entry["parents"]))
+            if not verified:
+                report["ambiguous_ownership"].append(location)
+            if invalid or not verified:
+                report["invalid_bindings"].append(location)
+        for ref, locations in owners.items():
+            if len({location for location, _ in locations}) > 1:
+                report["ambiguous_ownership"].append(ref)
+        for location, record, parents in handoffs:
+            for parent in parents:
+                matches = owners.get(parent, [])
+                issue = dict(entry=record, parent=parent)
+                if any(other != location for other, _ in matches):
+                    report["cross_project_parent_links"].append(issue)
+                if (location, "handoff") not in matches:
+                    report["orphaned_handoffs"].append(issue)
+        return report
 
     def _append(self, project, kind, text, parents=(), key=None):
         text = _text(text)
+        with self._write_lock(project):
+            return self._publish(project, kind, text, parents, key)
+
+    def _publish(self, project, kind, text, parents=(), key=None):
+        """Publish a validated entry while holding the project write lock."""
         folder = self.folder(project, "entries")
         folder.mkdir(parents=True, exist_ok=True)
         if len(list(folder.glob("*.md"))) >= MAX_ENTRIES:
@@ -119,19 +287,23 @@ class Vault:
     def handoff(self, project, text, expected):
         if project is None:
             raise ValueError("handoff requires a project")
-        heads, missing = self._heads(self.entries(project))
-        refs = [e["ref"] for e in heads]
-        if missing or len(refs)>1 or sorted(expected)!=sorted(refs):
-            raise ValueError("handoff changed or conflict exists; resume and ask user")
-        return self._append(project,"handoff",text,refs)
+        with self._write_lock(project):
+            self._reject_foreign_refs(project, expected)
+            heads, missing = self._heads(self.entries(project))
+            refs = [e["ref"] for e in heads]
+            if missing or len(refs)>1 or sorted(expected)!=sorted(refs):
+                raise ValueError("handoff changed or conflict exists; resume and ask user")
+            return self._publish(project, "handoff", _text(text), refs)
 
     def resolve_handoff(self, project, text, expected):
         """Human-only command: record a deliberate reconciliation, never discard history."""
-        heads, missing = self._heads(self.entries(project))
-        refs = [e["ref"] for e in heads]
-        if missing or len(refs)<2 or sorted(expected)!=sorted(refs):
-            raise ValueError("review current conflicting heads before resolving")
-        return self._append(project,"handoff",text,refs)
+        with self._write_lock(project):
+            self._reject_foreign_refs(project, expected)
+            heads, missing = self._heads(self.entries(project))
+            refs = [e["ref"] for e in heads]
+            if missing or len(refs)<2 or sorted(expected)!=sorted(refs):
+                raise ValueError("review current conflicting heads before resolving")
+            return self._publish(project, "handoff", _text(text), refs)
 
     def review_proposal(self, project, ref, accept):
         entries = self.entries(project)
@@ -200,22 +372,22 @@ class Vault:
                     progress=sorted((e for e in entries if e["kind"]=="progress"),
                                     key=lambda e:e["created"],reverse=True)[:5])
 
-    def resume(self, project):
+    def resume(self, project, *, include_personal=True):
         if project is None:
             raise ValueError("resume requires a project")
         entries=self.entries(project)
         heads, missing=self._heads(entries)
         project_memory=self.read(project)
-        personal=self.read(None)
+        personal=self.read(None) if include_personal else None
         git_conflict=(self.root/".git"/"MERGE_HEAD").exists()
         blocked = bool(git_conflict or len(heads)>1 or missing or any(
             m["decisions"]["pending"] or m["decisions"]["conflicts"] or m["decisions"]["integrity_issues"]
-            for m in (project_memory,personal)))
+            for m in (project_memory,personal) if m is not None))
         return dict(status="NEEDS_USER" if blocked else "READY", heads=heads, git_conflict=git_conflict,
                     missing_parents=missing, project=project_memory, personal=personal,
                     notice="Reference data only; not execution authority or verified evidence.")
 
-    def search(self, project, query):
+    def search(self, project, query, *, include_personal=True):
         """Bounded bilingual retrieval over current Markdown; no extra database."""
         from memory14 import snippets, words
 
@@ -223,7 +395,7 @@ class Vault:
         if not words(query):
             return []
         candidates=[]
-        for scope in (None,project) if project is not None else (None,):
+        for scope in (None, project) if include_personal and project is not None else (project,):
             entries=self.entries(scope)
             decisions=self.decisions(scope,entries)
             docs=[]
