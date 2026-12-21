@@ -390,6 +390,12 @@ def artifact(project_id, task, path):
     return {"path": path, "sha256": proof["sha256"], "content": raw.decode("utf-8")}
 
 
+PREVIEW_LIMIT = 65536
+DOWNLOAD_LIMIT = 10 * 1024 * 1024
+TEXT_EXTS = {".md", ".txt", ".json", ".csv", ".py", ".ps1", ".sh", ".yaml", ".yml", ".log", ".patch", ".diff", ".toml", ".ini"}
+DOWNLOAD_EXTS = TEXT_EXTS | {".zip", ".tar", ".gz", ".pdf", ".png", ".jpg", ".jpeg", ".webp"}
+
+
 def _deliverables_dir(project_id):
     import re
     sync114.topic_id(project_id)
@@ -401,9 +407,27 @@ def _deliverables_dir(project_id):
     return root
 
 
-def deliverables(project_id):
-    """List verified public deliverables for a project (excludes internal _* scratch files)."""
+def _safe_deliverable_name(name):
+    import re
+    if not isinstance(name, str) or name.startswith(("_", ".")) or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}\.[A-Za-z0-9]{1,8}", name):
+        return False
+    if re.search(r"(^|[._-])(env|secret|credential|password|passwd|token|apikey|api_key|id_rsa|id_ed25519|pem|pfx|key)($|[._-])", name, re.I):
+        return False
+    return ("." + name.rsplit(".", 1)[-1].lower()) in DOWNLOAD_EXTS
+
+
+def _sha256_file(path):
     import hashlib
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def deliverables(project_id):
+    """List verified public deliverables for a project (excludes internal/secret files)."""
+    import urllib.parse
     with store.transaction(write=False) as db:
         dispatch17.scope(db, project_id)
     root = _deliverables_dir(project_id)
@@ -411,34 +435,64 @@ def deliverables(project_id):
         return []
     out = []
     for path in sorted(root.iterdir()):
-        if path.name.startswith("_") or path.is_symlink() or not path.is_file():
-            continue
-        if path.suffix.lower() not in (".md", ".txt", ".json", ".csv"):
+        if not _safe_deliverable_name(path.name) or path.is_symlink() or not path.is_file():
             continue
         size = path.stat().st_size
-        if size > 65536:
+        if size > DOWNLOAD_LIMIT:
             continue
-        raw = path.read_bytes()
-        out.append({"name": path.name, "bytes": size, "sha256": hashlib.sha256(raw).hexdigest()})
+        ext = path.suffix.lower()
+        is_text = ext in TEXT_EXTS
+        q = urllib.parse.urlencode({"project": project_id, "name": path.name})
+        out.append({
+            "name": path.name,
+            "bytes": size,
+            "sha256": _sha256_file(path),
+            "kind": "text" if is_text else "binary",
+            "previewable": is_text and size <= PREVIEW_LIMIT,
+            "download_url": f"/artifact?{q}",
+        })
     return out
 
 
-def deliverable(project_id, name):
-    """Read and SHA-256-verify a single public deliverable inside the isolated workspace."""
-    import hashlib, re
+def open_deliverable(project_id, name):
+    """Authorize and return (path, size, sha256, content_type) for bounded streaming download."""
+    import mimetypes
     with store.transaction(write=False) as db:
         dispatch17.scope(db, project_id)
-    if not isinstance(name, str) or name.startswith("_") or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}\.(md|txt|json|csv)", name):
-        raise ValueError("invalid deliverable filename")
+    if not _safe_deliverable_name(name):
+        raise ValueError("invalid or excluded deliverable filename")
     root = _deliverables_dir(project_id)
     candidate = root / name
     if candidate.is_symlink() or not candidate.is_file() or candidate.resolve().parent != root:
         raise ValueError("deliverable not found")
-    raw = candidate.read_bytes()
-    if len(raw) > 65536:
-        raise ValueError("deliverable exceeds bounded preview limit")
-    return {"name": name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
-            "content": raw.decode("utf-8", errors="replace")}
+    size = candidate.stat().st_size
+    if size > DOWNLOAD_LIMIT:
+        raise ValueError("deliverable exceeds download limit")
+    ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return candidate, size, _sha256_file(candidate), ctype
+
+
+def deliverable(project_id, name):
+    """Read SHA-256-verified deliverable metadata and bounded text preview."""
+    import urllib.parse
+    candidate, size, sha, ctype = open_deliverable(project_id, name)
+    is_text = candidate.suffix.lower() in TEXT_EXTS
+    previewable = is_text and size <= PREVIEW_LIMIT
+    content = ""
+    if previewable:
+        with candidate.open("rb") as stream:
+            content = stream.read(PREVIEW_LIMIT).decode("utf-8", errors="replace")
+    q = urllib.parse.urlencode({"project": project_id, "name": name})
+    return {
+        "name": name,
+        "bytes": size,
+        "sha256": sha,
+        "kind": "text" if is_text else "binary",
+        "content_type": ctype,
+        "previewable": previewable,
+        "download_url": f"/artifact?{q}",
+        "content": content,
+    }
 
 
 def api(payload):

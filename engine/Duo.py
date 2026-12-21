@@ -3796,6 +3796,27 @@ class Handler(BaseHTTPRequestHandler):
         if self._host_ok() and self.path.partition('?')[0]=='/':return self._send_page()
         if self._host_ok() and self.path=='/favicon.ico':
             self.send_response(204);self.send_header('Cache-Control','public, max-age=86400');self.end_headers();return
+        if self._host_ok() and self.path.partition('?')[0]=='/artifact':
+            import runtime19, urllib.parse
+            qs=urllib.parse.parse_qs(self.path.partition('?')[2])
+            proj=(qs.get('project') or [''])[0]
+            name=(qs.get('name') or [''])[0]
+            try:
+                path,size,sha,ctype=runtime19.open_deliverable(proj,name)
+            except ValueError:
+                return self.send(404,dict(error='artifact not available'))
+            self.send_response(200)
+            self.send_header('Content-Type',ctype)
+            self.send_header('Content-Length',str(size))
+            self.send_header('Content-Disposition',f'attachment; filename="{path.name}"')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('X-Artifact-SHA256',sha)
+            self.send_header('Cache-Control','no-store')
+            self.end_headers()
+            with path.open('rb') as stream:
+                while chunk:=stream.read(65536):
+                    self.wfile.write(chunk)
+            return
         if self._host_ok() and self.path=='/ui19.js':
             if self.headers.get('If-None-Match')==UI19_ETAG:
                 self.send_response(304);self.send_header('ETag',UI19_ETAG);self.end_headers();return

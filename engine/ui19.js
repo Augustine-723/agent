@@ -247,8 +247,11 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
     pw.hidden=false;pm.textContent='載入中…';po.replaceChildren();dl.disabled=true
     try{
      const body=await local('runtime19',{action:'deliverable',project_id:projId,name:f.name})
-     pm.textContent=`${body.name} · ${(body.bytes/1024).toFixed(1)} KB`;po.replaceChildren();renderMd(po,body.content);dl.disabled=false
-     dl.onclick=()=>{const u=URL.createObjectURL(new Blob([body.content],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download=body.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+     pm.textContent=`${body.name} · ${(body.bytes/1024).toFixed(1)} KB`;po.replaceChildren()
+     if(body.previewable)renderMd(po,body.content)
+     else po.textContent=body.kind==='binary'?'二進位檔案或圖片，請直接下載檢視。':'檔案超過預覽上限（64 KB），請直接下載完整檔案。'
+     dl.disabled=false
+     dl.onclick=()=>{const a=document.createElement('a');a.href=body.download_url||f.download_url;a.download=body.name;document.body.append(a);a.click();a.remove()}
     }catch(e){pm.textContent=f.name;po.textContent=e.message||'無法下載';dl.disabled=true}
    },'dw-artifact-card')
    b.append(node('strong',f.name),node('small',`${(f.bytes/1024).toFixed(1)} KB · 預覽/下載`))
