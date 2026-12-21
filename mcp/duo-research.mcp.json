@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "duo-research": {
+      "command": "/home/augustine/DuoAI-dev/.venv/bin/python",
+      "args": [
+        "/home/augustine/DuoAI-orca-phase2/engine/duo_research_mcp.py"
+      ],
+      "env": {
+        "PYTHONPATH": "/home/augustine/DuoAI-orca-phase2/engine"
+      }
+    },
+    "duo-memory": {
+      "command": "/home/augustine/DuoAI-dev/.venv/bin/python",
+      "args": [
+        "/home/augustine/DuoAI-orca-phase2/engine/shared_memory_mcp14.py",
+        "--project",
+        "default"
+      ],
+      "env": {
+        "PYTHONPATH": "/home/augustine/DuoAI-orca-phase2/engine"
+      }
+    }
+  }
+}
