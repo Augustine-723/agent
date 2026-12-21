@@ -390,10 +390,62 @@ def artifact(project_id, task, path):
     return {"path": path, "sha256": proof["sha256"], "content": raw.decode("utf-8")}
 
 
+def _deliverables_dir(project_id):
+    import re
+    sync114.topic_id(project_id)
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", project_id):
+        raise ValueError("invalid project identifier")
+    root = (studio.ROOT / "workspaces" / project_id / "artifacts").resolve()
+    if not root.is_relative_to(studio.ROOT.resolve()):
+        raise ValueError("deliverables path escapes isolated state")
+    return root
+
+
+def deliverables(project_id):
+    """List verified public deliverables for a project (excludes internal _* scratch files)."""
+    import hashlib
+    with store.transaction(write=False) as db:
+        dispatch17.scope(db, project_id)
+    root = _deliverables_dir(project_id)
+    if not root.is_dir():
+        return []
+    out = []
+    for path in sorted(root.iterdir()):
+        if path.name.startswith("_") or path.is_symlink() or not path.is_file():
+            continue
+        if path.suffix.lower() not in (".md", ".txt", ".json", ".csv"):
+            continue
+        size = path.stat().st_size
+        if size > 65536:
+            continue
+        raw = path.read_bytes()
+        out.append({"name": path.name, "bytes": size, "sha256": hashlib.sha256(raw).hexdigest()})
+    return out
+
+
+def deliverable(project_id, name):
+    """Read and SHA-256-verify a single public deliverable inside the isolated workspace."""
+    import hashlib, re
+    with store.transaction(write=False) as db:
+        dispatch17.scope(db, project_id)
+    if not isinstance(name, str) or name.startswith("_") or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}\.(md|txt|json|csv)", name):
+        raise ValueError("invalid deliverable filename")
+    root = _deliverables_dir(project_id)
+    candidate = root / name
+    if candidate.is_symlink() or not candidate.is_file() or candidate.resolve().parent != root:
+        raise ValueError("deliverable not found")
+    raw = candidate.read_bytes()
+    if len(raw) > 65536:
+        raise ValueError("deliverable exceeds bounded preview limit")
+    return {"name": name, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            "content": raw.decode("utf-8", errors="replace")}
+
+
 def api(payload):
     action = payload.get("action", "workspace")
     operations = {"workspace": workspace, "project": project, "submit": submit, "control": control,
                   "submit-tool": submit_tool, "artifact": artifact,
+                  "deliverables": deliverables, "deliverable": deliverable,
                   "configure-models": configure_models, "models": discover_models}
     if action not in operations:
         raise ValueError("unsupported Runtime action")

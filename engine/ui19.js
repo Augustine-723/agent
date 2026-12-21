@@ -89,6 +89,12 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;pad
 .dw-msg-agent{display:grid;gap:.45rem;overflow-wrap:anywhere}
 .dw-msg-head{display:flex;align-items:center;gap:.45rem;font-family:var(--font-mono);font-size:.72rem;color:var(--muted)}
 .dw-msg-agent p{margin:0;font-size:.91rem;line-height:1.65;white-space:pre-wrap}
+.dw-md{display:grid;gap:.3rem;font-size:.91rem;line-height:1.62;overflow-wrap:anywhere}
+.dw-md h3{margin:.5rem 0 .1rem;font-size:.98rem;font-weight:700}
+.dw-md code{font-family:var(--font-mono);font-size:.82em;background:var(--subtle);padding:.08rem .3rem;border-radius:4px}
+.dw-md table{border-collapse:collapse;width:100%;font-size:.82rem;margin:.25rem 0}
+.dw-md th,.dw-md td{border:1px solid var(--line);padding:.3rem .45rem;text-align:left}
+.dw-md pre{margin:.25rem 0;padding:.6rem .75rem;background:var(--subtle);border:1px solid var(--line);border-radius:6px;overflow:auto;font-size:.78rem}
 .dw-artifact-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:.5rem;margin-top:.2rem}
 .dw-artifact-card{display:grid;gap:.2rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--paper);text-align:left;cursor:pointer;margin:0;color:var(--ink)}
 .dw-artifact-card:hover{border-color:var(--accent)}
@@ -203,6 +209,60 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
  let chatLoadedRec=null
  let chatFetchingId=null
  let chatLastJobState=null
+ let convDeliverables={}
+ const resolveConvProject=(rec)=>{
+  const list=lastData?.projects||[],b=rec?.body||{}
+  if(b.project_id&&list.some(p=>p.id===b.project_id))return b.project_id
+  const hay=`${b.objective||''}\n${b.title||''}`.toLowerCase()
+  const hit=list.find(p=>p.id&&hay.includes(String(p.id).toLowerCase()))
+  return hit?hit.id:null
+ }
+ const renderMd=(el,txt)=>{
+  el.classList.add('dw-md')
+  if(typeof format==='function')format(el,String(txt||''))
+  else el.textContent=String(txt||'')
+ }
+ const splitTechLines=(txt)=>{
+  const main=[],tech=[]
+  let skipArtList=false
+  for(const line of String(txt||'').split('\n')){
+   if(/^#{2,4}\s*四份已驗證交付產物/.test(line)){skipArtList=true;tech.push(line);continue}
+   if(skipArtList&&(/^#{1,4}\s/.test(line)||line.trim()===''))skipArtList=false
+   if(skipArtList||/(sha256|cli\.git-inspect|memory_handoff|\/home\/|b382a7f|0391e6ac)/i.test(line))tech.push(line)
+   else main.push(line)
+  }
+  return [main.join('\n').trim(),tech.join('\n').trim()]
+ }
+ const renderDeliverables=(projId)=>{
+  const files=convDeliverables[projId]||[]
+  if(!files.length)return null
+  const wrap=node('div'),grid=node('div');grid.className='dw-artifact-grid'
+  const pw=node('div');pw.hidden=true;pw.style.marginTop='.45rem'
+  const ph=node('div');ph.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.25rem'
+  const pm=node('small','');pm.style.cssText='font-family:var(--font-mono);color:var(--muted)'
+  const dl=button('下載',null,'dw-ghost'),po=node('div')
+  ph.append(pm,dl);pw.append(ph,po)
+  const mk=(f)=>{
+   const b=button('',async()=>{
+    pw.hidden=false;pm.textContent='載入中…';po.replaceChildren();dl.disabled=true
+    try{
+     const body=await local('runtime19',{action:'deliverable',project_id:projId,name:f.name})
+     pm.textContent=`${body.name} · ${(body.bytes/1024).toFixed(1)} KB`;po.replaceChildren();renderMd(po,body.content);dl.disabled=false
+     dl.onclick=()=>{const u=URL.createObjectURL(new Blob([body.content],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download=body.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+    }catch(e){pm.textContent=f.name;po.textContent=e.message||'無法下載';dl.disabled=true}
+   },'dw-artifact-card')
+   b.append(node('strong',f.name),node('small',`${(f.bytes/1024).toFixed(1)} KB · 預覽/下載`))
+   return b
+  }
+  for(const f of files.slice(0,4))grid.append(mk(f))
+  wrap.append(grid)
+  if(files.length>4){const more=node('details');more.append(node('summary',`顯示其餘 ${files.length-4} 個產物`));const mg=node('div');mg.className='dw-artifact-grid';for(const f of files.slice(4))mg.append(mk(f));more.append(mg);wrap.append(more)}
+  wrap.append(pw);return wrap
+ }
+ const loadDeliverables=async(projId)=>{
+  if(!projId)return
+  try{convDeliverables[projId]=await local('runtime19',{action:'deliverables',project_id:projId})}catch{}
+ }
  let submitting=false
  let attachments=[]
  let draft=''
@@ -331,17 +391,27 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
  const renderChatRows=(rec)=>{
   if(!chatRefs||!rec)return
   const stick=isNearBottom(),el=document.scrollingElement||document.documentElement,prevTop=el.scrollTop
-  const rows=rec.body?.rows||[],visible=[]
+  const rows=rec.body?.rows||[],visible=[],projId=resolveConvProject(rec)||selected
   let lastUser=''
   for(const row of rows){
    const lbl=String(row[0]||''),txt=String(row[1]||''),role=String(row[2]||'')
    const isFinal=lbl.includes('綜合結論')||txt.startsWith('## 【共識】')
-   if((role==='s'||lbl==='研究問題')&&!isFinal){if(txt===lastUser)continue;lastUser=txt;visible.push(['dw-msg-user',txt])}
-   else if(isFinal)visible.push(['dw-msg-agent',txt])
+   if((role==='s'||lbl==='研究問題')&&!isFinal){if(txt===lastUser)continue;lastUser=txt;visible.push(['dw-msg-user',txt,false])}
+   else if(isFinal)visible.push(['dw-msg-agent',txt,true])
   }
-  if(!visible.length&&rows.length){const l=rows[rows.length-1];visible.push([l[2]==='s'?'dw-msg-user':'dw-msg-agent',String(l[1]||'')])}
+  if(!visible.length&&rows.length){const l=rows[rows.length-1];visible.push([l[2]==='s'?'dw-msg-user':'dw-msg-agent',String(l[1]||''),false])}
   const frag=document.createDocumentFragment()
-  for(const [cls,txt] of visible){const m=node('div',txt);m.className=cls;frag.append(m)}
+  visible.forEach(([cls,txt,isFinal],idx)=>{
+   const m=node('div');m.className=cls
+   if(isFinal){
+    const [mainTxt,techTxt]=splitTechLines(txt)
+    renderMd(m,mainTxt||txt)
+    if(idx===visible.length-1){const dc=renderDeliverables(projId);if(dc)m.append(dc)}
+    if(techTxt){const d=node('details');d.append(node('summary','技術細節與執行收據'));const p=node('pre',techTxt);p.className='dw-pre';d.append(p);m.append(d)}
+   }else if(cls==='dw-msg-user')m.textContent=txt
+   else renderMd(m,txt)
+   frag.append(m)
+  })
   if(!activeChatJob&&rows.length===1){
    const w=node('div','尚未派發後台執行工作。');w.className='dw-notice'
    const rb=button('立即派發',async()=>{
@@ -362,6 +432,11 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
    const rec=await local('chat114',{action:'get',id:tid})
    if(activeChatTopic!==tid)return
    chatLoadedRec={id:tid,rec}
+   const pid=resolveConvProject(rec)
+   if(pid){
+    if(selected!==pid){selected=pid;await refresh().catch(()=>{})}
+    await loadDeliverables(pid)
+   }
    renderChatRows(rec)
   }catch{}finally{if(chatFetchingId===tid)chatFetchingId=null}
  }
@@ -595,27 +670,45 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
 
  const loadTasksView=()=>{
   semPane.replaceChildren()
-  const h=node('div');h.className='dw-sem-head';h.append(node('h1','任務'),node('span','背景執行進度、交付產物與授權工具'));h.lastChild.className='dw-sem-sub';semPane.append(h)
+  const proj=lastData?.project
+  const h=node('div');h.className='dw-sem-head';h.append(node('h1','任務'),node('span',proj?proj.name:''));h.lastChild.className='dw-sem-sub';semPane.append(h)
   const tasks=lastData?.tasks||[],sec=node('div');sec.className='dw-sem-sec'
-  sec.append(node('h2','執行清單'));sec.lastChild.className='dw-sem-sec-title'
-  if(!tasks.length){sec.append(node('p','目前專案尚無任務。'));sec.lastChild.className='dw-empty'}
-  else for(const t of tasks){
-   const r=node('div');r.className='dw-task-row';r.style.cssText='border:1px solid var(--line);border-radius:8px;margin-bottom:.4rem'
-   const d=node('i');d.className=`dw-dot ${['COMPLETED','DONE','SUCCEEDED'].includes(t.state)?'ok':(['FAILED','ERROR','CANCELLED'].includes(t.state)?'err':'pulse')}`
-   const hd=node('strong');hd.append(d,document.createTextNode(`${t.state} · ${t.agent_id||'Duo'}`))
-   r.append(hd,node('p',t.prompt));const art=renderArtifacts(t,lastData.project.id);if(art)r.append(art);sec.append(r)
-  }
+  sec.append(node('h2','目標與交付'));sec.lastChild.className='dw-sem-sec-title'
+  if(proj){
+   const okTools=new Set(tasks.filter(t=>t.state==='COMPLETED'&&t.tool_id).map(t=>t.tool_id))
+   const doneCnt=tasks.filter(t=>t.state==='COMPLETED').length
+   const openFail=tasks.filter(t=>t.state==='FAILED'&&!(t.tool_id&&okTools.has(t.tool_id))).length
+   const grp=node('div');grp.className='dw-task-row';grp.style.cssText='border:1px solid var(--line);border-radius:8px;gap:.45rem'
+   const gState=openFail?'需處理':doneCnt?'已完成':'進行中'
+   const gd=node('i');gd.className=`dw-dot ${openFail?'err':doneCnt?'ok':'pulse'}`
+   const gh=node('strong');gh.append(gd,document.createTextNode(`${proj.name} · ${gState}`))
+   grp.append(gh,node('p',proj.goal||''))
+   const dc=renderDeliverables(proj.id);if(dc)grp.append(dc)
+   if(tasks.length){
+    const det=node('details');det.append(node('summary',`執行紀錄與工具收據（${tasks.length} 筆）`))
+    for(const t of tasks){
+     const recov=t.state==='FAILED'&&t.tool_id&&okTools.has(t.tool_id)
+     const r=node('div');r.className='dw-collab-item'
+     r.append(node('div',`${recov?'已恢復':t.state} · ${t.tool_id||t.agent_id||'Duo'}${t.reason?` · ${t.reason}`:''}`))
+     const art=renderArtifacts(t,proj.id);if(art)r.append(art)
+     det.append(r)
+    }
+    grp.append(det)
+   }
+   sec.append(grp)
+   loadDeliverables(proj.id).then(()=>{if(activeView==='tasks'&&!dc&&(convDeliverables[proj.id]||[]).length)loadTasksView()})
+  }else{sec.append(node('p','目前尚無專案。'));sec.lastChild.className='dw-empty'}
   semPane.append(sec)
-  const tools=lastData?.project?.tools||[],tf=node('details');tf.style.cssText='border-top:1px solid var(--line);padding-top:.5rem'
-  tf.append(node('summary',`工程工具與執行收據（${tools.length} 項已授權工具）`))
-  if(!tools.length)tf.append(node('p',lastData?.project?.mode==='read_only'?'唯讀專案未授權工具。':'尚未授權 Tool Runtime 工具。'))
+  const tools=proj?.tools||[],tf=node('details');tf.style.cssText='border-top:1px solid var(--line);padding-top:.5rem'
+  tf.append(node('summary',`進階：授權工具操作（${tools.length}）`))
+  if(!tools.length)tf.append(node('p',proj?.mode==='read_only'?'唯讀專案未授權工具。':'尚未授權工具。'))
   else{
    const f=node('form');f.style.cssText='display:grid;gap:.45rem;margin-top:.5rem'
    const ch=node('select');ch.setAttribute('aria-label','已授權工具');for(const k of tools)ch.append(node('option',k))
    const args=node('textarea','{}');args.rows=3;args.setAttribute('aria-label','工具 JSON 參數')
    const rb=button('執行授權工具',null,'dw-ghost');rb.type='submit';rb.style.justifySelf='start'
    const out=node('span','');out.className='dw-sem-sub';f.append(ch,args,rb,out)
-   f.onsubmit=async(e)=>{e.preventDefault();rb.disabled=true;try{await local('runtime19',{action:'submit-tool',project_id:lastData.project.id,tool_id:ch.value,arguments:JSON.parse(args.value),request_id:crypto.randomUUID()});out.textContent='已排入執行。';await refresh();loadTasksView()}catch(err){out.textContent=err.message;rb.disabled=false}}
+   f.onsubmit=async(e)=>{e.preventDefault();rb.disabled=true;try{await local('runtime19',{action:'submit-tool',project_id:proj.id,tool_id:ch.value,arguments:JSON.parse(args.value),request_id:crypto.randomUUID()});out.textContent='已排入執行。';await refresh();loadTasksView()}catch(err){out.textContent=err.message;rb.disabled=false}}
    tf.append(f)
   }
   semPane.append(tf)

@@ -3720,7 +3720,10 @@ window.connectIntersection114=connectIntersection
 import gzip, hashlib
 UI_ROOT=pathlib.Path(__file__).resolve().parent
 PAGE=PAGE.replace('/* DUO114_CSS */',(UI_ROOT/'ui114.css').read_text(encoding='utf-8'))
-PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8')+'\n'+(UI_ROOT/'ui19.js').read_text(encoding='utf-8'))
+PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8')+'\n</script><script src="/ui19.js" defer></script><script>')
+UI19_BYTES=(UI_ROOT/'ui19.js').read_bytes()
+UI19_GZIP=gzip.compress(UI19_BYTES,compresslevel=6)
+UI19_ETAG='"'+hashlib.sha256(UI19_BYTES).hexdigest()[:16]+'"'
 PAGE_BYTES=PAGE.encode('utf-8')
 PAGE_GZIP=gzip.compress(PAGE_BYTES,compresslevel=6)
 PAGE_ETAG='"'+hashlib.sha256(PAGE_BYTES).hexdigest()[:16]+'"'
@@ -3793,6 +3796,14 @@ class Handler(BaseHTTPRequestHandler):
         if self._host_ok() and self.path.partition('?')[0]=='/':return self._send_page()
         if self._host_ok() and self.path=='/favicon.ico':
             self.send_response(204);self.send_header('Cache-Control','public, max-age=86400');self.end_headers();return
+        if self._host_ok() and self.path=='/ui19.js':
+            if self.headers.get('If-None-Match')==UI19_ETAG:
+                self.send_response(304);self.send_header('ETag',UI19_ETAG);self.end_headers();return
+            use_gz='gzip' in (self.headers.get('Accept-Encoding') or '')
+            data=UI19_GZIP if use_gz else UI19_BYTES
+            self.send_response(200);self.send_header('Content-Type','application/javascript; charset=utf-8');self.send_header('ETag',UI19_ETAG);self.send_header('Cache-Control','no-cache')
+            if use_gz:self.send_header('Content-Encoding','gzip')
+            self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if self._host_ok() and self.path.startswith('/math/'):
             root=pathlib.Path(__file__).resolve().parent/'math'
             f=(root/self.path[6:]).resolve()
