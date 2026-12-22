@@ -1,0 +1,23 @@
+{
+  "db": {
+    "tables": 50,
+    "integrity": "ok",
+    "fk_violations": 0
+  },
+  "ro_preserved": true,
+  "console_errors": [],
+  "page_errors": [],
+  "dup_ids": {},
+  "cmdk_ok": true,
+  "all_shells_ok": true,
+  "overflow_any": false,
+  "perf_prod": {
+    "samples": 10,
+    "cold_fcp_median_ms": 170.0,
+    "cold_fcp_p95_ms": 252,
+    "cold_cls_max": 0.0084,
+    "warm_fcp_median_ms": 266.0,
+    "warm_fcp_p95_ms": 376,
+    "warm_cls_max": 0.0084
+  }
+}

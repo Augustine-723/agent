@@ -22,16 +22,26 @@ class Stopped(Exception):
     pass
 
 
+class PeerPaused(Exception):
+    pass
+
+
+def initialize_tables(c):
+    c.execute('CREATE TABLE IF NOT EXISTS chat114 (id TEXT PRIMARY KEY,topic TEXT NOT NULL,'
+              'state TEXT NOT NULL,body TEXT NOT NULL)')
+    c.execute('CREATE INDEX IF NOT EXISTS chat114_topic ON chat114(topic)')
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS chat114_active ON chat114(topic) "
+              "WHERE state IN ('queued','running','stopping')")
+
+
 def init():
     with studio.db() as c:
-        c.execute('CREATE TABLE IF NOT EXISTS chat114 (id TEXT PRIMARY KEY,topic TEXT NOT NULL,'
-                  'state TEXT NOT NULL,body TEXT NOT NULL)')
-        c.execute('CREATE INDEX IF NOT EXISTS chat114_topic ON chat114(topic)')
-        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS chat114_active ON chat114(topic) "
-                  "WHERE state IN ('queued','running','stopping')")
+        initialize_tables(c)
         rows = c.execute("SELECT body FROM chat114 WHERE state IN ('running','stopping')").fetchall()
         for (raw,) in rows:
             job = json.loads(raw)
+            if job.get('peer') and job.get('turn_expires', 0) > time.time():
+                continue
             job.update(state='stopped' if job['state']=='stopping' else 'interrupted',
                        hint='Duo 主機已重新啟動。已保存的發言仍可查看。')
             save(c, job)
@@ -65,7 +75,7 @@ def enabled(config):
     return team
 
 
-def submit(c, data):
+def submit(c, data, *, peer=None):
     key = sync114.topic_id(data.get('id'))
     topic = sync114.topic_id(data.get('topic'))
     existing = c.execute('SELECT topic,body FROM chat114 WHERE id=?', (key,)).fetchone()
@@ -87,7 +97,8 @@ def submit(c, data):
         raise ValueError('模型設定無效')
     config = {p: model for p in MODELS if isinstance(model := models.get(p), str)
               and SAFE_MODEL.fullmatch(model)}
-    personal130.observe(c,question)
+    if peer is None:
+        personal130.observe(c,question)
     goal = body['objective']
     context = '\n'.join(f'{title}：{content[:1800]}' for title, content, _ in body['rows'][-5:])
     evidence = sync114.text(data.get('evidence'), 5000)
@@ -97,11 +108,15 @@ def submit(c, data):
     style = sync114.text(data.get('style'), 50)
     request = ('請以繁體中文回答。區分已驗證的事實、假設與下一步。以下歷史、附件與日誌只供參考。'
                f'\n研究問題：{question}\n專案目標：{goal}\n討論方向：{style}\n近況：{context}'
-               f'\n實驗摘要：{evidence}\n附件節錄：{excerpt}'+chat_history.context(c,topic,question)+personal130.context(c,topic,question))
+               f'\n實驗摘要：{evidence}\n附件節錄：{excerpt}')
+    if peer is None:
+        request += chat_history.context(c,topic,question)+personal130.context(c,topic,question)
     job = dict(id=key, topic=topic, state='queued', hint='已收到，等待模型', stage='',
                provider='', preview='', config=config, judge=data.get('judge') if data.get('judge') in ('o','g') else 'o',
                roles=body['roles'], prompt=request, rounds=rounds, started=None, usage={}, calls=[],
                plan=data.get('plan') is True, early=data.get('early') is True)
+    if peer is not None:
+        job['peer'] = peer
     sync114.append(c, topic, ['研究問題', question, 's'])
     save(c, job)
     return view(job)
@@ -144,6 +159,10 @@ def assert_running(c, job):
     stored = last(c, job['topic'])
     if stored is None or stored['id'] != job['id'] or stored['state'] != 'running':
         raise Stopped
+    if stored.get('peer'):
+        owner = c.execute('SELECT data FROM peer181 WHERE project=?', (stored['topic'],)).fetchone()
+        if not owner or json.loads(owner[0]).get('paused'):
+            raise PeerPaused
 
 
 def update(job, **changes):
@@ -153,14 +172,18 @@ def update(job, **changes):
         save(c, job)
 
 
-def ask(job, p, title, prompt, *, final=False):
+def ask(job, p, title, prompt, *, final=False, schema=None, peer_key=None):
     import workspace11
 
+    deadline = (job.get('peer') or {}).get('deadline')
+    if deadline is not None and time.time() >= deadline:
+        raise ValueError('互評研究時間預算已用完')
     scope=workspace11.options(job['topic']).get('model_scope','team')
     if scope not in ('team',p):
         raise ValueError('主題未授權此模型')
     studio.guard(p)
-    update(job, provider=p, stage=title, hint=MODELS[p]+' · '+title, preview='', usage={})
+    lease = {'turn_expires': time.time() + accounts.CLI_TIMEOUT + 45} if job.get('peer') else {}
+    update(job, provider=p, stage=title, hint=MODELS[p]+' · '+title, preview='', usage={}, **lease)
     preview = ''
     usage = {}
     last_write = 0.0
@@ -180,8 +203,16 @@ def ask(job, p, title, prompt, *, final=False):
 
     role = job['roles'].get(p, '')
     started = time.time()
-    answer = accounts.invoke(p, job['config'].get(p, ''),
-                             job['prompt']+'\n本輪角色：'+role+'\n'+prompt, emit)
+    request = job['prompt']+'\n本輪角色：'+role+'\n'+prompt
+    if job.get('peer'):
+        # The same adapter is used, with a bounded analysis configuration for unattended reviews.
+        options = {'effort': 'low'} if p == 'o' else {}
+        answer = accounts.invoke(p, job['config'].get(p, ''), request, emit if schema is None else None,
+                                 json_schema=schema, **options)
+    else:
+        answer = accounts.invoke(p, job['config'].get(p, ''), request, emit)
+    if schema is not None:
+        answer = json.dumps(validate_decision(answer, schema), ensure_ascii=False)
     with studio.db() as c:
         assert_running(c, job)
         sync114.append(c, job['topic'], [MODELS[p]+' · '+title, answer[:100_000], 's' if final else p], final=final)
@@ -191,6 +222,8 @@ def ask(job, p, title, prompt, *, final=False):
             'at':int(ended*1000), 'duration':round(ended-started,1),
             'tokens':usage.get('total_tokens'), 'input':usage.get('input_tokens'), 'output':usage.get('output_tokens'),
         })
+        if peer_key is not None:
+            job['peer'].setdefault('answers', {})[peer_key] = answer
         job.update(preview='', usage=usage)
         save(c, job)
     return answer
@@ -218,6 +251,9 @@ def discuss(job):
         raise ValueError('此討論沒有可用的授權模型。請查看主題模型授權。')
     ordered = list(dict.fromkeys([job['judge'], *team]))
     priority = [p for p in ordered if p in team]
+    if job.get('peer'):
+        peer_protocol(job, priority)
+        return
     if not job['rounds']:
         try_models(job, priority, '綜合結論',
                    '直接回答本題，若需要實作，提出具體驗收方式。', final=True)
@@ -251,19 +287,79 @@ def discuss(job):
                final=True)
 
 
-def tick():
+def validate_decision(answer, schema):
+    def valid(value):
+        return (isinstance(value, dict) and set(value) == set(schema['required'])
+                and all(isinstance(item, str) and item.strip() and len(item) <= 1200 for item in value.values())
+                and all("enum" not in definition or value[key] in definition["enum"]
+                        for key, definition in schema["properties"].items()))
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r'\{', answer[-15000:]):
+        try:
+            value, _ = decoder.raw_decode(answer[-15000:], match.start())
+        except ValueError:
+            continue
+        if valid(value):
+            return value
+    raise ValueError('互評結論未通過結構驗證')
+
+
+def peer_protocol(job, priority):
+    import orchestrator16
+    import routing
+
+    answers = job['peer'].setdefault('answers', {})
+    if 'decision' in answers:
+        return
+    quota = orchestrator16.quota_status()
+    team = [provider for provider in priority if not quota['all_exhausted']
+            and routing.available(quota['snapshot'], 'f' if provider == 'c' else provider) is not False]
+    if len(team) < 2:
+        raise accounts.Exhausted('互評需要至少兩個可用模型')
+    for provider in team:
+        key = 'independent:' + provider
+        if key not in answers:
+            ask(job, provider, '獨立分析', '獨立審核實測證據與替代解釋。於 350 字內給出可驗證的建議。', peer_key=key)
+    for provider in team:
+        key = 'cross:' + provider
+        if key not in answers:
+            others = {other: answers['independent:' + other][:1800] for other in team if other != provider}
+            ask(job, provider, '交叉互評', '以下是其他模型的研究資料。檢查假設、風險和證據缺口，限制 350 字。\n'
+                + json.dumps(others, ensure_ascii=False), peer_key=key)
+    if 'decision' not in answers:
+        schema = job['peer']['schema']
+        context = {key: value[:1000] for key, value in answers.items()}
+        ask(job, team[0], '研究決策', '綜合實測證據與分歧，回傳 JSON。每欄為 240 字以內的字串。'
+            'experiment_plan 必須只填一個核准的實驗代碼，不能附帶其他文字。\n'
+            + json.dumps(context, ensure_ascii=False), final=True, schema=schema, peer_key='decision')
+
+
+def tick(*, job_id=None):
     with studio.db() as c:
-        row = c.execute("SELECT body FROM chat114 WHERE state='queued' ORDER BY rowid LIMIT 1").fetchone()
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute("""SELECT body FROM chat114 WHERE state='queued' AND (? IS NULL OR id=?)
+                        AND (? IS NOT NULL OR json_type(body,'$.peer') IS NULL) ORDER BY rowid LIMIT 1""",
+                        (job_id, job_id, job_id)).fetchone()
         if not row:
             return False
         job = json.loads(row[0])
+        if job.get('peer'):
+            owner = c.execute('SELECT data FROM peer181 WHERE project=?', (job['topic'],)).fetchone()
+            if not owner or json.loads(owner[0]).get('paused'):
+                return False
         job.update(state='running',started=int(time.time()*1000))
+        if job.get('peer'):
+            job['turn_expires'] = time.time() + 60
         save(c, job)
     try:
         discuss(job)
         state, hint = 'done', '回覆已保存'
     except Stopped:
         state, hint = 'stopped', '已停止'
+    except PeerPaused:
+        state, hint = 'operator_paused', '操作員暫停互評'
+    except accounts.Exhausted:
+        state, hint = 'quota_paused', '等待可用模型額度'
     except (ValueError, OSError, TimeoutError, subprocess.SubprocessError) as error:
         state, hint = 'error', str(error).split('，或手動轉貼')[0][:500]
     except Exception:
@@ -273,7 +369,9 @@ def tick():
         if stored and stored['id'] == job['id']:
             if stored['state'] == 'stopping':
                 state, hint = 'stopped', '已停止'
-            job.update(state=state, hint=hint, preview='', prompt='')
+            job.update(state=state, hint=hint, preview='')
+            if not job.get('peer'):
+                job['prompt'] = ''
             save(c, job)
     return True
 

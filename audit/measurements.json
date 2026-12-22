@@ -1,0 +1,603 @@
+{
+  "timestamp": "2026-12-20T21:16:00+0800",
+  "environment": {
+    "prod_url": "http://127.0.0.1:18747",
+    "iso_url": "http://127.0.0.1:18765",
+    "python": "Python 3.14.6",
+    "cpu_count": 6
+  },
+  "api_benchmarks": [
+    {
+      "endpoint": "GET /?runtime19=1",
+      "accept_gzip": true,
+      "latency_ms": {
+        "n": 20,
+        "min": 0.7,
+        "median": 0.78,
+        "p95": 2.11,
+        "max": 22.77,
+        "stdev": 4.91
+      },
+      "transferred_bytes": {
+        "n": 20,
+        "min": 99303,
+        "median": 99303.0,
+        "p95": 99303.0,
+        "max": 99303,
+        "stdev": 0.0
+      },
+      "content_encoding": [
+        "gzip"
+      ],
+      "error_count": 0
+    },
+    {
+      "endpoint": "GET /?runtime19=1",
+      "accept_gzip": false,
+      "latency_ms": {
+        "n": 20,
+        "min": 0.78,
+        "median": 0.84,
+        "p95": 0.99,
+        "max": 0.99,
+        "stdev": 0.06
+      },
+      "transferred_bytes": {
+        "n": 20,
+        "min": 320411,
+        "median": 320411.0,
+        "p95": 320411.0,
+        "max": 320411,
+        "stdev": 0.0
+      },
+      "content_encoding": [
+        "none"
+      ],
+      "error_count": 0
+    },
+    {
+      "endpoint": "GET /",
+      "accept_gzip": true,
+      "latency_ms": {
+        "n": 20,
+        "min": 0.72,
+        "median": 0.78,
+        "p95": 0.97,
+        "max": 0.99,
+        "stdev": 0.07
+      },
+      "transferred_bytes": {
+        "n": 20,
+        "min": 99303,
+        "median": 99303.0,
+        "p95": 99303.0,
+        "max": 99303,
+        "stdev": 0.0
+      },
+      "content_encoding": [
+        "gzip"
+      ],
+      "error_count": 0
+    },
+    {
+      "endpoint": "POST /runtime19",
+      "accept_gzip": true,
+      "latency_ms": {
+        "n": 12,
+        "min": 2.4,
+        "median": 2.61,
+        "p95": 2.83,
+        "max": 2.87,
+        "stdev": 0.13
+      },
+      "transferred_bytes": {
+        "n": 12,
+        "min": 4968,
+        "median": 4968.0,
+        "p95": 4968.0,
+        "max": 4968,
+        "stdev": 0.0
+      },
+      "content_encoding": [
+        "none"
+      ],
+      "error_count": 0
+    },
+    {
+      "endpoint": "POST /chat114",
+      "accept_gzip": true,
+      "latency_ms": {
+        "n": 20,
+        "min": 1.82,
+        "median": 1.9,
+        "p95": 2.2,
+        "max": 2.29,
+        "stdev": 0.12
+      },
+      "transferred_bytes": {
+        "n": 20,
+        "min": 95,
+        "median": 95.0,
+        "p95": 95.0,
+        "max": 95,
+        "stdev": 0.0
+      },
+      "content_encoding": [
+        "none"
+      ],
+      "error_count": 0
+    },
+    {
+      "endpoint": "POST /orchestrator16",
+      "accept_gzip": true,
+      "latency_ms": {
+        "n": 12,
+        "min": 1.02,
+        "median": 1.19,
+        "p95": 393.53,
+        "max": 872.81,
+        "stdev": 251.61
+      },
+      "transferred_bytes": {
+        "n": 12,
+        "min": 1564,
+        "median": 1564.0,
+        "p95": 1564.0,
+        "max": 1564,
+        "stdev": 0.0
+      },
+      "content_encoding": [
+        "none"
+      ],
+      "error_count": 0
+    },
+    {
+      "endpoint": "POST /orchestrator16",
+      "accept_gzip": true,
+      "latency_ms": {
+        "n": 12,
+        "min": 14.62,
+        "median": 15.13,
+        "p95": 961.73,
+        "max": 2117.64,
+        "stdev": 606.93
+      },
+      "transferred_bytes": {
+        "n": 12,
+        "min": 97315,
+        "median": 97317.0,
+        "p95": 97317.0,
+        "max": 97317,
+        "stdev": 0.67
+      },
+      "content_encoding": [
+        "none"
+      ],
+      "error_count": 0
+    }
+  ],
+  "ux_dom_prod_1440": {
+    "scroll_width": 1440,
+    "client_width": 1440,
+    "overflow_x": false,
+    "total_controls": 276,
+    "unlabeled_controls": 46,
+    "headings": [
+      "H1:研究筆記 4",
+      "H2:本主題最新統整",
+      "H2:跨主題研究資料庫",
+      "H2:配對實驗",
+      "H3:歷次實驗",
+      "H2:用量與來源",
+      "H3:OpenAI · Codex",
+      "H3:Google · Antigravity",
+      "H3:近七天 · 本機 CLI 嘗試次數",
+      "H3:本機使用紀錄",
+      "H2:研究任務",
+      "H3:中斷恢復",
+      "H2:研究導航",
+      "H3:研究記憶",
+      "H3:",
+      "H3:研究任務",
+      "H3:本階段討論",
+      "H2:研究中心",
+      "H3:任務與實驗",
+      "H2:研究問題☆複製",
+      "H2:Codex · 綜合結論☆複製",
+      "H2:專案驗收進度",
+      "H3:project: final_CC_intersection",
+      "H3:固定左轉成功率：階段目標 >= 75%（碰撞率 <= 25%",
+      "H3:連續無碰撞成功轉彎：階段穩定達 3 次，最終穩定達 5 次",
+      "H3:保留 DRQN 架構，並修正與完善 R2D2 架構訓練機制",
+      "H3:助教測試程式（test_model.py）相容性維持 PAS",
+      "H2:自主研究與實驗",
+      "H2:本輪研究進度",
+      "H3:最近完成 · 第 1 次",
+      "H3:適用範圍",
+      "H3:建議下一步 · 依驗證結果",
+      "H2:Projects",
+      "H2:Conversation",
+      "H2:Activity"
+    ],
+    "duplicate_ids": [],
+    "runtime19_visible": true,
+    "truncated_selects": [
+      {
+        "label": "授權模式",
+        "width": 192,
+        "options": 3
+      }
+    ]
+  },
+  "cold_nav_prod": {
+    "samples": 12,
+    "ttfb_ms": {
+      "n": 12,
+      "min": 2,
+      "median": 2.9,
+      "p95": 7.51,
+      "max": 8.5,
+      "stdev": 2.15
+    },
+    "fcp_ms": {
+      "n": 12,
+      "min": 104,
+      "median": 132.0,
+      "p95": 183.6,
+      "max": 232,
+      "stdev": 32.64
+    },
+    "dom_content_loaded_ms": {
+      "n": 12,
+      "min": 90.4,
+      "median": 105.85,
+      "p95": 153.68,
+      "max": 205.6,
+      "stdev": 30.56
+    },
+    "load_ms": {
+      "n": 12,
+      "min": 96.6,
+      "median": 115.1,
+      "p95": 162.18,
+      "max": 213,
+      "stdev": 30.57
+    },
+    "transfer_bytes": {
+      "n": 12,
+      "min": 99603,
+      "median": 99603.0,
+      "p95": 99603.0,
+      "max": 99603,
+      "stdev": 0.0
+    },
+    "decoded_bytes": {
+      "n": 12,
+      "min": 320411,
+      "median": 320411.0,
+      "p95": 320411.0,
+      "max": 320411,
+      "stdev": 0.0
+    },
+    "http_requests": {
+      "n": 12,
+      "min": 13,
+      "median": 13.0,
+      "p95": 14.45,
+      "max": 15,
+      "stdev": 0.62
+    },
+    "duplicate_requests": {
+      "n": 12,
+      "min": 3,
+      "median": 3.0,
+      "p95": 3.45,
+      "max": 4,
+      "stdev": 0.29
+    },
+    "js_heap_used_bytes": {
+      "n": 12,
+      "min": 2387922,
+      "median": 2388292.0,
+      "p95": 2418576.2,
+      "max": 2440574,
+      "stdev": 15190.52
+    },
+    "console_error_total": 0,
+    "page_error_total": 0
+  },
+  "warm_nav_prod": {
+    "samples": 12,
+    "ttfb_ms": {
+      "n": 12,
+      "min": 2.2,
+      "median": 3.4,
+      "p95": 5.19,
+      "max": 5.3,
+      "stdev": 0.99
+    },
+    "fcp_ms": {
+      "n": 12,
+      "min": 60,
+      "median": 70.0,
+      "p95": 99.4,
+      "max": 128,
+      "stdev": 17.68
+    },
+    "dom_content_loaded_ms": {
+      "n": 12,
+      "min": 47.3,
+      "median": 57.05,
+      "p95": 89.75,
+      "max": 117.8,
+      "stdev": 19.04
+    },
+    "load_ms": {
+      "n": 12,
+      "min": 53,
+      "median": 67.95,
+      "p95": 97.9,
+      "max": 124.3,
+      "stdev": 19.13
+    },
+    "transfer_bytes": {
+      "n": 12,
+      "min": 99603,
+      "median": 99603.0,
+      "p95": 99603.0,
+      "max": 99603,
+      "stdev": 0.0
+    },
+    "decoded_bytes": {
+      "n": 12,
+      "min": 320411,
+      "median": 320411.0,
+      "p95": 320411.0,
+      "max": 320411,
+      "stdev": 0.0
+    },
+    "http_requests": {
+      "n": 12,
+      "min": 13,
+      "median": 13.0,
+      "p95": 13.45,
+      "max": 14,
+      "stdev": 0.29
+    },
+    "duplicate_requests": {
+      "n": 12,
+      "min": 3,
+      "median": 3.0,
+      "p95": 3.0,
+      "max": 3,
+      "stdev": 0.0
+    },
+    "js_heap_used_bytes": {
+      "n": 12,
+      "min": 3060042,
+      "median": 7664299.5,
+      "p95": 12007151.75,
+      "max": 12231692,
+      "stdev": 3099959.76
+    },
+    "console_error_total": 0,
+    "page_error_total": 0
+  },
+  "ux_dom_iso_1440": {
+    "scroll_width": 1440,
+    "client_width": 1440,
+    "overflow_x": false,
+    "total_controls": 256,
+    "unlabeled_controls": 45,
+    "headings": [
+      "H1:研究筆記 01",
+      "H2:本主題最新統整",
+      "H2:跨主題研究資料庫",
+      "H2:配對實驗",
+      "H3:歷次實驗",
+      "H2:用量與來源",
+      "H3:OpenAI · Codex",
+      "H3:Google · Antigravity",
+      "H3:近七天 · 本機 CLI 嘗試次數",
+      "H3:本機使用紀錄",
+      "H2:研究任務",
+      "H3:中斷恢復",
+      "H2:研究導航",
+      "H3:研究記憶",
+      "H3:",
+      "H3:研究任務",
+      "H3:本階段討論",
+      "H2:研究中心",
+      "H3:任務與實驗",
+      "H2:專案驗收進度",
+      "H2:自主研究與實驗",
+      "H2:Projects",
+      "H2:Conversation",
+      "H2:Activity"
+    ],
+    "duplicate_ids": [],
+    "runtime19_visible": true,
+    "truncated_selects": [
+      {
+        "label": "授權模式",
+        "width": 192,
+        "options": 3
+      },
+      {
+        "label": "執行角色",
+        "width": 121,
+        "options": 4
+      },
+      {
+        "label": "執行後端",
+        "width": 121,
+        "options": 4
+      },
+      {
+        "label": "模型選擇",
+        "width": 121,
+        "options": 24
+      },
+      {
+        "label": "推理強度",
+        "width": 121,
+        "options": 7
+      },
+      {
+        "label": "協作模式",
+        "width": 121,
+        "options": 3
+      }
+    ]
+  },
+  "ux_dom_iso_tablet_768x1024": {
+    "scroll_width": 768,
+    "client_width": 768,
+    "overflow_x": false,
+    "total_controls": 256,
+    "unlabeled_controls": 45,
+    "headings": [
+      "H1:研究筆記 01",
+      "H2:本主題最新統整",
+      "H2:跨主題研究資料庫",
+      "H2:配對實驗",
+      "H3:歷次實驗",
+      "H2:用量與來源",
+      "H3:OpenAI · Codex",
+      "H3:Google · Antigravity",
+      "H3:近七天 · 本機 CLI 嘗試次數",
+      "H3:本機使用紀錄",
+      "H2:研究任務",
+      "H3:中斷恢復",
+      "H2:研究導航",
+      "H3:研究記憶",
+      "H3:",
+      "H3:研究任務",
+      "H3:本階段討論",
+      "H2:研究中心",
+      "H3:任務與實驗",
+      "H2:專案驗收進度",
+      "H2:自主研究與實驗",
+      "H2:Projects",
+      "H2:Conversation",
+      "H2:Activity"
+    ],
+    "duplicate_ids": [],
+    "runtime19_visible": true,
+    "truncated_selects": [
+      {
+        "label": "授權模式",
+        "width": 640,
+        "options": 3
+      },
+      {
+        "label": "執行角色",
+        "width": 129,
+        "options": 4
+      },
+      {
+        "label": "執行後端",
+        "width": 129,
+        "options": 4
+      },
+      {
+        "label": "模型選擇",
+        "width": 129,
+        "options": 24
+      },
+      {
+        "label": "推理強度",
+        "width": 129,
+        "options": 7
+      },
+      {
+        "label": "協作模式",
+        "width": 129,
+        "options": 3
+      }
+    ]
+  },
+  "ux_dom_iso_mobile_390x844": {
+    "scroll_width": 390,
+    "client_width": 390,
+    "overflow_x": false,
+    "total_controls": 256,
+    "unlabeled_controls": 45,
+    "headings": [
+      "H1:研究筆記 01",
+      "H2:本主題最新統整",
+      "H2:跨主題研究資料庫",
+      "H2:配對實驗",
+      "H3:歷次實驗",
+      "H2:用量與來源",
+      "H3:OpenAI · Codex",
+      "H3:Google · Antigravity",
+      "H3:近七天 · 本機 CLI 嘗試次數",
+      "H3:本機使用紀錄",
+      "H2:研究任務",
+      "H3:中斷恢復",
+      "H2:研究導航",
+      "H3:研究記憶",
+      "H3:",
+      "H3:研究任務",
+      "H3:本階段討論",
+      "H2:研究中心",
+      "H3:任務與實驗",
+      "H2:專案驗收進度",
+      "H2:自主研究與實驗",
+      "H2:Projects",
+      "H2:Conversation",
+      "H2:Activity"
+    ],
+    "duplicate_ids": [],
+    "runtime19_visible": true,
+    "truncated_selects": [
+      {
+        "label": "授權模式",
+        "width": 296,
+        "options": 3
+      },
+      {
+        "label": "執行角色",
+        "width": 156,
+        "options": 4
+      },
+      {
+        "label": "執行後端",
+        "width": 156,
+        "options": 4
+      },
+      {
+        "label": "模型選擇",
+        "width": 156,
+        "options": 24
+      },
+      {
+        "label": "推理強度",
+        "width": 156,
+        "options": 7
+      },
+      {
+        "label": "協作模式",
+        "width": 322,
+        "options": 3
+      }
+    ]
+  },
+  "memory_20_cycles_iso": {
+    "samples": 20,
+    "start_bytes": 3473638,
+    "end_bytes": 2798979,
+    "min_bytes": 2790771,
+    "max_bytes": 11538638,
+    "delta_bytes": -674659
+  },
+  "server_snapshot": {
+    "MainPID": "1567789",
+    "MemoryCurrent": "58093568",
+    "MemoryPeak": "241827840",
+    "CPUUsageNSec": "18370573000",
+    "ActiveState": "active",
+    "studio_sqlite_bytes": 24567808
+  }
+}

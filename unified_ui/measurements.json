@@ -1,0 +1,28 @@
+{
+  "preview_url": "http://127.0.0.1:18767/?runtime19=1",
+  "viewports": {
+    "desktop_1440x900": {
+      "overflow_x": false
+    },
+    "laptop_1280x720": {
+      "overflow_x": false
+    },
+    "tablet_768x1024": {
+      "overflow_x": false
+    },
+    "mobile_390x844": {
+      "overflow_x": false
+    }
+  },
+  "cold_fcp_ms": [
+    268,
+    180,
+    148,
+    132,
+    144
+  ],
+  "cold_fcp_median_ms": 148,
+  "activity_collapse_ok": true,
+  "console_errors": 0,
+  "duplicate_ids": []
+}

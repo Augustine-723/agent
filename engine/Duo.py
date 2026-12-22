@@ -4,10 +4,14 @@ try:
     import scheduler15
 except Exception:
     scheduler15=None
+try:
+    import orchestrator16
+except Exception:
+    orchestrator16=None
 import io, base64, json, webbrowser, threading, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PAGE=r"""<!doctype html><html lang="zh-Hant"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Duo · 研究室</title>
+PAGE=r"""<!doctype html><html lang="zh-Hant"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>DuoAI · Workspace</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e56a0'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-size='18' font-weight='700' fill='%23ffffff'%3ED%3C/text%3E%3C/svg%3E">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23146c53'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white'%3E%E2%97%88%3C/text%3E%3C/svg%3E"><link rel=stylesheet href="./math/katex.min.css"><script src="./math/katex.min.js" defer></script><style>
 pre,code{background:#e5eeed;color:#163c43;border-radius:6px;padding:2px 5px}pre{max-height:320px;overflow:auto;white-space:pre-wrap;padding:12px}input[type=checkbox]{width:auto}article div:empty{height:.65em}article h3{margin:8px 0}#lab{border-left:4px solid #197971}#meter{font-size:14px;color:#215f65}
 *{box-sizing:border-box}body{background:#f4f5f1;color:#192e32;font:16px/1.7 system-ui;margin:0}main{max-width:930px;margin:auto;padding:4vw}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #ccd5d2;padding-bottom:16px}strong{font-size:23px}small,summary{color:#466766}section,article,details{background:white;padding:20px;border-radius:17px;margin:15px 0;border:1px solid #dce2de}textarea,input,button,select{font:inherit;border:1px solid #ccd5d2;border-radius:10px;padding:9px;background:white;color:inherit}textarea{width:100%;resize:vertical;margin-bottom:10px}input{width:100%;margin:5px 0}button,summary{cursor:pointer}button:disabled{opacity:.45;cursor:default}#go{background:#125953;color:white;padding-inline:22px;margin-left:auto}article{white-space:pre-wrap;overflow-wrap:anywhere;border-left:5px solid #128370}article.g{border-color:#5269d4}article.s{background:#182f35;color:white}h2{margin:0 0 8px;font-size:16px}#status{color:#865023}h1{margin-bottom:0}label{flex:1;min-width:200px}
@@ -3716,7 +3720,7 @@ window.connectIntersection114=connectIntersection
 import gzip, hashlib
 UI_ROOT=pathlib.Path(__file__).resolve().parent
 PAGE=PAGE.replace('/* DUO114_CSS */',(UI_ROOT/'ui114.css').read_text(encoding='utf-8'))
-PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8'))
+PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8')+'\n'+(UI_ROOT/'ui19.js').read_text(encoding='utf-8'))
 PAGE_BYTES=PAGE.encode('utf-8')
 PAGE_GZIP=gzip.compress(PAGE_BYTES,compresslevel=6)
 PAGE_ETAG='"'+hashlib.sha256(PAGE_BYTES).hexdigest()[:16]+'"'
@@ -3732,11 +3736,16 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def send(self,n,obj):
         html=isinstance(obj,str)
-        payload=(obj if html else json.dumps(obj)).encode()
+        raw=(obj if html else json.dumps(obj)).encode()
+        use_gzip=(not html and len(raw)>1024 and 'gzip' in (self.headers.get('Accept-Encoding') or ''))
+        payload=gzip.compress(raw,compresslevel=5) if use_gzip else raw
         self.send_response(n)
         self.send_header('Content-Type',('text/html' if html else 'application/json')+'; charset=utf-8')
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Frame-Options','DENY')
+        if use_gzip:
+            self.send_header('Content-Encoding','gzip')
+            self.send_header('Vary','Accept-Encoding')
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
         try:self.wfile.write(payload)
@@ -3780,7 +3789,7 @@ class Handler(BaseHTTPRequestHandler):
         try:self.wfile.write(payload)
         except OSError:pass
     def do_GET(self):
-        if self._host_ok() and self.path=='/':return self._send_page()
+        if self._host_ok() and self.path.partition('?')[0]=='/':return self._send_page()
         if self._host_ok() and self.path=='/favicon.ico':
             self.send_response(204);self.send_header('Cache-Control','public, max-age=86400');self.end_headers();return
         if self._host_ok() and self.path.startswith('/math/'):
@@ -3845,7 +3854,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,dict(answer=answer))
             except ValueError as e:return self.send(400,dict(error=str(e)))
             except Exception:return self.send(400,dict(error='無法讀取 ZIP，請檢查格式與暫存空間'))
-        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
+        if self.path not in ('/personal','/chat-history','/chat114','/scheduler15','/orchestrator16','/runtime19','/dispatch15','/auth-check15','/health15','/takeover12','/workspace11','/agent9' ,'/studio','/usage','/retrieve','/stream','/archive','/pdf','/pair','/research','/run') or not self._origin_ok() or self.headers.get('Content-Type')!='application/json':
             return self.send(403,dict(error='來源不符'))
         try:
             size=int(self.headers['Content-Length'])
@@ -3893,6 +3902,13 @@ class Handler(BaseHTTPRequestHandler):
                 answer={'alerts':usage.auth_alerts(force=bool(payload.get('force')))}
             elif self.path=='/health15':
                 answer=system_health15(force=bool(payload.get('force')))
+            elif self.path=='/runtime19':
+                import runtime19
+                answer=runtime19.api(payload)
+            elif self.path=='/orchestrator16':
+                if orchestrator16 is None:
+                    raise ValueError('Research Orchestrator 模組未啟用')
+                answer=orchestrator16.api(payload)
             elif self.path=='/scheduler15':
                 if scheduler15 is None:
                     raise ValueError('排程模組未啟用')
@@ -4004,7 +4020,8 @@ def system_health15(force=False):
     try:
         if scheduler15 is not None:
             for item in scheduler15.list_schedules():
-                if item.get('enabled') and item.get('last_status')=='error':
+                last_st=(item.get('state') or {}).get('last_status') or item.get('last_status')
+                if item.get('enabled') and last_st=='error':
                     sched_errors+=1
                     name=str(item.get('name') or item.get('id') or '排程')[:24]
                     alerts.append({

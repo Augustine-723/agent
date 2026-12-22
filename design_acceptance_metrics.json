@@ -1,0 +1,21 @@
+{
+  "console_errors": [],
+  "page_errors": [],
+  "dup_ids": {},
+  "cmdk_ok": true,
+  "all_shells_ok": true,
+  "overflow_any": false,
+  "perf_idle": {
+    "samples": 10,
+    "cold_fcp_median_ms": 80.0,
+    "cold_fcp_p95_ms": 432,
+    "cold_fcp_max_ms": 432,
+    "cold_cls_max": 0,
+    "cold_dcl_median_ms": 92.3,
+    "warm_fcp_median_ms": 70.0,
+    "warm_fcp_p95_ms": 92,
+    "warm_fcp_max_ms": 92,
+    "warm_cls_max": 0,
+    "warm_dcl_median_ms": 42.2
+  }
+}

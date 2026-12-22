@@ -180,11 +180,13 @@ async function refresh114({strict=false}={}){
   if(strict)throw e
  }
 }
+
 async function flush114(topic){
  while(pendingTopic114(topic)){
   await refresh114({strict:true})
  }
 }
+
 async function start114(){
  if(!shared114)return
  const stored=parseStore114(cacheKey114,{})
@@ -217,8 +219,9 @@ async function start114(){
   else if(!book[current])selectTopic(Object.keys(book)[0])
  }
  const cycle=async()=>{
-  if(!document.hidden)await refresh114()
-  poll114=setTimeout(cycle,busyChat114()?850:3500)
+  const inConv=document.querySelector('main')?.dataset?.dwView==='conversation'
+  if(!document.hidden&&!inConv)await refresh114()
+  poll114=setTimeout(cycle,inConv?10000:busyChat114()?850:3500)
  }
  cycle()
  document.addEventListener('visibilitychange',()=>{
@@ -260,6 +263,7 @@ async function submitChat114(full=false){
   schedule114(350)
  }
 }
+
 async function removeShared114(id){
  await flush114(id)
  const result=await local('chat114',{action:'write',id,revision:revisions114[id]||0,body:null})
@@ -430,6 +434,396 @@ function initScheduler15(){
 
 
 
+function initOrchestrator16(){
+ if(!shared114||el('orchestrator16View'))return
+ const host=document.querySelector('.dw-legacy-outlet .workspace')||document.querySelector('.layout .workspace')||document.querySelector('main')
+ if(!host)return
+ const existingTabs=['talk','evidence','library','experiment','tasks','usage','studio','agent8']
+ const view=document.createElement('section')
+ view.id='orchestrator16View'
+ view.hidden=true
+ view.setAttribute('aria-label','AI Research OS 監控中心')
+ host.append(view)
+
+ const fmtTime=(ts)=>{
+  if(!ts)return '—'
+  const d=new Date(ts*1000)
+  return d.toLocaleTimeString('zh-TW',{hour12:false})
+ }
+ const fmtIdle=(s)=>{
+  if(s==null||!Number.isFinite(s))return '—'
+  if(s<60)return `${Math.round(s)}s 前`
+  if(s<3600)return `${Math.round(s/60)}m 前`
+  return `${(s/3600).toFixed(1)}h 前`
+ }
+ const toneOf=(status)=>{
+  if(status==='online'||status==='ok'||status==='completed'||status==='target_reached')return 'ok'
+  if(status==='degraded'||status==='warn'||status==='stagnation'||status==='regression')return 'warn'
+  if(status==='fault'||status==='error'||status==='blocked'||status==='failed')return 'error'
+  return ''
+ }
+
+ const mk=(tag,cls,text)=>{
+  const n=document.createElement(tag)
+  if(cls)n.className=cls
+  if(text!=null)n.textContent=text
+  return n
+ }
+ const badge=(text,tone='')=>{
+  const b=mk('span','orch16-badge',text)
+  if(tone)b.dataset.tone=tone
+  return b
+ }
+
+ const origGoTab=window.goTab
+ if(typeof origGoTab==='function'&&!window.__orch16WrappedGoTab){
+  window.__orch16WrappedGoTab=true
+  window.goTab=(id)=>{
+   if(id==='orchestrator16'){
+    for(const k of existingTabs){const node=el(k);if(node)node.hidden=true}
+    view.hidden=false
+    for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed','false')
+    load(false)
+    return
+   }
+   view.hidden=true
+   return origGoTab(id)
+  }
+ }
+ window.openOrchestrator16=()=>window.goTab?.('orchestrator16')
+
+ let lastData=null
+ let peerOnly=false
+ const render=(data)=>{
+  lastData=data
+  view.replaceChildren()
+  const proj=(data.projects||[])[0]||null
+  const hosts=data.hosts||[]
+  const queue=data.queue||[]
+  const locks=data.locks||[]
+  const events=data.events||[]
+  const decisions=data.decisions||[]
+  const hypotheses=data.hypotheses||[]
+  const wd=data.watchdog||{}
+  const quota=data.quota||{}
+  const adapters=(data.adapters||{}).adapters||[]
+  const modes=data.working_modes||[
+   {id:'discussion',zh:'討論',tab:'talk'},
+   {id:'research',zh:'研究',tab:'studio'},
+   {id:'engineering',zh:'工程',tab:'agent8'},
+   {id:'monitor',zh:'監控',tab:'orchestrator16'},
+   {id:'review',zh:'審查',tab:'evidence'},
+  ]
+
+  // Header + Actions
+  const head=mk('div','orch16-head')
+  const hl=mk('div','orch16-head-left')
+  const backBtn=mk('button','zen-back-btn15','← 返回對話')
+  backBtn.type='button';backBtn.onclick=()=>window.goTab?.('talk')
+  hl.append(backBtn,mk('h2','','AI Research OS · 研究監控'))
+  if(proj)hl.append(badge(proj.mode==='read_only'?'唯讀監控':'託管調度',proj.mode==='read_only'?'lock':'ok'))
+  const hr=mk('div','orch16-head-right')
+  const runWdBtn=mk('button','','立即巡檢')
+  runWdBtn.type='button'
+  runWdBtn.onclick=async()=>{
+   runWdBtn.disabled=true;runWdBtn.textContent='巡檢中…'
+   try{await local('orchestrator16',{action:'watchdog',sync_results:true,dispatch:false});await load(true)}
+   catch(e){statusLine.textContent=e.message||'巡檢失敗'}
+   finally{runWdBtn.disabled=false;runWdBtn.textContent='立即巡檢'}
+  }
+  const refBtn=mk('button','','重新整理')
+  refBtn.type='button';refBtn.onclick=()=>load(true)
+  hr.append(runWdBtn,refBtn)
+  head.append(hl,hr)
+  view.append(head)
+
+  // Layer 0: 5 Working Modes (additive switcher preserving all existing tabs)
+  const modeBar=mk('nav','orch16-modes')
+  modeBar.setAttribute('aria-label','工作模式')
+  for(const m of modes){
+   const mb=mk('button','orch16-mode-btn',m.zh?`${m.zh} (${m.label||m.id})`:m.id)
+   mb.type='button'
+   mb.setAttribute('aria-pressed',String(m.id==='monitor'))
+   mb.onclick=()=>window.goTab?.(m.tab||'talk')
+   modeBar.append(mb)
+  }
+  const peerRows=data.peer_review||[]
+  if(peerRows.length){
+   const peerButton=mk('button','orch16-mode-btn','自動互評 (Auto Peer Review)')
+   peerButton.type='button'
+   peerButton.setAttribute('aria-pressed',String(peerOnly))
+   peerButton.onclick=()=>{peerOnly=!peerOnly;render(data)}
+   modeBar.append(peerButton)
+  }
+  view.append(modeBar)
+
+  if(peerOnly&&peerRows.length){
+   const metrics=mk('div','orch16-hero')
+   const completed=peerRows.filter(row=>['GOAL_REACHED','BUDGET_EXHAUSTED'].includes(row.state))
+   const intervention=peerRows.filter(row=>row.paused||['BLOCKED_APPROVAL','QUOTA_PAUSED','RESOURCE_PAUSED','FAILED','RECOVERING'].includes(row.state))
+   for(const [label,value] of [['研究進度',`${completed.length} / ${peerRows.length}`],
+       ['目前研究階段',peerRows[0].state],['待使用者介入事項',String(intervention.length)]]){
+    const tile=mk('div','orch16-kpi')
+    tile.append(mk('div','orch16-kpi-label',label),mk('div','orch16-kpi-val',value))
+    metrics.append(tile)
+   }
+   view.append(metrics)
+   for(const row of peerRows){
+    const detail=mk('details','orch16-card')
+    detail.append(mk('summary','',`${row.project} · 第 ${row.iteration} 輪 · ${row.state}`))
+    if(row.reason)detail.append(mk('p','',row.reason))
+    if(row.best?.mean_mse!=null)detail.append(mk('p','',`最佳留出 MSE · ${row.best.mean_mse.toPrecision(5)}`))
+    const transcript=mk('button','','查看原討論')
+    transcript.type='button'
+    transcript.onclick=async()=>{
+     try{
+      await refresh114({strict:true})
+      window.goTab?.('talk')
+      selectTopic(row.project)
+     }catch(error){detail.append(mk('p','',error.message))}
+    }
+    detail.append(transcript)
+    const control=mk('button','',row.paused?'恢復後續工作':'暫停後續工作')
+    control.type='button'
+    control.onclick=async()=>{
+     try{await local('orchestrator16',{action:row.paused?'peer_resume':'peer_pause',project:row.project});await load(true)}
+     catch(error){detail.append(mk('p','',error.message))}
+    }
+    detail.append(control)
+    if(row.state==='BLOCKED_APPROVAL'&&row.task){
+     const approve=mk('button','','核准派發')
+     approve.type='button'
+     approve.onclick=async()=>{
+      try{await local('orchestrator16',{action:'peer_approve',project:row.project,task:row.task});await load(true)}
+      catch(error){detail.append(mk('p','',error.message))}
+     }
+     detail.append(approve)
+    }
+    if(row.decision)detail.append(mk('pre','',JSON.stringify(row.decision,null,2)))
+    if(row.prompt)detail.append(mk('pre','',row.prompt))
+    view.append(detail)
+   }
+   return
+  }
+
+  const statusLine=mk('small','orch16-mono',`最後更新 ${fmtTime(data.generated_at)} · Watchdog 每 ${wd.schedule?.interval_s||60}s 執行（零 LLM）`)
+  view.append(statusLine)
+
+  if(quota.all_exhausted){
+   view.append(mk('div','orch16-banner','⚠ 所有已啟用 LLM 額度已用盡：已保存研究狀態，本機 Watchdog 與已排程運算任務繼續執行。'))
+  }
+
+  // Layer 1: Attention-layered Hero — MAX 3 core KPIs
+  const hero=mk('div','orch16-hero')
+  // KPI 1: Best result vs Goal
+  const kpi1=mk('div','orch16-kpi')
+  const bestVal=proj?.best_result?.value
+  const targetVal=proj?.target_value??0.75
+  const pct=bestVal!=null?Math.max(0,Math.min(100,(bestVal/targetVal)*100)):0
+  const k1Top=mk('div','orch16-kpi-label',proj?.name||'研究目標')
+  k1Top.append(badge(proj?.last_eval?.verdict||'tracking',toneOf(proj?.last_eval?.verdict)))
+  kpi1.append(
+   k1Top,
+   mk('div','orch16-kpi-val',bestVal!=null?`${(bestVal*100).toFixed(1)}% / ${(targetVal*100).toFixed(0)}%`:'待收集'),
+   (()=>{const b=mk('div','orch16-bar');const i=mk('i');i.style.width=`${pct.toFixed(1)}%`;b.append(i);return b})(),
+   mk('div','orch16-kpi-sub',proj?.best_result?.source?`最佳來源：${proj.best_result.source}`:'尚無已收集結果')
+  )
+  // KPI 2: Dual-Host Health
+  const kpi2=mk('div','orch16-kpi')
+  const healthy=wd.healthy_hosts??0,totalH=wd.total_hosts??hosts.length
+  const k2Top=mk('div','orch16-kpi-label','運算主機與 Watchdog')
+  k2Top.append(badge(totalH&&healthy===totalH?'正常':healthy>0?'部分異常':'離線',totalH&&healthy===totalH?'ok':'warn'))
+  kpi2.append(
+   k2Top,
+   mk('div','orch16-kpi-val',`${healthy} / ${totalH} 在線`),
+   mk('div','orch16-kpi-sub',wd.schedule?.last_summary||'等待首次巡檢')
+  )
+  // KPI 3: Model Quota & Routing
+  const kpi3=mk('div','orch16-kpi')
+  const oRows=quota.snapshot?.o?.rows||[]
+  const gRows=quota.snapshot?.g?.rows||[]
+  const oMin=oRows.length?Math.min(...oRows.map(r=>r.left??100)):null
+  const gMin=gRows.length?Math.min(...gRows.filter(r=>(r.bucket||'').startsWith('gemini')).map(r=>r.left??100)):null
+  const k3Top=mk('div','orch16-kpi-label','模型額度與路由')
+  k3Top.append(badge(quota.recommended?`優先 ${quota.recommended.toUpperCase()}`:'本地模式',quota.all_exhausted?'warn':'ok'))
+  kpi3.append(
+   k3Top,
+   mk('div','orch16-kpi-val',`${oMin!=null?`O ${Math.round(oMin)}%`:'O —'} · ${gMin!=null?`G ${Math.round(gMin)}%`:'G —'}`),
+   mk('div','orch16-kpi-sub',quota.all_exhausted?'LLM 暫停 · 本機運算續跑':'一般任務單模型；重大決策才多模型討論')
+  )
+  const execution=data.execution_research||[]
+  if(execution.length){
+   const active=execution.filter(x=>!['COMPLETED','BLOCKED','STOPPED','WAIT_APPROVAL'].includes(x.phase))
+   const waiting=execution.filter(x=>['BLOCKED','WAIT_APPROVAL'].includes(x.phase)||x.waiting)
+   const completed=execution.filter(x=>x.phase==='COMPLETED')
+   const tile=(name,value,detail)=>{
+    const card=mk('div','orch16-kpi')
+    card.append(mk('div','orch16-kpi-label',name),mk('div','orch16-kpi-val',value),mk('div','orch16-kpi-sub',detail))
+    return card
+   }
+   hero.append(tile('Research Progress',String(completed.length),completed[0]?.project||'待收集'),
+    tile('Active Experiments',String(active.length),active[0]?.phase||'待派工'),
+    tile('Required Intervention',String(waiting.length),waiting[0]?.waiting||waiting[0]?.phase||'無'))
+   const timeline=mk('details','orch16-card')
+   timeline.append(mk('summary','','研究執行時間線'))
+   const rows=mk('ul','')
+   for(const row of execution)
+    rows.append(mk('li','',[row.project,`第 ${row.round} 輪`,row.phase,row.mean_mse!=null?`MSE ${row.mean_mse.toFixed(4)}`:null,row.promotion,row.version?.slice(0,8),[row.engineer,row.reviewer].filter(Boolean).join(' → '),row.failure||row.waiting].filter(Boolean).join(' · ')))
+   timeline.append(rows)
+   view.append(hero,timeline)
+  }else{
+   hero.append(kpi1,kpi2,kpi3)
+   view.append(hero)
+  }
+
+  // Layer 2: Host A / Host B Real-Time Cards
+  const hostGrid=mk('div','orch16-grid2')
+  for(const h of hosts){
+   const s=h.snapshot||{}
+   const card=mk('div','orch16-card')
+   const top=mk('div','orch16-card-top')
+   top.append(mk('strong','',h.label),badge(`${h.status} · ${h.fault_class}`,toneOf(h.fault_class==='ok'?h.status:h.fault_class)))
+   card.append(top)
+   const g=(s.gpu?.devices||[])[0]
+   const metrics=mk('div','orch16-metrics')
+   const addM=(k,v)=>{const d=mk('div');d.append(mk('span','',k+' '),document.createTextNode(v));metrics.append(d)}
+   addM('傳輸',`${h.transport}${s.latency_ms!=null?` (${Math.round(s.latency_ms)}ms)`:''}`)
+   addM('CPU',s.loadavg?`${s.loadavg[0]} / ${s.cpu_cores||'?'} cores`:'—')
+   addM('RAM',s.ram?`${s.ram.used_gb}/${s.ram.total_gb} GB (${s.ram.used_pct}%)`:'—')
+   addM('Disk',s.disk?`剩 ${s.disk.free_gb} GB (${s.disk.used_pct}%)`:'—')
+   addM('GPU',g?`${g.name.replace('NVIDIA GeForce ','')} ${g.util_pct}%`:(s.gpu?.error||'無 GPU'))
+   addM('VRAM/溫度',g?`${g.mem_used_mib}/${g.mem_total_mib} MiB · ${g.temp_c}°C`:'—')
+   card.append(metrics)
+   const tmux=(s.tmux_sessions||[]).join(', ')||'無'
+   card.append(mk('div','orch16-mono',`tmux: ${tmux}`))
+   const lg=(s.logs||[])[0]
+   if(lg)card.append(mk('div','orch16-mono',`Log 心跳: ${lg.name} (${fmtIdle(lg.idle_s)}) — ${lg.tail||''}`))
+   if(h.consecutive_failures>0)card.append(mk('div','orch16-mono',`連續失敗重試：${h.consecutive_failures}`))
+   hostGrid.append(card)
+  }
+  if(!hosts.length)hostGrid.append(mk('p','orch16-empty','尚無註冊主機，請執行 duoctl.py orch-bootstrap。'))
+  view.append(hostGrid)
+
+  const coordination=data.worker_coordination||{}
+  const dispatch=data.agent_dispatch||[]
+  if(coordination.hosts?.length||coordination.tasks?.length||dispatch.length){
+   const workerPanel=mk('details','orch16-card')
+   workerPanel.append(mk('summary','','運算節點、任務所有權與下一步'))
+   const rows=mk('ul','')
+   for(const h of coordination.hosts||[])
+    rows.append(mk('li','',`${h.id} · ${h.state} · ${h.reason}`))
+   for(const task of coordination.tasks||[])
+    rows.append(mk('li','',[`${task.project}/${task.id}`,task.owner,task.state,task.host,task.reason].filter(Boolean).join(' · ')))
+   for(const decision of (coordination.events||[]).filter(e=>e.kind==='decide').slice(0,5))
+    rows.append(mk('li','',`${decision.project}/${decision.task} · 待審閱實驗證據`))
+   for(const task of dispatch)
+    rows.append(mk('li','',[`${task.project_id} · 第 ${task.round} 輪`,task.owner,task.agent_id,task.state,task.approval_state,task.reason].filter(Boolean).join(' · ')))
+   workerPanel.append(rows)
+   view.append(workerPanel)
+  }
+
+
+  // Progressive Fold 1: Running Tasks & Research Backlog
+  const qFold=mk('details','orch16-fold')
+  qFold.open=true
+  qFold.append(mk('summary','',`執行中任務與 Research Backlog（${queue.length}）`))
+  const qBody=mk('div','orch16-fold-body')
+  if(!queue.length)qBody.append(mk('p','orch16-empty','目前無任務。'))
+  for(const t of queue.slice(0,20)){
+   const row=mk('div','orch16-row')
+   const main=mk('div','orch16-row-main')
+   main.append(mk('strong','',t.title))
+   const sr=t.result_summary?.success_rate
+   const meta=[`id=${t.id}`,`優先 ${t.priority}`,`所有權 ${t.owner}`,t.host_id||'']
+   if(sr!=null)meta.push(`success_rate=${(sr*100).toFixed(1)}%`)
+   if(t.depends_on?.length)meta.push(`依賴 ${t.depends_on.join(',')}`)
+   if(t.checkpoint_path)meta.push(`ckpt 已記錄`)
+   main.append(mk('span','orch16-mono',meta.filter(Boolean).join(' · ')))
+   row.append(main,badge(t.status,toneOf(t.status)))
+   qBody.append(row)
+  }
+  qFold.append(qBody);view.append(qFold)
+
+  // Progressive Fold 2: Single-Owner Locks & Research Loop
+  const lFold=mk('details','orch16-fold')
+  lFold.append(mk('summary','',`單一所有權鎖（${locks.length}）與研究循環假設（${hypotheses.length}）`))
+  const lBody=mk('div','orch16-fold-body')
+  for(const lk of locks){
+   const row=mk('div','orch16-row')
+   const main=mk('div','orch16-row-main')
+   main.append(mk('strong','',lk.lock_key),mk('span','orch16-mono',`${lk.owner_kind}:${lk.owner_id} — ${lk.note||''}`))
+   row.append(main,badge('LOCKED','lock'))
+   lBody.append(row)
+  }
+  for(const hyp of hypotheses){
+   const row=mk('div','orch16-row')
+   const main=mk('div','orch16-row-main')
+   main.append(mk('strong','',`[L${hyp.complexity_level}] ${hyp.statement}`),mk('span','orch16-mono',`階段：${hyp.stage} · ${hyp.evidence_summary||'尚無證據'}`))
+   row.append(main,badge(hyp.status,'ok'))
+   lBody.append(row)
+  }
+  if(!locks.length&&!hypotheses.length)lBody.append(mk('p','orch16-empty','尚無資源鎖或研究假設。'))
+  lFold.append(lBody);view.append(lFold)
+
+  // Progressive Fold 3: External Agent Adapters
+  const aFold=mk('details','orch16-fold')
+  aFold.append(mk('summary','',`外部 Agent 介面與官方 CLI 能力（${adapters.length||'點擊查詢'}）`))
+  const aBody=mk('div','orch16-fold-body')
+  if(!adapters.length){
+   const probeBtn=mk('button','','偵測官方 CLI 介面')
+   probeBtn.type='button'
+   probeBtn.onclick=async()=>{
+    probeBtn.disabled=true;probeBtn.textContent='偵測中…'
+    try{const res=await local('orchestrator16',{action:'adapters',force:true});render({...lastData,adapters:res})}
+    catch(e){statusLine.textContent=e.message||'偵測失敗'}
+   }
+   aBody.append(mk('p','orch16-empty','不假設直接控制 Antigravity GUI；僅透過官方 CLI 與唯讀檔案協作。'),probeBtn)
+  }else{
+   aBody.append(mk('p','orch16-empty',data.adapters.gui_control_policy||''))
+   for(const a of adapters){
+    const row=mk('div','orch16-row')
+    const main=mk('div','orch16-row-main')
+    main.append(mk('strong','',`${a.label} ${a.version?`(${a.version})`:''}`))
+    const caps=[a.non_interactive?'非互動':'',a.structured_output?'JSON Schema':'',a.session_resume?'續跑':'',a.quota_api?'額度 API':'','GUI直控:否'].filter(Boolean).join(' · ')
+    main.append(mk('span','orch16-mono',`${a.note||''} | ${caps}`))
+    row.append(main,badge(a.authenticated?'已登入':a.installed?'未登入':'未安裝',a.authenticated?'ok':'warn'))
+    aBody.append(row)
+   }
+  }
+  aFold.append(aBody);view.append(aFold)
+
+  // Progressive Fold 4: Anomalies & Research Decision History
+  const eFold=mk('details','orch16-fold')
+  eFold.append(mk('summary','',`異常紀錄與研究決策歷史（${events.length+decisions.length}）`))
+  const eBody=mk('div','orch16-fold-body')
+  for(const d of decisions.slice(0,10)){
+   const row=mk('div','orch16-row')
+   const main=mk('div','orch16-row-main')
+   main.append(mk('strong','',`[決策 · ${d.verdict}] ${d.summary}`),mk('span','orch16-mono',`${fmtTime(d.created)} · 狀態 ${d.status}${d.studio_job_id?` · 討論 Job ${d.studio_job_id.slice(0,8)}`:''}`))
+   row.append(main,badge(d.verdict,toneOf(d.verdict)))
+   eBody.append(row)
+  }
+  for(const ev of events.slice(0,15)){
+   const row=mk('div','orch16-row')
+   const main=mk('div','orch16-row-main')
+   main.append(document.createTextNode(ev.message),mk('span','orch16-mono',`${fmtTime(ev.created)} · ${ev.kind}${ev.fault_class?` · ${ev.fault_class}`:''}`))
+   row.append(main,badge(ev.severity,toneOf(ev.severity)))
+   eBody.append(row)
+  }
+  if(!events.length&&!decisions.length)eBody.append(mk('p','orch16-empty','尚無異常或決策紀錄。'))
+  eFold.append(eBody);view.append(eFold)
+ }
+
+ const load=async(includeAdapters=false)=>{
+  try{
+   const res=await local('orchestrator16',{action:'dashboard',include_quota:true,include_adapters:includeAdapters})
+   render(res)
+  }catch(e){
+   view.replaceChildren(mk('p','orch16-empty',`無法載入 Research Orchestrator：${e.message||e}`))
+  }
+ }
+}
+
 function initZenAgent15(){
  const root=document.documentElement
  root.classList.add('zen15')
@@ -513,6 +907,7 @@ function initZenAgent15(){
    b.onclick=()=>{fn();setDrawer(false)}
    quick.append(b)
   }
+  addQuick('研究監控',()=>{window.openOrchestrator16?.()})
   addQuick('模型用量',()=>{goTab?.('usage')})
   addQuick('背景工作',()=>{goTab?.('studio')})
   addQuick('電腦畫面',()=>{
@@ -792,6 +1187,7 @@ function initZenAgent15(){
 autoGrowQuestion15()
 initScheduler15()
 initZenAgent15()
+initOrchestrator16()
 
 if(shared114)start114()
 else syncMessage114('瀏覽器本機模式')

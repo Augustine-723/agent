@@ -1,0 +1,94 @@
+{
+  "shell_integration": {
+    "conversation": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=conversation",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "talk": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=talk",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "agent8": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=agent8",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "studio": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=studio",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "evidence": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=evidence",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "library": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=library",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "experiment": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=experiment",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "orchestrator16": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=orchestrator16",
+      "duplicate_ids": [],
+      "overflow_x": false
+    },
+    "usage": {
+      "shell_visible": true,
+      "rail_visible": true,
+      "activity_visible": true,
+      "hash": "#view=usage",
+      "duplicate_ids": [],
+      "overflow_x": false
+    }
+  },
+  "viewports": {
+    "desktop_1440x900": {
+      "overflow_x": false
+    },
+    "laptop_1280x720": {
+      "overflow_x": false
+    },
+    "tablet_768x1024": {
+      "overflow_x": false
+    },
+    "mobile_390x844": {
+      "overflow_x": false
+    }
+  },
+  "history_ok": true,
+  "cold_fcp_median_ms": 168,
+  "reload_preserves_view_in_shell": true,
+  "console_errors": 0
+}

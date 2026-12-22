@@ -1,0 +1,382 @@
+{
+  "project": "sandbox-regression",
+  "transport": "local tmux, offline Docker CPU",
+  "trials": [
+    {
+      "task": "e7d98613183c407fa24bb2e71e52416a",
+      "round": 0,
+      "phase": "COMPLETED",
+      "method": "baseline",
+      "version": "bb29e9a42121636f3a3875259553e1d7c17b272e",
+      "checkpoint_receipt": {
+        "path": "receipt.json",
+        "sha256": "0815fd1d9c7687a249ba06354a59c3980bd14c2969ba429e440322c8d00eec12",
+        "bytes": 692
+      },
+      "training_seeds": [
+        24,
+        42
+      ],
+      "validation_seeds": [
+        85,
+        103
+      ],
+      "runtime": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "metrics": {
+        "mean_mse": 1.3731434604596822,
+        "paired": [
+          {
+            "train_seed": 24,
+            "validation_seed": 85,
+            "mse": 1.2301341858259465
+          },
+          {
+            "train_seed": 24,
+            "validation_seed": 103,
+            "mse": 1.1751817849218131
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 85,
+            "mse": 1.6104554411099399
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 103,
+            "mse": 1.4768024299810296
+          }
+        ]
+      },
+      "engineer": null,
+      "reviewer": null,
+      "review_verdict": null,
+      "promotion": "reference",
+      "prior_agent_failures": 0
+    },
+    {
+      "task": "632e0a11619f41a59e0c38dfe2269a62",
+      "round": 1,
+      "phase": "COMPLETED",
+      "method": "single_factor",
+      "version": "2605367f5f930b510dd1bf9f24154a72d09abce4",
+      "checkpoint_receipt": {
+        "path": "receipt.json",
+        "sha256": "f95aaa746f741181395d018127732ffcc4be051e5a82698e3289a9934dc36b30",
+        "bytes": 697
+      },
+      "training_seeds": [
+        24,
+        42
+      ],
+      "validation_seeds": [
+        85,
+        103
+      ],
+      "runtime": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "metrics": {
+        "mean_mse": 0.05019469994013255,
+        "paired": [
+          {
+            "train_seed": 24,
+            "validation_seed": 85,
+            "mse": 0.020243976804931268
+          },
+          {
+            "train_seed": 24,
+            "validation_seed": 103,
+            "mse": 0.019189652625054458
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 85,
+            "mse": 0.08372200811576759
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 103,
+            "mse": 0.07762316221477689
+          }
+        ]
+      },
+      "engineer": {
+        "agent": "codex",
+        "session": "01a291bf-a5c6-7130-83e7-a04638ffb8f1",
+        "exit_code": 0
+      },
+      "reviewer": {
+        "agent": "agy",
+        "session": "93138750-f3c5-4ffb-9aae-726d23bfefb1",
+        "exit_code": 0
+      },
+      "review_verdict": null,
+      "promotion": "promoted",
+      "prior_agent_failures": 0
+    },
+    {
+      "task": "7e76f55af83d44679f0d7c6a8e49ca83",
+      "round": 2,
+      "phase": "COMPLETED",
+      "method": "multi_factor",
+      "version": "96db31f400651ae58c2f1b15738b035150a773bb",
+      "checkpoint_receipt": {
+        "path": "receipt.json",
+        "sha256": "e504d2ce5865e9e8356b1f60471d63317d1fc58f19777e503751dca9d8ffc18b",
+        "bytes": 703
+      },
+      "training_seeds": [
+        24,
+        42
+      ],
+      "validation_seeds": [
+        85,
+        103
+      ],
+      "runtime": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "metrics": {
+        "mean_mse": 0.0026097535819173813,
+        "paired": [
+          {
+            "train_seed": 24,
+            "validation_seed": 85,
+            "mse": 0.0029927942733089055
+          },
+          {
+            "train_seed": 24,
+            "validation_seed": 103,
+            "mse": 0.00223244573970542
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 85,
+            "mse": 0.002978622954715047
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 103,
+            "mse": 0.0022351513599401522
+          }
+        ]
+      },
+      "engineer": {
+        "agent": "codex",
+        "session": "01a291c1-a12c-7db0-bb5b-f0ecc97a993c",
+        "exit_code": 0
+      },
+      "reviewer": {
+        "agent": "agy",
+        "session": "90e70d39-10bb-425a-95ae-f48fe730d976",
+        "exit_code": 0
+      },
+      "review_verdict": "promote",
+      "promotion": "promoted",
+      "prior_agent_failures": 2
+    },
+    {
+      "task": "6e92b092289547888878a0c465214217",
+      "round": 3,
+      "phase": "COMPLETED",
+      "method": "ablation",
+      "version": "1f2e3215f467b7505f23374729499fbf131c246a",
+      "checkpoint_receipt": {
+        "path": "receipt.json",
+        "sha256": "fc63f1f6464d48251d35d43c192f98450a1e69c5a375b2dea9ea037388cde94a",
+        "bytes": 700
+      },
+      "training_seeds": [
+        24,
+        42
+      ],
+      "validation_seeds": [
+        85,
+        103
+      ],
+      "runtime": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "metrics": {
+        "mean_mse": 0.007305153734164234,
+        "paired": [
+          {
+            "train_seed": 24,
+            "validation_seed": 85,
+            "mse": 0.0045569192811012295
+          },
+          {
+            "train_seed": 24,
+            "validation_seed": 103,
+            "mse": 0.003746744057221907
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 85,
+            "mse": 0.010943673693183801
+          },
+          {
+            "train_seed": 42,
+            "validation_seed": 103,
+            "mse": 0.009973277905149997
+          }
+        ]
+      },
+      "engineer": {
+        "agent": "codex",
+        "session": "01a291c7-c261-7873-aa31-03954aeb5006",
+        "exit_code": 0
+      },
+      "reviewer": {
+        "agent": "agy",
+        "session": "bca637ee-10f1-42ec-b872-f9b6e348cb97",
+        "exit_code": 0
+      },
+      "review_verdict": "hold",
+      "promotion": "retained as evidence",
+      "prior_agent_failures": 0
+    }
+  ],
+  "decisions": [
+    {
+      "task": "e7d98613183c407fa24bb2e71e52416a",
+      "next": "review experiment evidence"
+    },
+    {
+      "task": "e7d98613183c407fa24bb2e71e52416a",
+      "result": {
+        "commit": "bb29e9a42121636f3a3875259553e1d7c17b272e",
+        "runtime": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "checkpoint": [
+          [
+            1.0606531693115688,
+            -1.4678137347759213,
+            0.3669315698413643
+          ],
+          [
+            0.8803565874678498,
+            -1.1601113811182393,
+            0.7497748174858047
+          ]
+        ],
+        "metrics": {
+          "mean_mse": 1.3731434604596822,
+          "paired": [
+            {
+              "train_seed": 24,
+              "validation_seed": 85,
+              "mse": 1.2301341858259465
+            },
+            {
+              "train_seed": 24,
+              "validation_seed": 103,
+              "mse": 1.1751817849218131
+            },
+            {
+              "train_seed": 42,
+              "validation_seed": 85,
+              "mse": 1.6104554411099399
+            },
+            {
+              "train_seed": 42,
+              "validation_seed": 103,
+              "mse": 1.4768024299810296
+            }
+          ]
+        },
+        "training_seeds": [
+          24,
+          42
+        ],
+        "validation_seeds": [
+          85,
+          103
+        ]
+      },
+      "artifact": {
+        "path": "receipt.json",
+        "sha256": "0815fd1d9c7687a249ba06354a59c3980bd14c2969ba429e440322c8d00eec12",
+        "bytes": 692
+      }
+    },
+    {
+      "task": "e7d98613183c407fa24bb2e71e52416a",
+      "decision": {
+        "next": "632e0a11619f41a59e0c38dfe2269a62",
+        "method": "single_factor",
+        "phase": "ENGINEER"
+      },
+      "promotion": "reference"
+    },
+    {
+      "task": "632e0a11619f41a59e0c38dfe2269a62",
+      "next": "review experiment evidence"
+    },
+    {
+      "task": "632e0a11619f41a59e0c38dfe2269a62",
+      "review": {
+        "finding": "### Implementation Review\n- `fit(xs, ys, seed, steps)` correctly implements deterministic full-batch gradient descent on MSE for 2-feature linear regression (`a*x + b*y + bias`), with exact gradient scaling `2.0 * learning_rate / len(samples)` and basic input validation (`zip(..., strict=True)`, non-empty data, `steps >= 0`).\n- Limitations: hardcodes 2 input features via `(x, y)` unpacking; ignores `seed`; lacks non-finite/divergence guards for fixed `learning_rate = 0.10` (stability requires `lr < 1 / lambda_max((1/N) X^T X)`); and omits training MSE / final gradient-norm diagnostics.\n- The checkpoints (`[1.9273, -2.7964, 0.6679]` for `train_seed=24` vs. `[1.7983, -2.5685, 0.7582]` for `train_seed=42`) diverge notably in magnitude, consistent with incomplete convergence within the fixed step budget\u2014especially on `train_seed=42`.\n\n### Held-Out Paired MSE Analysis\n- Mean held-out MSE dropped from `1.3731434604596822` (baseline `bb29e9a4`) to `0.05019469994013255` (candidate `2605367f`), a `-1.322949` (`-96.34%`, `27.36x` lower) reduction. Both reported means match the exact arithmetic means of their 4 paired evaluations.\n- Every pair improved dramatically:\n  - `(24, 85)`: `1.230134 -> 0.020244` (`-1.209890`, `-98.35%`)\n  - `(24, 103)`: `1.175182 -> 0.019190` (`-1.155992`, `-98.37%`)\n  - `(42, 85)`: `1.610455 -> 0.083722` (`-1.526733`, `-94.80%`)\n  - `(42, 103)`: `1.476802 -> 0.077623` (`-1.399179`, `-94.74%`)\n- `train_seed=42` has `4.09x` higher mean validation MSE than `train_seed=24` (`0.080673` vs. `0.019717`), up from `1.28x` in baseline (`1.543629` vs. `1.202658`), indicating sensitivity to training-split conditioning or convergence speed.\n\n### Confounds & Improvements\n- **Confounds**:\n  1. *Unverified single-factor isolation*: Baseline source code (`bb29e9a4`) is omitted and the finding explicitly notes baseline initialization was unspecified (replaced with zero initialization and unused `seed`). Initialization, gradient scaling (`2/N`), or update rule differences could confound causal attribution to `lr: 0.05 -> 0.10`.\n  2. *Small effective sample size*: The 4 paired cells come from only 2 independent trained models (`train_seed=24, 42`), insufficient to rule out divergence or high variance on other training splits.\n  3. *Missing diagnostics & metadata*: `steps`, dataset size, feature scaling/conditioning, training MSE, and final gradient norms are unreported, leaving optimization error unseparated from irreducible noise.\n- **Improvements**: Deconfound against the exact baseline (`lr=0.05` on `2605367f`); replace fixed LR with exact quadratic line search, Conjugate Gradient (exact in <=3 steps for 3 parameters while respecting `steps`), or feature standardization; generalize beyond 2 features; add divergence/non-finite checks and log training MSE and gradient norms.\n\n### Promotion Decision\n- **Promote (conditionally) as the new incumbent baseline, with an attribution caveat.**\n- The uniform `96.34%` held-out MSE reduction across all 4 paired splits with a clean, deterministic, exact batch-GD implementation justifies replacing the `1.373` baseline\u2014provided a quick check confirms `bb29e9a4` did not require >2 features or `seed`-dependent behavior. However, do not treat this run as a cleanly isolated single-factor proof of `lr: 0.05 -> 0.10` until `lr=0.05` is re-evaluated on the identical `2605367f` codebase.",
+        "next_step": "Run a single-factor controlled experiment pinned to commit `2605367f` (identical zero initialization, data parsing, and fixed `steps`):\n1. **Control (incumbent)**: Fixed `learning_rate = 0.10`.\n2. **Deconfounding ablation arm**: Fixed `learning_rate = 0.05` on the exact same codebase to isolate the true learning-rate effect from any baseline initialization/implementation differences.\n3. **Primary treatment arm**: Replace only the fixed scalar step size with exact quadratic steepest-descent line search (`eta_t = ||g_t||^2 / (g_t^T H g_t)` using the batch MSE Hessian `H = (2/N) X^T X`, with zero-gradient early exit)\u2014or, if restricting strictly to fixed-scalar GD, test `learning_rate = 0.20` with a non-finite/divergence guard\u2014to test whether the remaining `0.0502` MSE and `4.09x` `train_seed=42` gap are residual optimization error.\n4. **Evaluation & criteria**: Keep the original 4 `(train_seed, validation_seed)` pairs (`{24, 42} x {85, 103}`) as a paired subset and expand to at least 10 training seeds x 5 validation seeds (50 pairs), logging held-out MSE, training MSE, final `||grad||_2`, and Hessian condition number. Promote the treatment if it lowers paired mean held-out MSE across the expanded suite with zero divergences/regressions; if final `||grad||_2` approaches zero and validation MSE floors out, conclude optimization error is exhausted and pivot to modeling/regularization."
+      },
+      "reviewer": {
+        "agent": "agy",
+        "session": "93138750-f3c5-4ffb-9aae-726d23bfefb1",
+        "exit_code": 0
+      },
+      "waiting": ""
+    },
+    {
+      "task": "632e0a11619f41a59e0c38dfe2269a62",
+      "decision": {
+        "next": "7e76f55af83d44679f0d7c6a8e49ca83",
+        "method": "multi_factor",
+        "phase": "ENGINEER"
+      },
+      "promotion": "promoted"
+    },
+    {
+      "task": "7e76f55af83d44679f0d7c6a8e49ca83",
+      "next": "review experiment evidence"
+    },
+    {
+      "task": "7e76f55af83d44679f0d7c6a8e49ca83",
+      "review": {
+        "finding": "Implementation: `fit` standardizes both features from training data only (no leakage), guards constant features via `or 1.0`, back-transforms weights exactly, and sets `lr=0.5/(1+|corr|)=1/lambda_max(H)`. This guarantees stable, non-oscillatory GD even at `|corr|=1`, fixing `single_factor`'s fixed-LR divergence risk. Remaining gaps: no `NaN`/`Inf` checks, extreme-scale overflow/underflow risk, unused `seed`, hardcoded 2 features, and slower convergence as `|corr|->1` (contraction `2|corr|/(1+|corr|)`). Held-out results: Mean MSE fell 94.8% vs `single_factor` (0.05019 to 0.00261, 19.2x) and 99.8% vs `baseline` (1.37314), improving all 4 pairs (6.8x-34.7x) and collapsing train-seed variance (0.00299 vs 0.00298 on val 85; 0.002232 vs 0.002235 on val 103) with checkpoints aligned near [2.003, -2.99, 0.708]. Confounds: Standardization and adaptive LR changed together on only 2x2 crossed seeds without an OLS reference or step-count readout. Verdict promote: the coupled changes are mathematically sound, strictly safer, and deliver a large, uniform held-out gain.",
+        "next_step": "Run a controlled 2x2 factorial ablation on an expanded paired seed grid (e.g., >=10 train x validation pairs) alongside an exact closed-form OLS floor check to see whether 0.00261 is already noise-limited. Hold `steps` and data splits fixed while comparing: (1) raw features + fixed `lr=0.10` (`single_factor`), (2) standardized features + fixed `lr=0.10` (isolates preprocessing), (3) raw features + `lr=1/lambda_max(H_raw)` (isolates curvature step size), and (4) promoted standardized + `lr=0.5/(1+|corr|)`. Also sweep smaller `steps` budgets and high-collinearity/ill-scaled stress tests (`|corr|>=0.95`, skewed feature scales, constant features). If a meaningful gap to OLS persists under tight `steps` or high `|corr|`, next test a single-factor change on the promoted code: Gram-Schmidt whitening/orthogonalization of the two standardized features (or Nesterov/Polyak momentum) plus `math.isfinite` input validation.",
+        "verdict": "promote"
+      },
+      "reviewer": {
+        "agent": "agy",
+        "session": "90e70d39-10bb-425a-95ae-f48fe730d976",
+        "exit_code": 0
+      },
+      "waiting": ""
+    },
+    {
+      "task": "7e76f55af83d44679f0d7c6a8e49ca83",
+      "decision": {
+        "next": "6e92b092289547888878a0c465214217",
+        "method": "ablation",
+        "phase": "ENGINEER"
+      },
+      "promotion": "promoted"
+    },
+    {
+      "task": "6e92b092289547888878a0c465214217",
+      "next": "review experiment evidence"
+    },
+    {
+      "task": "6e92b092289547888878a0c465214217",
+      "review": {
+        "finding": "Clean single-factor ablation of `96db31f4`: `1f2e3215` keeps training-only standardization, `or 1.0` zero-variance guard, zero init, full-batch MSE GD, and exact back-transform, replacing only `lr=0.5/(1+|r|)` with fixed `lr=0.05`. Held-out mean MSE regressed from 0.002610 to 0.007305 (+179.9%, 2.80x worse), degrading all 4/4 pairs (+52%, +68%, +267%, +346%) and reviving train-seed variance (`seed=42` ~2.5x worse than `24`, with under-converged checkpoints). Compared to `baseline` (1.373143), standardization delivers 99.5% of the gain, while adaptive LR cuts remaining MSE by 64.3%. Do not promote (`hold`). Confounds/gaps: (1) tiny 2x2 seed grid; (2) missing `steps`, `|r|`, and OLS floor obscure whether 0.002610 is noise-limited; (3) comparing 0.05 vs `0.5/(1+|r|) in [0.25,0.5]` conflates 5-10x LR magnitude reduction with removing adaptivity (fixed `lr=0.25` is always `<=1/lambda_max(H)`); (4) theoretically, fixed `lr=0.5` (guarded near `|r|=1`) has tighter spectral radius (`|r|` vs `2|r|/(1+|r|)`); (5) shared gaps: no `NaN`/`Inf` checks, overflow risk, unused `seed`, hardcoded 2 features.",
+        "next_step": "Pin to reference `96db31f4` (identical standardization, zero init, `steps`, and back-transform) on an expanded paired seed grid (>=10 train x >=10 validation seeds, including high-`|r|` and small-`steps` slices) and log per-split `|r|`, `steps`, and exact closed-form OLS validation MSE to establish the noise floor. Run a 4-arm controlled comparison: (1) incumbent `lr=0.5/(1+|r|)`; (2) fixed `lr=0.25` (universally monotone `<=1/lambda_max(H)` across all `|r|<=1`) to deconfound step-size scale from correlation adaptivity; (3) optimal fixed `lr=0.5` (damped when `|r|->1`, minimizing spectral radius to `|r|` vs `2|r|/(1+|r|)`); and (4) conjugate gradient or exact quadratic line search in standardized coordinates (respects `steps=0` while solving the 2-feature quadratic in <=3 steps even as `|r|->1`). Also add finite-input (`NaN`/`Inf`) validation and edge-case tests (`|r|=1`, constant features, extreme scales). Promote a candidate only if it matches or beats `96db31f4` on paired MSE across the expanded grid with zero stability regressions.",
+        "verdict": "hold"
+      },
+      "reviewer": {
+        "agent": "agy",
+        "session": "bca637ee-10f1-42ec-b872-f9b6e348cb97",
+        "exit_code": 0
+      },
+      "waiting": ""
+    },
+    {
+      "task": "6e92b092289547888878a0c465214217",
+      "decision": "experiment budget exhausted",
+      "promotion": "retained as evidence"
+    }
+  ]
+}
