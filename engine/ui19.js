@@ -645,7 +645,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
      activeChatJob=(job&&job.task_id&&!job.state)
       ?{id:job.task_id,task_id:job.task_id,topic:tid,state:'queued',stage:'已排入系統檢查…',provider:'runtime19'}
       :job
-     draft='';attachments=[];statusMsg=''
+     draft='';attachments=[];statusMsg='';submitting=false
      await loadChatTopics()
      renderRail();renderConversation(data)
      syncActiveChatJob(tid)
@@ -654,7 +654,8 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
     statusMsg=`Failed · ${err.message||'送出失敗'}`
     renderConversation(data)
    }finally{
-    submitting=false;sendBtn.disabled=Boolean(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state))
+    submitting=false
+    if(!activeChatJob||!['queued','running','stopping'].includes(activeChatJob.state))sendBtn.disabled=false
    }
   }
   return card
