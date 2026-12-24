@@ -560,7 +560,15 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
    sendBtn.onclick=async()=>{
     if(!activeChatJob)return
     sendBtn.disabled=true
-    try{await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)}
+    try{
+     if(activeChatJob.task_id&&activeChatJob.provider==='runtime19'){
+      await local('runtime19',{action:'control',project_id:'system-inspection',task:activeChatJob.task_id,operation:'cancel'})
+      activeChatJob={...activeChatJob,state:'stopping',stage:'正在停止任務…'}
+      updateChatProgress()
+     }else{
+      await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)
+     }
+    }
     catch(e){statusMsg=e.message;updateChatProgress();sendBtn.disabled=false}
    }
   }
@@ -597,7 +605,10 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
       rounds,plan:false,early:false,style:execSel.value||'adaptive',
       evidence:'',excerpt,
      })
-     activeChatTopic=tid;activeChatJob=job
+     activeChatTopic=tid
+     activeChatJob=(job&&job.task_id&&!job.state)
+      ?{id:job.task_id,task_id:job.task_id,topic:tid,state:'queued',stage:'已排入系統檢查…',provider:'runtime19'}
+      :job
      draft='';attachments=[];statusMsg=''
      await loadChatTopics()
      renderRail();renderConversation(data)
