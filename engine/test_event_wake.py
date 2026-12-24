@@ -24,6 +24,8 @@ class EventWakeTests(unittest.TestCase):
             time.sleep(0.002)
             return {}
 
+        runtime19._WAKE_RUNNING = False
+        runtime19._WAKE_PENDING = False
         with patch.object(runtime19, "step", side_effect=fake_step):
             for i in range(20):
                 t0 = time.perf_counter()

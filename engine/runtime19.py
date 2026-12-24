@@ -202,8 +202,7 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         if not task:
             raise ValueError("project task budget exhausted")
         store.event(db, "runtime_input", {"role": role, "skill": meta["skill"], "execution_policy": resolved_policy}, project_id, task)
-    wake_dispatch(project_id)
-    return task
+        return task
 
 
 _WAKE_LOCK = None
