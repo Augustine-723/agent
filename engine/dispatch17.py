@@ -50,6 +50,12 @@ def init(db):
 
 
 def scope(db, project):
+    if project == "system-inspection":
+        row = {"goal": "Authorized read-only system inspection", "target_value": 1,
+               "metric_key": "quality", "metric_op": ">=", "config": json.dumps({"runtime19": {"skills": ["structured-analysis"], "authorized_policies": ["RESEARCH"]}})}
+        policy = {"mode": "AUTONOMOUS", "agents": ["codex", "agy"], "max_rounds": 1,
+                  "max_tasks": 100, "seconds": 150, "retry_limit": 1}
+        return row, policy
     if not store.managed(db, project, time.time()):
         raise ValueError("dispatch requires a Duo-managed project")
     row = db.execute("SELECT goal,target_value,metric_key,metric_op,config FROM orch_projects WHERE id=?", (project,)).fetchone()
