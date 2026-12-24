@@ -544,6 +544,40 @@ def tick(*, execute=None, availability=None, project=None):
     return _finish(row, *outcome)
 
 
+def replay_pending_deliveries(limit=20):
+    """Idempotently deliver any COMPLETED tasks with conversation_id not yet present in topics114."""
+    delivered = 0
+    with store.transaction() as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='topics114'").fetchone():
+            return 0
+        rows = db.execute(
+            """SELECT project_id, task_id, agent_id, result, json_extract(context,'$.conversation_id') AS cid
+               FROM dispatch17
+               WHERE state='COMPLETED' AND result IS NOT NULL
+                 AND json_extract(context,'$.conversation_id') IS NOT NULL
+               ORDER BY rowid DESC LIMIT ?""", (limit,)
+        ).fetchall()
+        import sync114
+        for r in rows:
+            try:
+                res = json.loads(r["result"])
+                finding = res.get("finding") if isinstance(res, dict) else None
+                if not finding:
+                    continue
+                rec = sync114.read(db, r["cid"])
+                body = rec.get("body") if rec else None
+                marker = f"task:{r['task_id'][:8]}"
+                if isinstance(body, dict) and isinstance(body.get("rows"), list):
+                    if not any(marker in str(item[0]) for item in body["rows"] if isinstance(item, list) and item):
+                        body["rows"].append([f"綜合結論 ({marker})", str(finding), r["agent_id"] or "agent"])
+                        sync114.put(db, r["cid"], rec["revision"] + 1, body)
+                        store.event(db, "conv_delivered", {"conversation_id": r["cid"], "marker": marker, "replayed": True}, r["project_id"], r["task_id"])
+                        delivered += 1
+            except Exception as exc:
+                store.event(db, "conv_delivery_error", {"conversation_id": r["cid"], "error": str(exc)[:200]}, r["project_id"], r["task_id"])
+    return delivered
+
+
 def summary():
     with store.transaction(write=False) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():

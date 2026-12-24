@@ -72,6 +72,16 @@ class Rc1FinalGatesTests(unittest.TestCase):
             rows = [r for r in body["rows"] if tid[:8] in str(r[0])]
             self.assertEqual(len(rows), 1)
             self.assertIn("Healthy: 6 cores", rows[0][1])
+            # Replaying when already delivered is a strict no-op (idempotent)
+            self.assertEqual(dispatch17.replay_pending_deliveries(), 0)
+            # Simulate a dropped delivery row and confirm replay restores it once
+            with studio.db() as c:
+                sync114.put(c, conv_id, 3, {"title": "Delivery Test", "rows": []})
+            self.assertEqual(dispatch17.replay_pending_deliveries(), 1)
+            self.assertEqual(dispatch17.replay_pending_deliveries(), 0)
+            with studio.db() as c:
+                body = sync114.read(c, conv_id)["body"]
+            self.assertEqual(len([r for r in body["rows"] if tid[:8] in str(r[0])]), 1)
 
 
 if __name__ == "__main__":
