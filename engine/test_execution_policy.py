@@ -65,6 +65,9 @@ class ExecutionPolicyTests(unittest.TestCase):
     def test_research_prompt_remains_read_only(self):
         p = execution_policy.prompt_for_policy("RESEARCH", "analyze", {"a": 1})
         self.assertIn("Use no tools and make no changes", p)
+        ro = execution_policy.prompt_for_policy("RESEARCH", "inspect health", {"a": 1}, allow_readonly_tools=True)
+        self.assertIn("read-only", ro)
+        self.assertIn("Do not modify source repositories", ro)
 
 
 if __name__ == "__main__":
