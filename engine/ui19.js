@@ -452,6 +452,31 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   stopChatPoll()
   if(!tid||activeView!=='conversation')return
   try{
+   if(activeChatJob&&activeChatJob.provider==='runtime19'&&activeChatJob.task_id){
+    const pid=activeChatJob.project_id||'system-inspection'
+    const ws=await local('runtime19',{action:'workspace',project_id:pid})
+    if(activeChatTopic!==tid)return
+    const task=(ws?.tasks||[]).find(t=>t.task_id===activeChatJob.task_id)
+    if(task){
+     const map={QUEUED:'queued',DISPATCHED:'running',RUNNING:'running',COMPLETED:'done',FAILED:'error',CANCELLED:'stopped'}
+     const st=map[task.state]||'queued'
+     const label=task.state==='QUEUED'?'等待排程執行…':task.state==='DISPATCHED'?'已派發執行…':task.state==='RUNNING'?`執行中${task.agent_id?' · '+task.agent_id:''}…`:task.state==='COMPLETED'?'已完成':task.state==='CANCELLED'?'已取消':(task.reason||'執行失敗')
+     const prevState=chatLastJobState
+     activeChatJob={...activeChatJob,state:st,stage:label,agent_id:task.agent_id||null,result:task.result||null}
+     chatLastJobState=st
+     if(chatMountedId!==tid||!chatRefs)renderConversation(lastData)
+     else updateChatProgress()
+     renderTopbar()
+     if(prevState!==st&&['done','stopped','error'].includes(st)){
+      await fetchChatRecord(tid,true)
+      if(!activityCollapsed&&lastData)renderActivity(lastData)
+     }
+     if(['queued','running','stopping'].includes(st)){
+      chatPollTimer=setTimeout(()=>syncActiveChatJob(tid),2000)
+     }
+     return
+    }
+   }
    const res=await local('chat114',{action:'sync',topic:tid,known:{}})
    if(activeChatTopic!==tid)return
    const prevState=chatLastJobState
