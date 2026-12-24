@@ -137,7 +137,8 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         key = research117.fingerprint(["runtime19", request_id])
         if inspection_scope:
             row = {"goal": "Authorized read-only system inspection", "config": json.dumps({})}
-            policy = {"agents": ["codex", "agy", "claude"]}
+            policy = {"mode": "AUTONOMOUS", "agents": ["codex", "agy"], "max_rounds": 1,
+                      "max_tasks": 100, "seconds": 150, "retry_limit": 1}
             runtime_policy = {"skills": ["structured-analysis"]}
         else:
             row, policy = dispatch17.scope(db, project_id)
