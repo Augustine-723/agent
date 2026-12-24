@@ -1,0 +1,53 @@
+"""Security and outcome-semantics tests for execution_policy."""
+import json
+import pathlib
+import tempfile
+import unittest
+
+import execution_policy
+
+
+class ExecutionPolicyTests(unittest.TestCase):
+    def test_research_cannot_escalate_without_authorization(self):
+        with self.assertRaises(PermissionError):
+            execution_policy.validate_policy("EXECUTION", ("RESEARCH",))
+        with self.assertRaises(PermissionError):
+            execution_policy.validate_policy("EVOLUTION", ("RESEARCH", "EXECUTION"))
+        self.assertEqual(
+            execution_policy.validate_policy("EXECUTION", ("RESEARCH", "EXECUTION")),
+            "EXECUTION",
+        )
+
+    def test_workspace_rejects_escape_symlink_and_protected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "allowed"
+            ws = root / "proj"
+            ws.mkdir(parents=True)
+            self.assertEqual(execution_policy.resolve_workspace(str(ws), str(root)), ws.resolve())
+            outside = pathlib.Path(tmp) / "outside"
+            outside.mkdir()
+            with self.assertRaises(PermissionError):
+                execution_policy.resolve_workspace(str(outside), str(root))
+            link = root / "link"
+            link.symlink_to(outside)
+            with self.assertRaises(PermissionError):
+                execution_policy.resolve_workspace(str(link), str(root))
+            with self.assertRaises(PermissionError):
+                execution_policy.resolve_workspace("/home/augustine/.duo-research", "/")
+
+    def test_classify_outcome_does_not_trust_exit_zero(self):
+        blocked = {"finding": json.dumps({"status": "blocked_by_instruction_conflict"})}
+        self.assertEqual(execution_policy.classify_outcome(0, blocked), "BLOCKED")
+        self.assertEqual(execution_policy.classify_outcome(0, {"finding": "ok"}, acceptance_passed=False), "FAILED")
+        self.assertEqual(execution_policy.classify_outcome(0, {"finding": "ok"}, acceptance_passed=True), "SUCCEEDED")
+        self.assertEqual(execution_policy.classify_outcome(0, {"finding": "HTTP 429 rate limit"}), "WAITING_FOR_QUOTA")
+        self.assertEqual(execution_policy.classify_outcome(None, {}), "CANCELED")
+        self.assertEqual(execution_policy.classify_outcome(1, {"finding": "error"}), "FAILED")
+
+    def test_research_prompt_remains_read_only(self):
+        p = execution_policy.prompt_for_policy("RESEARCH", "analyze", {"a": 1})
+        self.assertIn("Use no tools and make no changes", p)
+
+
+if __name__ == "__main__":
+    unittest.main()
