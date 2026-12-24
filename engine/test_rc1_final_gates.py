@@ -54,7 +54,7 @@ class Rc1FinalGatesTests(unittest.TestCase):
             chat114.init()
             conv_id = "conv-delivery-1"
             with studio.db() as c:
-                sync114.write(c, conv_id, 0, {"title": "Delivery Test", "rows": []})
+                sync114.put(c, conv_id, 1, {"title": "Delivery Test", "rows": []})
             tid = runtime19.submit(
                 None, "Check system health", request_id="rc1-deliver-1",
                 system_inspection=True, allow_readonly_tools=True, conversation_id=conv_id,
