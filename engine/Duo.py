@@ -3721,7 +3721,7 @@ import gzip, hashlib
 UI_ROOT=pathlib.Path(__file__).resolve().parent
 PAGE=PAGE.replace('/* DUO114_CSS */',(UI_ROOT/'ui114.css').read_text(encoding='utf-8'))
 PAGE=PAGE.replace('/* DUO114_JS */',(UI_ROOT/'ui114.js').read_text(encoding='utf-8')+'\n</script><script src="/ui19.js" defer></script><script>')
-PAGE=PAGE.replace('</head>','<script>if(new URLSearchParams(location.search).get("runtime19")!=="0"){document.documentElement.dataset.rt19boot="1";}</script><style>html[data-rt19boot="1"] main > :not(#runtime19View){display:none!important}html[data-rt19boot="1"] main{padding:0!important;margin:0!important;max-width:none!important;width:100%!important}</style></head>',1)
+PAGE=PAGE.replace('<title>','<script>if(new URLSearchParams(location.search).get("runtime19")!=="0"){document.documentElement.dataset.rt19boot="1";}</script><style>html[data-rt19boot="1"] main > :not(#runtime19View){display:none!important}html[data-rt19boot="1"] main{padding:0!important;margin:0!important;max-width:none!important;width:100%!important}</style><title>',1)
 UI19_BYTES=(UI_ROOT/'ui19.js').read_bytes()
 UI19_GZIP=gzip.compress(UI19_BYTES,compresslevel=6)
 UI19_ETAG='"'+hashlib.sha256(UI19_BYTES).hexdigest()[:16]+'"'
