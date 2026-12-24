@@ -83,15 +83,23 @@ def submit(c, data, *, peer=None):
         if existing[0] != topic:
             raise ValueError('討論識別碼已使用')
         return view(json.loads(existing[1]))
+    question = sync114.text(data.get('question'), 6000).strip()
+    if not question:
+        raise ValueError('請輸入問題')
+    import execution_policy
+    route = execution_policy.route_instruction(question)
+    if route['route'] == 'runtime' and route['allow_readonly_tools'] is True:
+        import runtime19
+        task_id = runtime19.submit(
+            None, question, request_id=key, system_inspection=True,
+            allow_readonly_tools=True)
+        return {'task_id': task_id}
     previous_job = last(c, topic)
     if previous_job and previous_job['state'] in ACTIVE:
         raise ValueError('這個主題正在回覆。可直接接著看目前的進度。')
     body = sync114.read(c, topic)['body']
     if body is None:
         raise ValueError('請先同步主題')
-    question = sync114.text(data.get('question'), 6000).strip()
-    if not question:
-        raise ValueError('請輸入問題')
     models = data.get('models')
     if not isinstance(models, dict):
         raise ValueError('模型設定無效')
