@@ -30,7 +30,7 @@ html.night #runtime19View .dw-nav-btn[aria-current="page"]{background:var(--pape
 .dw-shell.dw-activity-collapsed{grid-template-columns:14.5rem minmax(0,1fr)}
 .dw-shell.dw-activity-collapsed .dw-activity{display:none}
 .dw-rail{background:var(--subtle);border-right:1px solid var(--line);padding:.9rem .7rem;display:flex;flex-direction:column;gap:.25rem;min-width:0;position:sticky;top:0;height:100vh;box-sizing:border-box;overflow-y:auto}
-.dw-brand-row{display:flex;align-items:center;justify-content:space-between;padding:.1rem .35rem .55rem}
+.dw-brand-row{display:flex;align-items:center;justify-content:space-between;padding:.1rem .35rem .55rem;box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow:hidden}
 .dw-brand{font-size:1.25rem;font-weight:750;letter-spacing:-.02em}
 .dw-new-chat{width:100%;display:flex;align-items:center;gap:.45rem;text-align:left!important;padding:.45rem .55rem;margin:.1rem 0 .4rem;border:0!important;border-radius:7px;background:transparent;color:var(--ink);font-size:.86rem;font-weight:600;cursor:pointer;box-shadow:none!important}
 .dw-new-chat:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
