@@ -34,6 +34,22 @@ PROTECTED_PREFIXES = (
     "/var",
 )
 
+_INSPECTION = re.compile(r"\b(?:inspect|check|status|health|logs?|metrics?|diagnos(?:e|is)|audit|查看|檢查|狀態|健康|日誌|診斷)\b", re.I)
+_ENGINEERING = re.compile(r"\b(?:implement|fix|change|modify|edit|patch|refactor|build|update|upgrade|deploy|commit|evolution|self[- ]evol|工程|實作|修改|修復|更新|重構|提交|演化|自我改進)\b", re.I)
+
+
+def route_instruction(instruction, authorized_policies=("RESEARCH",)):
+    """Choose the least privileged route for a conversation turn."""
+    text = str(instruction or "")
+    authorized = {str(item).strip().upper() for item in authorized_policies}
+    if _ENGINEERING.search(text):
+        policy = "EVOLUTION" if re.search(r"\b(?:self[- ]evol|evolution|演化|自我改進)\b", text, re.I) else "EXECUTION"
+        return {"route": "runtime", "execution_policy": policy if policy in authorized else "RESEARCH",
+                "allow_readonly_tools": False}
+    if _INSPECTION.search(text):
+        return {"route": "runtime", "execution_policy": "RESEARCH", "allow_readonly_tools": True}
+    return {"route": "conversation", "execution_policy": "RESEARCH", "allow_readonly_tools": False}
+
 
 def validate_policy(policy, authorized_policies=("RESEARCH",)):
     """Return validated policy; task intent can never escalate beyond project authorization."""
@@ -104,6 +120,7 @@ def classify_outcome(exit_code, result_obj=None, stderr="", acceptance_passed=No
 
 def prompt_for_policy(policy, base_prompt, context, workspace_dir=None, allow_readonly_tools=False):
     """Build policy-appropriate prompt prefix without ever disabling enforcement."""
+    allow_readonly_tools = allow_readonly_tools or context.get("allow_readonly_tools") is True
     ctx_json = json.dumps(context, ensure_ascii=False)
     if policy == "RESEARCH":
         if allow_readonly_tools:

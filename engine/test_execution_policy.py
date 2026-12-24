@@ -9,6 +9,22 @@ import execution_policy
 
 
 class ExecutionPolicyTests(unittest.TestCase):
+    def test_conversation_routing_uses_least_privilege(self):
+        self.assertEqual(execution_policy.route_instruction("Explain this result"), {
+            "route": "conversation", "execution_policy": "RESEARCH", "allow_readonly_tools": False,
+        })
+        inspection = execution_policy.route_instruction("Check service health")
+        self.assertEqual(inspection["execution_policy"], "RESEARCH")
+        self.assertTrue(inspection["allow_readonly_tools"])
+        engineering = execution_policy.route_instruction("Fix the parser", ("RESEARCH", "EXECUTION"))
+        self.assertEqual(engineering["execution_policy"], "EXECUTION")
+        denied = execution_policy.route_instruction("Fix the parser", ("RESEARCH",))
+        self.assertEqual(denied["execution_policy"], "RESEARCH")
+
+    def test_evolution_requires_explicit_project_authorization(self):
+        self.assertEqual(execution_policy.route_instruction("evolution: improve runtime", ("RESEARCH", "EVOLUTION"))["execution_policy"], "EVOLUTION")
+        self.assertEqual(execution_policy.route_instruction("evolution: improve runtime", ("RESEARCH",))["execution_policy"], "RESEARCH")
+
     def test_research_cannot_escalate_without_authorization(self):
         with self.assertRaises(PermissionError):
             execution_policy.validate_policy("EXECUTION", ("RESEARCH",))
@@ -68,6 +84,10 @@ class ExecutionPolicyTests(unittest.TestCase):
         ro = execution_policy.prompt_for_policy("RESEARCH", "inspect health", {"a": 1}, allow_readonly_tools=True)
         self.assertIn("read-only", ro)
         self.assertIn("Do not modify source repositories", ro)
+        context_ro = execution_policy.prompt_for_policy(
+            "RESEARCH", "inspect health", {"allow_readonly_tools": True}
+        )
+        self.assertIn("approved read-only tools", context_ro)
 
 
 if __name__ == "__main__":
