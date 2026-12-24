@@ -40,8 +40,8 @@ html.night #runtime19View .dw-nav-btn[aria-current="page"]{background:var(--pape
 .dw-nav-btn[aria-current="page"]{background:var(--paper)!important;color:var(--ink)!important;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.04)!important}
 .dw-nav-btn:focus-visible,.dw-new-chat:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 .dw-nav-ico{width:1rem;text-align:center;font-size:.9rem;opacity:.8;flex:0 0 1rem}
-.dw-recent-list{display:flex;flex-direction:column;gap:1px}
-.dw-recent-row{display:flex;align-items:center;gap:2px;position:relative;border-radius:6px}
+.dw-recent-list{display:flex;flex-direction:column;gap:1px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.dw-recent-row{display:flex;align-items:center;gap:2px;position:relative;border-radius:6px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .dw-recent-row:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .dw-recent-btn{flex:1 1 auto;min-width:0;text-align:left!important;padding:.34rem .45rem;border:0!important;border-radius:6px;background:transparent!important;color:var(--ink);font-size:.82rem;cursor:pointer;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none!important}
 .dw-recent-more{flex:0 0 1.65rem;width:1.65rem;height:1.65rem;border:0!important;border-radius:5px;padding:0;margin:0;background:transparent!important;color:var(--muted);cursor:pointer;font-size:.95rem;display:inline-grid;place-items:center;box-shadow:none!important}
