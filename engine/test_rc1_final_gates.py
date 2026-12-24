@@ -54,6 +54,7 @@ class Rc1FinalGatesTests(unittest.TestCase):
             chat114.init()
             conv_id = "conv-delivery-1"
             with studio.db() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS topics114(id TEXT PRIMARY KEY, revision INTEGER, body TEXT, recovered INTEGER DEFAULT 0)")
                 sync114.put(c, conv_id, 1, {"title": "Delivery Test", "rows": []})
             tid = runtime19.submit(
                 None, "Check system health", request_id="rc1-deliver-1",
