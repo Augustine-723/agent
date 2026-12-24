@@ -118,7 +118,15 @@ def project(project_id, title, goal, *, mode="AUTONOMOUS", agents=None, long_ter
 
 
 def submit(project_id, instruction, *, request_id, role="investigator", priority=50,
-           agent=None, model=None, effort=None, execution_mode=None):
+           agent=None, model=None, effort=None, execution_mode=None,
+           system_inspection=False, allow_readonly_tools=False):
+    import execution_policy
+    inspection_scope = None
+    if system_inspection:
+        inspection_scope = execution_policy.system_inspection_scope("RESEARCH", allow_readonly_tools)
+        if project_id not in (None, ""):
+            raise ValueError("system inspection scope must be projectless")
+        project_id = "system-inspection"
     sync114.topic_id(project_id)
     if not isinstance(instruction, str) or not instruction.strip() or len(instruction) > 6000:
         raise ValueError("enter an instruction of at most 6000 characters")
@@ -127,10 +135,15 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
     with store.transaction() as db:
         dispatch17.init(db)
         key = research117.fingerprint(["runtime19", request_id])
-        row, policy = dispatch17.scope(db, project_id)
-        runtime_policy = json.loads(row["config"]).get("runtime19", {})
-        if "structured-analysis" not in runtime_policy.get("skills", ()):
-            raise ValueError("project scope does not authorize this skill")
+        if inspection_scope:
+            row = {"goal": "Authorized read-only system inspection", "config": json.dumps({})}
+            policy = {"agents": ["codex", "agy", "claude"]}
+            runtime_policy = {"skills": ["structured-analysis"]}
+        else:
+            row, policy = dispatch17.scope(db, project_id)
+            runtime_policy = json.loads(row["config"]).get("runtime19", {})
+            if "structured-analysis" not in runtime_policy.get("skills", ()):
+                raise ValueError("project scope does not authorize this skill")
         defaults = runtime_policy.get("model_defaults") or {}
         sel = protocol.validate_selection(
             agent=agent if agent is not None else defaults.get("agent"),
@@ -162,8 +175,13 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         meta["priority"] = priority
         meta["cli_restricted191"] = True
         import execution_policy
-        auth_policies = tuple(runtime_policy.get("authorized_policies") or ("RESEARCH",))
+        auth_policies = tuple(inspection_scope["authorized_policies"] if inspection_scope
+                              else runtime_policy.get("authorized_policies") or ("RESEARCH",))
         route = execution_policy.route_instruction(instruction, auth_policies)
+        if inspection_scope:
+            if route["execution_policy"] != "RESEARCH":
+                raise PermissionError("system inspection scope rejects execution escalation")
+            route["allow_readonly_tools"] = True
         resolved_policy = execution_policy.validate_policy(route["execution_policy"], auth_policies)
         context = {"deadline": time.time() + 1800, "runtime19": meta,
                    "execution_policy": resolved_policy,

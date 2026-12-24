@@ -25,6 +25,18 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertEqual(execution_policy.route_instruction("evolution: improve runtime", ("RESEARCH", "EVOLUTION"))["execution_policy"], "EVOLUTION")
         self.assertEqual(execution_policy.route_instruction("evolution: improve runtime", ("RESEARCH",))["execution_policy"], "RESEARCH")
 
+    def test_system_inspection_scope_is_readonly_and_rejects_escalation(self):
+        scope = execution_policy.system_inspection_scope("RESEARCH", True)
+        self.assertEqual(scope, {
+            "scope": "system-inspection", "execution_policy": "RESEARCH",
+            "allow_readonly_tools": True, "authorized_policies": ["RESEARCH"],
+        })
+        for policy in ("EXECUTION", "EVOLUTION"):
+            with self.assertRaises(PermissionError):
+                execution_policy.system_inspection_scope(policy, True)
+        with self.assertRaises(PermissionError):
+            execution_policy.system_inspection_scope("RESEARCH", False)
+
     def test_research_cannot_escalate_without_authorization(self):
         with self.assertRaises(PermissionError):
             execution_policy.validate_policy("EXECUTION", ("RESEARCH",))
