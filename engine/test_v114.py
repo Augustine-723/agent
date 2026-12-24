@@ -150,6 +150,26 @@ class SharedTopicsTests(unittest.TestCase):
         self.assertFalse(chat114.tick())
         self.assertEqual(self.sync('topic')['changes'][0]['body']['rows'][0][1],'保留問題')
 
+    def test_read_only_inspection_routes_to_projectless_runtime_task(self):
+        with patch('runtime19.submit', return_value='task-123') as runtime_submit:
+            result = chat114.api(dict(action='submit', id='inspection-1', topic='unused-topic',
+                                      question='Check system health'))
+        self.assertEqual(result, {'task_id': 'task-123'})
+        runtime_submit.assert_called_once_with(
+            None, 'Check system health', request_id='inspection-1',
+            system_inspection=True, allow_readonly_tools=True)
+        with studio.db() as c:
+            self.assertIsNone(chat114.last(c, 'unused-topic'))
+
+    def test_ordinary_chat_stays_on_chat114_without_runtime_dispatch(self):
+        self.write('ordinary-topic', conversation())
+        with patch('runtime19.submit') as runtime_submit:
+            result = chat114.api(dict(action='submit', id='ordinary-1', topic='ordinary-topic',
+                                      question='請解釋這個結果', models={}))
+        self.assertEqual(result['id'], 'ordinary-1')
+        self.assertEqual(result['state'], 'queued')
+        runtime_submit.assert_not_called()
+
     def test_old_running_discussion_is_interrupted_instead_of_double_submitted_on_restart(self):
         self.write('topic',conversation())
         chat114.api(dict(action='submit',id='test',topic='topic',question='保留問題',models={}))
