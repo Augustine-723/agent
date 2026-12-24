@@ -161,15 +161,28 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
                                 for item in memory14.search_fts(db, memory_scope, instruction, limit=4) if item["body"]]
         meta["priority"] = priority
         meta["cli_restricted191"] = True
+        import execution_policy
+        auth_policies = tuple(runtime_policy.get("authorized_policies") or ("RESEARCH",))
+        resolved_policy = execution_policy.validate_policy(
+            runtime_policy.get("execution_policy") or "RESEARCH", auth_policies
+        )
         context = {"deadline": time.time() + 1800, "runtime19": meta,
+                   "execution_policy": resolved_policy,
+                   "authorized_policies": list(auth_policies),
                    "project_notes": [list(item) for item in (topic or {}).get("rows", [])[-3:]],
                    "memory": memory}
+        if resolved_policy in ("EXECUTION", "EVOLUTION"):
+            allowed_root = runtime_policy.get("allowed_root") or str(studio.ROOT / "workspaces")
+            ws = execution_policy.resolve_workspace(runtime_policy.get("authorized_workspace"), allowed_root)
+            context["authorized_workspace"] = str(ws)
+            context["allowed_root"] = str(allowed_root)
+            meta["cli_restricted191"] = False
         for item in context["project_notes"]:
             item[1] = item[1][:800]
         task = dispatch17.insert(db, project_id, key, instruction, context, 1, priority, policy)
         if not task:
             raise ValueError("project task budget exhausted")
-        store.event(db, "runtime_input", {"role": role, "skill": meta["skill"]}, project_id, task)
+        store.event(db, "runtime_input", {"role": role, "skill": meta["skill"], "execution_policy": resolved_policy}, project_id, task)
         return task
 
 
