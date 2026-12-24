@@ -93,6 +93,7 @@ def submit(c, data, *, peer=None):
         task_id = runtime19.submit(
             None, question, request_id=key, system_inspection=True,
             allow_readonly_tools=True)
+        runtime19.wake_dispatch("system-inspection")
         return {'task_id': task_id}
     previous_job = last(c, topic)
     if previous_job and previous_job['state'] in ACTIVE:

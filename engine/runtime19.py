@@ -577,9 +577,12 @@ def api(payload):
         raise ValueError("unsupported Runtime action")
     data = {key: value for key, value in payload.items() if key != "action"}
     try:
-        return operations[action](**data)
+        result = operations[action](**data)
     except TypeError:
         raise ValueError("invalid Runtime payload fields") from None
+    if action in ("submit", "submit-tool"):
+        wake_dispatch(data.get("project_id") or "system-inspection")
+    return result
 
 
 def main():
