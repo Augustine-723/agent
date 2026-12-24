@@ -163,11 +163,11 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         meta["cli_restricted191"] = True
         import execution_policy
         auth_policies = tuple(runtime_policy.get("authorized_policies") or ("RESEARCH",))
-        resolved_policy = execution_policy.validate_policy(
-            runtime_policy.get("execution_policy") or "RESEARCH", auth_policies
-        )
+        route = execution_policy.route_instruction(instruction, auth_policies)
+        resolved_policy = execution_policy.validate_policy(route["execution_policy"], auth_policies)
         context = {"deadline": time.time() + 1800, "runtime19": meta,
                    "execution_policy": resolved_policy,
+                   "allow_readonly_tools": route["allow_readonly_tools"],
                    "authorized_policies": list(auth_policies),
                    "project_notes": [list(item) for item in (topic or {}).get("rows", [])[-3:]],
                    "memory": memory}
