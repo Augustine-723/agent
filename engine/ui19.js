@@ -485,7 +485,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
     try{
      const ws=await local('runtime19',{action:'workspace',project_id:selected||'system-inspection'})
      const marker=`[conversation:${tid}]`
-     const live=(ws?.tasks||[]).find(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state)&&String(t.prompt||'').includes(marker))
+     const live=(ws?.tasks||[]).find(t=>['QUEUED','DISPATCHED','RUNNING'].includes(t.state)&&(t.conversation_id===tid||String(t.prompt||'').includes(marker)))
      if(live){
       const map={QUEUED:'queued',DISPATCHED:'running',RUNNING:'running'}
       activeChatJob={id:live.task_id,task_id:live.task_id,project_id:ws?.project?.id||selected||'system-inspection',topic:tid,state:map[live.state]||'queued',stage:live.state==='RUNNING'?`執行中${live.agent_id?' · '+live.agent_id:''}…`:'等待排程執行…',provider:'runtime19',agent_id:live.agent_id||null}

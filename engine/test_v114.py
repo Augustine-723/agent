@@ -157,7 +157,7 @@ class SharedTopicsTests(unittest.TestCase):
         self.assertEqual(result, {'task_id': 'task-123'})
         runtime_submit.assert_called_once_with(
             None, 'Check system health', request_id='inspection-1',
-            system_inspection=True, allow_readonly_tools=True)
+            system_inspection=True, allow_readonly_tools=True, conversation_id='unused-topic')
         with studio.db() as c:
             self.assertIsNone(chat114.last(c, 'unused-topic'))
 

@@ -119,7 +119,7 @@ def project(project_id, title, goal, *, mode="AUTONOMOUS", agents=None, long_ter
 
 def submit(project_id, instruction, *, request_id, role="investigator", priority=50,
            agent=None, model=None, effort=None, execution_mode=None,
-           system_inspection=False, allow_readonly_tools=False):
+           system_inspection=False, allow_readonly_tools=False, conversation_id=None):
     import execution_policy
     inspection_scope = None
     if system_inspection:
@@ -188,6 +188,7 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
                    "execution_policy": resolved_policy,
                    "allow_readonly_tools": route["allow_readonly_tools"],
                    "authorized_policies": list(auth_policies),
+                   "conversation_id": str(conversation_id)[:80] if conversation_id else None,
                    "project_notes": [list(item) for item in (topic or {}).get("rows", [])[-3:]],
                    "memory": memory}
         if resolved_policy in ("EXECUTION", "EVOLUTION"):
@@ -378,6 +379,7 @@ def workspace(project_id=None):
                           json_extract(context,'$.runtime19.requested_model') AS requested_model,
                           json_extract(context,'$.runtime19.requested_effort') AS requested_effort,
                           json_extract(context,'$.runtime19.execution_mode') AS execution_mode,
+                          json_extract(context,'$.conversation_id') AS conversation_id,
                           json_extract(context,'$.tool191.id') AS tool_id,
                           CASE WHEN json_type(context,'$.tool191') IS NOT NULL OR
                                     json_extract(context,'$.runtime19.cli_restricted191')=1 THEN 1 ELSE 0 END AS cancellable

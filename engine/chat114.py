@@ -92,7 +92,7 @@ def submit(c, data, *, peer=None):
         import runtime19
         task_id = runtime19.submit(
             None, question, request_id=key, system_inspection=True,
-            allow_readonly_tools=True)
+            allow_readonly_tools=True, conversation_id=topic)
         runtime19.wake_dispatch("system-inspection")
         return {'task_id': task_id}
     previous_job = last(c, topic)
