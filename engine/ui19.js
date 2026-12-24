@@ -938,7 +938,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   }
  }
 
- if(new URLSearchParams(location.search).get('runtime19')==='1'||readHashView()!=='conversation'){
+ if(new URLSearchParams(location.search).get('runtime19')!=='0'){
   navigate(readHashView(),{pushHistory:false})
  }
 }
