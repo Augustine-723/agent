@@ -184,11 +184,26 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
                 raise PermissionError("system inspection scope rejects execution escalation")
             route["allow_readonly_tools"] = True
         resolved_policy = execution_policy.validate_policy(route["execution_policy"], auth_policies)
+        conv_history = []
+        if conversation_id and db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
+            for hr in db.execute(
+                """SELECT task_id, result FROM dispatch17
+                   WHERE state='COMPLETED' AND result IS NOT NULL
+                     AND json_extract(context,'$.conversation_id')=?
+                   ORDER BY rowid DESC LIMIT 3""", (str(conversation_id)[:80],)
+            ).fetchall():
+                try:
+                    parsed = json.loads(hr["result"])
+                    if isinstance(parsed, dict) and parsed.get("finding"):
+                        conv_history.append({"task_id": hr["task_id"], "finding": str(parsed["finding"])[:600]})
+                except Exception:
+                    pass
         context = {"deadline": time.time() + 1800, "runtime19": meta,
                    "execution_policy": resolved_policy,
                    "allow_readonly_tools": route["allow_readonly_tools"],
                    "authorized_policies": list(auth_policies),
                    "conversation_id": str(conversation_id)[:80] if conversation_id else None,
+                   "conversation_history": list(reversed(conv_history)),
                    "project_notes": [list(item) for item in (topic or {}).get("rows", [])[-3:]],
                    "memory": memory}
         if resolved_policy in ("EXECUTION", "EVOLUTION"):
@@ -498,6 +513,30 @@ def _sha256_file(path):
         while chunk := stream.read(65536):
             h.update(chunk)
     return h.hexdigest()
+
+
+def register_deliverable(project_id, src_path):
+    """Safely copy an authorized artifact into the project deliverables dir and return its SHA-256 manifest."""
+    import shutil, urllib.parse
+    with store.transaction(write=False) as db:
+        dispatch17.scope(db, project_id)
+    src = Path(src_path)
+    if src.is_symlink() or not src.is_file():
+        raise ValueError("source artifact missing or symlink forbidden")
+    if not _safe_deliverable_name(src.name):
+        raise ValueError("artifact filename rejected by safety policy")
+    size = src.stat().st_size
+    if size > DOWNLOAD_LIMIT:
+        raise ValueError("artifact exceeds download limit")
+    dst_dir = _deliverables_dir(project_id)
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    dst = (dst_dir / src.name).resolve()
+    if dst.parent != dst_dir:
+        raise ValueError("destination escapes deliverables directory")
+    shutil.copy2(src.resolve(), dst)
+    sha = _sha256_file(dst)
+    q = urllib.parse.urlencode({"project": project_id, "name": dst.name})
+    return {"name": dst.name, "bytes": dst.stat().st_size, "sha256": sha, "download_url": f"/artifact?{q}"}
 
 
 def deliverables(project_id):

@@ -82,6 +82,30 @@ class Rc1FinalGatesTests(unittest.TestCase):
             with studio.db() as c:
                 body = sync114.read(c, conv_id)["body"]
             self.assertEqual(len([r for r in body["rows"] if tid[:8] in str(r[0])]), 1)
+            # Follow-up turn in same conversation receives prior finding in context
+            import json
+            tid2 = runtime19.submit(
+                None, "Check memory usage again", request_id="rc1-deliver-2",
+                system_inspection=True, allow_readonly_tools=True, conversation_id=conv_id,
+            )
+            with store.transaction(write=False) as db:
+                ctx2 = json.loads(db.execute("SELECT context FROM dispatch17 WHERE task_id=?", (tid2,)).fetchone()["context"])
+            self.assertEqual(len(ctx2["conversation_history"]), 1)
+            self.assertIn("Healthy: 6 cores", ctx2["conversation_history"][0]["finding"])
+
+    def test_register_deliverable_validates_and_hashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            studio.ROOT = pathlib.Path(tmp)
+            studio.init()
+            src = pathlib.Path(tmp) / "duoai_health_report.md"
+            src.write_text("# Health Report\nOK\n", encoding="utf-8")
+            manifest = runtime19.register_deliverable("system-inspection", src)
+            self.assertEqual(manifest["name"], "duoai_health_report.md")
+            self.assertEqual(len(manifest["sha256"]), 64)
+            bad = pathlib.Path(tmp) / "credentials.json"
+            bad.write_text("{}", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                runtime19.register_deliverable("system-inspection", bad)
 
 
 if __name__ == "__main__":
