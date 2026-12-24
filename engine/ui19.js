@@ -368,6 +368,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
 
  const chatStageText=(j)=>{
   if(!j)return ''
+  if(j.provider==='runtime19'&&j.stage)return j.stage
   const st=j.state||'queued',s=String(j.stage||'')
   const map={queued:'排隊分析中',stopping:'正在停止',interrupted:'服務曾重啟',error:j.error||j.hint||'執行失敗'}
   if(map[st])return map[st]
@@ -468,6 +469,8 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
      else updateChatProgress()
      renderTopbar()
      if(prevState!==st&&['done','stopped','error'].includes(st)){
+      chatMountedId=null
+      renderConversation(lastData)
       await fetchChatRecord(tid,true)
       if(!activityCollapsed&&lastData)renderActivity(lastData)
      }

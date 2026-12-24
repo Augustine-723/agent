@@ -370,22 +370,29 @@ def step(project_id=None):
 
 def workspace(project_id=None):
     with store.transaction(write=False) as db:
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='orch_projects'").fetchone():
+        has_projects = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name='orch_projects'").fetchone())
+        if not has_projects and project_id != "system-inspection":
             return {"projects": [], "project": None, "tasks": [], "events": [], "roles": protocol.ROLES, "rankings": [], "skills": skills19.catalogue()}
         projects = []
-        for row in db.execute("SELECT id,name,goal,mode,owner,config FROM orch_projects ORDER BY updated DESC LIMIT 100"):
-            item = dict(row)
-            config = json.loads(item.pop("config"))
-            policy = config.get("dispatch17", {})
-            item.update(skills=config.get("runtime19", {}).get("skills", []) +
-                        (["paired-research"] if config.get("peer181", {}).get("runtime19") else []),
-                        authorization=policy.get("mode"), tools=config.get("runtime19", {}).get("tools191", []),
-                        enabled_agents=policy.get("agents", []),
-                        model_defaults=config.get("runtime19", {}).get("model_defaults") or {})
-            projects.append(item)
-        selected = next((item for item in projects if item["id"] == project_id), projects[0] if projects and not project_id else None)
-        if project_id and selected is None:
-            raise ValueError("unknown project")
+        if has_projects:
+            for row in db.execute("SELECT id,name,goal,mode,owner,config FROM orch_projects ORDER BY updated DESC LIMIT 100"):
+                item = dict(row)
+                config = json.loads(item.pop("config"))
+                policy = config.get("dispatch17", {})
+                item.update(skills=config.get("runtime19", {}).get("skills", []) +
+                            (["paired-research"] if config.get("peer181", {}).get("runtime19") else []),
+                            authorization=policy.get("mode"), tools=config.get("runtime19", {}).get("tools191", []),
+                            enabled_agents=policy.get("agents", []),
+                            model_defaults=config.get("runtime19", {}).get("model_defaults") or {})
+                projects.append(item)
+        if project_id == "system-inspection":
+            selected = {"id": "system-inspection", "name": "System Inspection", "goal": "Authorized read-only system inspection",
+                        "mode": "managed", "owner": "duo", "skills": ["structured-analysis"], "authorization": "AUTONOMOUS",
+                        "tools": [], "enabled_agents": ["codex", "agy"], "model_defaults": {}}
+        else:
+            selected = next((item for item in projects if item["id"] == project_id), projects[0] if projects and not project_id else None)
+            if project_id and selected is None:
+                raise ValueError("unknown project")
         tasks, events = [], []
         if selected and db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
             for row in db.execute(
