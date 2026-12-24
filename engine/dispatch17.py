@@ -448,6 +448,19 @@ def _finish(row, result, session, reason, code):
         if not result:
             return {"state": state, "task": task, "reason": reason}
         store.event(db, "evaluate", {"artifact": "structured_result", "validated": True}, project, task)
+        conv_id = context.get("conversation_id")
+        if conv_id and isinstance(result, dict) and result.get("finding"):
+            try:
+                import sync114
+                rec = sync114.read(db, conv_id)
+                body = rec.get("body") if rec else None
+                marker = f"task:{task[:8]}"
+                if isinstance(body, dict) and isinstance(body.get("rows"), list):
+                    if not any(marker in str(r[0]) for r in body["rows"] if isinstance(r, list) and r):
+                        body["rows"].append([f"綜合結論 ({marker})", str(result["finding"]), row["agent_id"] or "agent"])
+                        sync114.write(db, conv_id, rec["revision"], body)
+            except Exception:
+                pass
         try:
             _, policy = scope(db, project)
         except ValueError:
