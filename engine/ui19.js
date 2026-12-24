@@ -840,7 +840,9 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   if(pushHistory&&location.hash!==`#view=${resolved}`)history.pushState({dwView:resolved},'',`#view=${resolved}`)
   convPane.hidden=true;semPane.hidden=true;legacyOutlet.hidden=true;subBar.hidden=true
   if(resolved==='conversation'){
-   convPane.hidden=false;loadChatTopics().then(()=>{if(!activeChatTopic)refresh();else renderConversation(lastData)})
+   convPane.hidden=false
+   if(!activeChatTopic&&lastData)renderConversation(lastData)
+   loadChatTopics().then(()=>{if(!activeChatTopic)refresh();else renderConversation(lastData)})
   }else if(resolved==='tasks'){
    stopPoll();semPane.hidden=false;if(!lastData)refresh().then(loadTasksView);else loadTasksView()
   }else if(resolved==='evolution'){
