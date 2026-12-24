@@ -35,8 +35,16 @@ PROTECTED_PREFIXES = (
     "/var",
 )
 
-_INSPECTION = re.compile(r"\b(?:inspect|check|status|health|logs?|metrics?|diagnos(?:e|is)|audit|查看|檢查|狀態|健康|日誌|診斷)\b", re.I)
-_ENGINEERING = re.compile(r"\b(?:implement|fix|change|modify|edit|patch|refactor|build|update|upgrade|deploy|commit|evolution|self[- ]evol|工程|實作|修改|修復|更新|重構|提交|演化|自我改進)\b", re.I)
+_INSPECTION = re.compile(
+    r"\b(?:inspect|check|status|health|logs?|metrics?|diagnos(?:e|is)|audit)\b"
+    r"|(?:查看|檢查|查詢|狀態|健康|日誌|診斷|報告|額度|記憶體|使用率)",
+    re.I,
+)
+_ENGINEERING = re.compile(
+    r"\b(?:implement|fix|change|modify|edit|patch|refactor|build|update|upgrade|deploy|commit|evolution|self[- ]evol)\b"
+    r"|(?:工程|實作|修改|修復|更新|重構|提交|演化|自我改進)",
+    re.I,
+)
 
 
 def route_instruction(instruction, authorized_policies=("RESEARCH",)):
