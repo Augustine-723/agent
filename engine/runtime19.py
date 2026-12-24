@@ -518,6 +518,7 @@ def _sha256_file(path):
 def register_deliverable(project_id, src_path):
     """Safely copy an authorized artifact into the project deliverables dir and return its SHA-256 manifest."""
     import shutil, urllib.parse
+    from pathlib import Path
     with store.transaction(write=False) as db:
         dispatch17.scope(db, project_id)
     src = Path(src_path)
