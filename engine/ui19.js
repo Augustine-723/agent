@@ -12,7 +12,7 @@ function initRuntimeWorkspace19(){
  style.textContent=`
 main[data-runtime19]{padding:0!important;margin:0!important;max-width:none!important;width:100%!important}
 main[data-runtime19] > :not(#runtime19View){display:none!important}
-#runtime19View .dw-rail{overflow-x:hidden;min-width:0;width:232px;max-width:232px}
+#runtime19View .dw-rail{display:flex!important;flex-direction:column!important;align-items:stretch!important;overflow-x:hidden;min-width:0;width:232px;max-width:232px}
 #runtime19View .dw-rail *{min-width:0}
 #runtime19View .dw-rail button,#runtime19View .dw-rail .dw-topic-title,#runtime19View .dw-rail span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #runtime19View{margin:0;padding:0;min-height:100vh;background:var(--page);color:var(--ink);border:0;border-radius:0;box-shadow:none;font-family:var(--font-sans)}
