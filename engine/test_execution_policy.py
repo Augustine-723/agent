@@ -27,6 +27,21 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertEqual(execution_policy.route_instruction("檢查這個測試")["route"], "conversation")
         self.assertEqual(execution_policy.route_instruction("不要檢查系統狀態")["route"], "conversation")
         self.assertEqual(execution_policy.route_instruction("don't check system health")["route"], "conversation")
+        # Full production prompt conv-a6b49e9e: safety constraint "不要修改系統設定" must NOT disable read-only inspection
+        full_prod = (
+            "請實際檢查我的研究工作環境，並產出研究進度報告。\n\n"
+            "自行使用工具取得雙主機運算資源、研究專案、實驗紀錄及目前任務狀態。\n\n"
+            "安排另一個可用的 Agent 獨立審查結果，整合雙方意見，提供最值得優先處理的三項研究工作，並交付可下載的 RESEARCH_STATUS.md。\n\n"
+            "執行期間持續提供簡短的工作進度提示，不要將階段性結果視為任務完成。\n\n"
+            "不要修改系統設定、現有專案或干擾正在進行的實驗。除非遇到真正的阻礙，否則自主完成所有工作。"
+        )
+        res_full = execution_policy.route_instruction(full_prod, ("RESEARCH", "EXECUTION"))
+        self.assertEqual(res_full, {"route": "runtime", "execution_policy": "RESEARCH", "allow_readonly_tools": True})
+        # Also verify English equivalent
+        self.assertEqual(
+            execution_policy.route_instruction("Inspect system health and do not modify config", ("RESEARCH", "EXECUTION")),
+            {"route": "runtime", "execution_policy": "RESEARCH", "allow_readonly_tools": True},
+        )
         engineering = execution_policy.route_instruction("Fix the parser", ("RESEARCH", "EXECUTION"))
         self.assertEqual(engineering["execution_policy"], "EXECUTION")
         denied = execution_policy.route_instruction("Fix the parser", ("RESEARCH",))
