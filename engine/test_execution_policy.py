@@ -3,6 +3,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import execution_policy
 
@@ -34,6 +35,23 @@ class ExecutionPolicyTests(unittest.TestCase):
                 execution_policy.resolve_workspace(str(link), str(root))
             with self.assertRaises(PermissionError):
                 execution_policy.resolve_workspace("/home/augustine/.duo-research", "/")
+
+    def test_workspace_allows_sibling_of_protected_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            protected = root / "protected"
+            sibling = root / "protected-sandbox"
+            protected.mkdir()
+            sibling.mkdir()
+            with patch.object(
+                execution_policy, "PROTECTED_PREFIXES", (str(protected),)
+            ):
+                with self.assertRaises(PermissionError):
+                    execution_policy.resolve_workspace(str(protected), str(root))
+                self.assertEqual(
+                    execution_policy.resolve_workspace(str(sibling), str(root)),
+                    sibling.resolve(),
+                )
 
     def test_classify_outcome_does_not_trust_exit_zero(self):
         blocked = {"finding": json.dumps({"status": "blocked_by_instruction_conflict"})}

@@ -58,7 +58,7 @@ def resolve_workspace(workspace_path, allowed_root):
     if not resolved.is_relative_to(root):
         raise PermissionError(f"workspace {resolved} escapes authorized root {root}")
     for prefix in PROTECTED_PREFIXES:
-        if str(resolved).startswith(prefix):
+        if resolved.is_relative_to(Path(prefix)):
             raise PermissionError(f"workspace {resolved} targets protected path {prefix}")
     if not resolved.is_dir():
         raise FileNotFoundError(f"authorized workspace directory does not exist: {resolved}")
