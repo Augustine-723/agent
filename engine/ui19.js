@@ -560,18 +560,15 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
    const attMeta=attachments.filter(a=>!a.text).map(a=>`[附件] ${a.name} (${a.size} bytes)`).join('\n')
    const fullPrompt=attMeta?`${text}\n\n${attMeta}`:text
    try{
-    if(canSubmit&&!activeChatTopic){
+    if(canSubmit){
      requestId=requestId||crypto.randomUUID()
      const d=data.project.model_defaults||{}
-     await local('runtime19',{action:'submit',project_id:data.project.id,instruction:fullPrompt,
+     const ctxPrompt=activeChatTopic?`[conversation:${activeChatTopic}]\n${fullPrompt}`:fullPrompt
+     await local('runtime19',{action:'submit',project_id:data.project.id,instruction:ctxPrompt,
       role:'investigator',agent:d.agent||null,model:d.model||null,effort:d.effort||null,
       execution_mode:execSel.value||'adaptive',request_id:requestId})
      draft='';requestId=null;attachments=[];statusMsg='';await refresh()
     }else{
-     if(!canSubmit&&/\b(clone|github\.com|upstream|git |patch|inspect|source|commit)\b/i.test(fullPrompt)){
-      statusMsg='專案唯讀或未授權工具，請至設定切換受管專案。'
-      updateChatProgress();if(!activeChatTopic)renderConversation(data);return
-     }
      const tid=activeChatTopic||('conv-'+crypto.randomUUID().slice(0,8))
      if(!activeChatTopic){
       const body={title:text.slice(0,60),archived:false,rows:[],previous:'',objective:text.slice(0,1800),proof:'',roles:{},notes:[],runs:[],pins:[]}
