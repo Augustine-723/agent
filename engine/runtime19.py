@@ -483,7 +483,7 @@ def _safe_deliverable_name(name):
     import re
     if not isinstance(name, str) or name.startswith(("_", ".")) or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}\.[A-Za-z0-9]{1,8}", name):
         return False
-    if re.search(r"(^|[._-])(env|secret|credential|password|passwd|token|apikey|api_key|id_rsa|id_ed25519|pem|pfx|key)($|[._-])", name, re.I):
+    if re.search(r"(^|[._-])(env|secrets?|credentials?|password|passwd|token|apikey|api_key|id_rsa|id_ed25519|pem|pfx|key)($|[._-])", name, re.I):
         return False
     return ("." + name.rsplit(".", 1)[-1].lower()) in DOWNLOAD_EXTS
 

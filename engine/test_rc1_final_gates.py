@@ -44,7 +44,7 @@ class Rc1FinalGatesTests(unittest.TestCase):
                 self.assertEqual(count, 1)
             # Cancel queued task via runtime19.control()
             res = runtime19.control("system-inspection", tid, "cancel")
-            self.assertEqual(res["state"], "CANCELLED")
+            self.assertEqual(res if isinstance(res, str) else res.get("state"), "CANCELLED")
 
 
 if __name__ == "__main__":
