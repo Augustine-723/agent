@@ -459,8 +459,9 @@ def _finish(row, result, session, reason, code):
                     if not any(marker in str(r[0]) for r in body["rows"] if isinstance(r, list) and r):
                         body["rows"].append([f"綜合結論 ({marker})", str(result["finding"]), row["agent_id"] or "agent"])
                         sync114.write(db, conv_id, rec["revision"], body)
-            except Exception:
-                pass
+                        store.event(db, "conv_delivered", {"conversation_id": conv_id, "marker": marker}, project, task)
+            except Exception as exc:
+                store.event(db, "conv_delivery_error", {"conversation_id": conv_id, "error": str(exc)[:200]}, project, task)
         try:
             _, policy = scope(db, project)
         except ValueError:

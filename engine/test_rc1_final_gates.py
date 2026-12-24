@@ -46,6 +46,32 @@ class Rc1FinalGatesTests(unittest.TestCase):
             res = runtime19.control("system-inspection", tid, "cancel")
             self.assertEqual(res if isinstance(res, str) else res.get("state"), "CANCELLED")
 
+    def test_in_thread_delivery_is_idempotent_and_observable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            studio.ROOT = pathlib.Path(tmp)
+            studio.init()
+            import sync114, chat114
+            chat114.init()
+            conv_id = "conv-delivery-1"
+            with studio.db() as c:
+                sync114.write(c, conv_id, 0, {"title": "Delivery Test", "rows": []})
+            tid = runtime19.submit(
+                None, "Check system health", request_id="rc1-deliver-1",
+                system_inspection=True, allow_readonly_tools=True, conversation_id=conv_id,
+            )
+            with store.transaction() as db:
+                row = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+            dispatch17.tick(
+                project="system-inspection",
+                availability={"codex": False, "agy": True},
+                execute=lambda r: ({"finding": "Healthy: 6 cores, 9.7Gi free", "next_step": "done"}, "sess-1", "", 0),
+            )
+            with studio.db() as c:
+                body = sync114.read(c, conv_id)["body"]
+            rows = [r for r in body["rows"] if tid[:8] in str(r[0])]
+            self.assertEqual(len(rows), 1)
+            self.assertIn("Healthy: 6 cores", rows[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()
