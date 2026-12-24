@@ -37,8 +37,8 @@ PROTECTED_PREFIXES = (
 
 _NEGATION = re.compile(r"(?:don't|do not|never|without)\s+(?:inspect|check|modify|fix|run|edit)|(?:不要|不用|無需|別)(?:檢查|查詢|修改|修復|執行)", re.I)
 _INSPECTION_TARGET = re.compile(
-    r"\b(?:system|host|server|ubuntu|cpu|gpu|ram|memory|disk|service|quota|health|logs?|metrics?|uptime|daemon|scheduler|docker)\b"
-    r"|(?:系統|主機|伺服器|記憶體|磁碟|服務|額度|健康|日誌|排程|使用率|狀態)",
+    r"\b(?:system|host|server|ubuntu|cpu|gpu|ram|memory|disk|service|quota|health|logs?|metrics?|uptime|daemon|scheduler|docker|env(?:ironment)?|workspace|project|research|experiment|report)\b"
+    r"|(?:系統|主機|伺服器|記憶體|磁碟|服務|額度|健康|日誌|排程|使用率|狀態|環境|工作環境|專案|研究|實驗|進度|報告)",
     re.I,
 )
 _INSPECTION = re.compile(
