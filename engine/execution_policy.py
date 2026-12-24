@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 POLICIES = ("RESEARCH", "EXECUTION", "EVOLUTION")
+SYSTEM_INSPECTION_SCOPE = "system-inspection"
 OUTCOMES = (
     "SUCCEEDED",
     "FAILED",
@@ -60,6 +61,17 @@ def validate_policy(policy, authorized_policies=("RESEARCH",)):
     if p not in allowed:
         raise PermissionError(f"policy {p} is not authorized for this project (allowed: {allowed})")
     return p
+
+
+def system_inspection_scope(execution_policy="RESEARCH", allow_readonly_tools=False):
+    """Validate the minimal authority for a projectless operational inspection."""
+    p = (execution_policy or "RESEARCH").strip().upper()
+    if p != "RESEARCH":
+        raise PermissionError("system inspection scope only authorizes RESEARCH")
+    if allow_readonly_tools is not True:
+        raise PermissionError("system inspection scope requires explicit read-only tool authorization")
+    return {"scope": SYSTEM_INSPECTION_SCOPE, "execution_policy": p,
+            "allow_readonly_tools": True, "authorized_policies": ["RESEARCH"]}
 
 
 def resolve_workspace(workspace_path, allowed_root):
