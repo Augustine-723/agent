@@ -202,7 +202,48 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         if not task:
             raise ValueError("project task budget exhausted")
         store.event(db, "runtime_input", {"role": role, "skill": meta["skill"], "execution_policy": resolved_policy}, project_id, task)
-        return task
+    wake_dispatch(project_id)
+    return task
+
+
+_WAKE_LOCK = None
+_WAKE_RUNNING = False
+_WAKE_PENDING = False
+
+
+def wake_dispatch(project_id=None):
+    """Non-blocking, coalesced immediate wake for the existing runtime19.step() dispatcher."""
+    import threading
+    global _WAKE_LOCK, _WAKE_RUNNING, _WAKE_PENDING
+    if _WAKE_LOCK is None:
+        _WAKE_LOCK = threading.Lock()
+    with _WAKE_LOCK:
+        if _WAKE_RUNNING:
+            _WAKE_PENDING = True
+            return False
+        _WAKE_RUNNING = True
+        _WAKE_PENDING = False
+
+    def _run():
+        global _WAKE_RUNNING, _WAKE_PENDING
+        try:
+            while True:
+                try:
+                    step(project_id)
+                except Exception:
+                    pass
+                with _WAKE_LOCK:
+                    if not _WAKE_PENDING:
+                        _WAKE_RUNNING = False
+                        return
+                    _WAKE_PENDING = False
+        except BaseException:
+            with _WAKE_LOCK:
+                _WAKE_RUNNING = False
+            raise
+
+    threading.Thread(target=_run, name="duo-event-wake", daemon=True).start()
+    return True
 
 
 def grant_tool(project_id, tool_id):
