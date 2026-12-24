@@ -682,7 +682,15 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
    chip.append(dot,chipText)
    const stopBtn=button('停止任務',async()=>{
     if(!activeChatJob)return
-    try{await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)}
+    try{
+     if(activeChatJob.task_id&&activeChatJob.provider==='runtime19'){
+      await local('runtime19',{action:'control',project_id:activeChatJob.project_id||'system-inspection',task:activeChatJob.task_id,operation:'cancel'})
+      activeChatJob={...activeChatJob,state:'stopping',stage:'正在停止任務…'}
+      updateChatProgress()
+     }else{
+      await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)
+     }
+    }
     catch(e){statusMsg=e.message;updateChatProgress()}
    },'dw-ghost')
    progressRow.append(chip,stopBtn);measure.append(titleEl,thread,progressRow)
