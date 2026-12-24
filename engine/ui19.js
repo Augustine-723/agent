@@ -322,7 +322,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
  const buildCmdEntries=()=>[
   ...[...wsItems,...sysItems].map(i=>({label:i.label,meta:'視圖',run:()=>navigate(i.id)})),
   ...(lastData?.projects||[]).map(p=>({label:`切換專案：${p.name}`,meta:p.mode==='read_only'?'RO':'Auto',run:()=>{selected=p.id;draft='';requestId=null;navigate('conversation')}})),
-  {label:'新對話',meta:'動作',run:()=>{draft='';requestId=null;navigate('conversation')}},
+  {label:'新對話',meta:'動作',run:()=>{draft='';requestId=null;statusMsg='';activeChatTopic=null;activeChatJob=null;chatLastJobState=null;stopChatPoll();navigate('conversation')}},
   {label:'切換深淺主題',meta:'外觀',run:toggleTheme},
   {label:activityCollapsed?'展開活動面板':'收合活動面板',meta:'版面',run:toggleActivity}]
  const renderCmdList=()=>{
@@ -453,7 +453,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   stopChatPoll()
   if(!tid||activeView!=='conversation')return
   try{
-   if(activeChatJob&&activeChatJob.provider==='runtime19'&&activeChatJob.task_id){
+   if(activeChatJob&&activeChatJob.topic===tid&&activeChatJob.provider==='runtime19'&&activeChatJob.task_id){
     const pid=activeChatJob.project_id||'system-inspection'
     const ws=await local('runtime19',{action:'workspace',project_id:pid})
     if(activeChatTopic!==tid)return
@@ -547,7 +547,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
  const buildComposer=(data,compact=false)=>{
   const card=node('form');card.className='dw-composer-card'
   const canSubmit=Boolean(data?.project?.skills?.includes('structured-analysis'))
-  const jobActive=Boolean(activeChatJob&&['queued','running','stopping'].includes(activeChatJob.state))
+  const jobActive=Boolean(activeChatTopic&&activeChatJob&&activeChatJob.topic===activeChatTopic&&['queued','running','stopping'].includes(activeChatJob.state))
   const input=node('textarea',draft)
   input.placeholder='描述你的目標...'
   input.setAttribute('aria-label','描述你的目標')
@@ -816,7 +816,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   const rP=node('div');rP.className='dw-kv-wide';const pSel=node('select');pSel.setAttribute('aria-label','切換目前專案')
   for(const p of (lastData?.projects||[])){const o=node('option',`${p.name} (${p.mode==='read_only'?'read_only':'managed'} · ${p.owner||'duo'})`);o.value=p.id;pSel.append(o)}
   if(selected)pSel.value=selected
-  pSel.onchange=()=>{selected=pSel.value||null;activeChatTopic=null;refresh().then(loadSettingsView)}
+  pSel.onchange=()=>{selected=pSel.value||null;activeChatTopic=null;activeChatJob=null;chatLastJobState=null;stopChatPoll();refresh().then(loadSettingsView)}
   rP.append(node('span','專案綁定與權限'),pSel);kv.append(rT,rA,rP);semPane.append(kv)
   const cS=node('div');cS.className='dw-sem-sec';cS.append(node('h2','建立新專案'));cS.lastChild.className='dw-sem-sec-title'
   const f=node('form');f.style.cssText='display:grid;gap:.5rem;max-width:420px'
@@ -879,7 +879,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
  window.addEventListener('popstate',()=>{if(!section.hidden)navigate(readHashView(),{pushHistory:false})})
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPoll();else if(!section.hidden&&activeView==='conversation')refresh()})
 
- const openTopic=(id)=>{openMenuTopicId=null;activeChatTopic=id;activeChatJob=null;navigate('conversation');syncActiveChatJob(id)}
+ const openTopic=(id)=>{openMenuTopicId=null;stopChatPoll();activeChatTopic=id;activeChatJob=null;chatLastJobState=null;navigate('conversation');syncActiveChatJob(id)}
  const renderRail=()=>{
   const bnb=(i)=>{const b=button('',()=>navigate(i.id),'dw-nav-btn');b.dataset.dwNav=i.id;if(i.id===activeView)b.setAttribute('aria-current','page');const c=node('span',i.ico);c.className='dw-nav-ico';c.setAttribute('aria-hidden','true');b.append(c,node('span',i.label));return b}
   rail.replaceChildren()
@@ -889,7 +889,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   actBtn.setAttribute('aria-label',al);actBtn.title=al
   br.append(bt,actBtn);rail.append(br)
 
-  const newBtn=button('✎  新對話',()=>{draft='';requestId=null;statusMsg='';activeChatTopic=null;navigate('conversation')},'dw-new-chat')
+  const newBtn=button('✎  新對話',()=>{draft='';requestId=null;statusMsg='';activeChatTopic=null;activeChatJob=null;chatLastJobState=null;stopChatPoll();navigate('conversation')},'dw-new-chat')
   rail.append(newBtn)
 
   const searchInput=node('input');searchInput.type='search';searchInput.className='dw-search-box'
@@ -923,7 +923,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
      const mut=async(fn)=>{openMenuTopicId=null;const rec=await local('chat114',{action:'get',id:t.id});const next=fn(rec.body);if(next!==false)await local('chat114',{action:'write',id:t.id,revision:rec.revision,body:next});await loadChatTopics();renderRail()}
      menu.append(button('重新命名',()=>{const n=window.prompt('輸入新對話名稱：',t.title||t.id);if(n&&n.trim())mut(b=>(b.title=n.trim(),b))}))
      menu.append(button(t.archived?'取消封存':'封存',()=>mut(b=>(b.archived=!t.archived,b))))
-     menu.append(button('刪除',async()=>{if(!window.confirm(`確定要刪除對話「${t.title||t.id}」？\n（不會刪除專案、研究產物或 Git 儲存庫）`))return;try{await mut(()=>null);if(activeChatTopic===t.id)activeChatTopic=null;if(activeView==='conversation')renderConversation(lastData)}catch(e){window.alert(e.message||'無法刪除（可能仍有執行中工作）')}},'dw-danger'))
+     menu.append(button('刪除',async()=>{if(!window.confirm(`確定要刪除對話「${t.title||t.id}」？\n（不會刪除專案、研究產物或 Git 儲存庫）`))return;try{await mut(()=>null);if(activeChatTopic===t.id){activeChatTopic=null;activeChatJob=null;chatLastJobState=null;stopChatPoll()}if(activeView==='conversation')renderConversation(lastData)}catch(e){window.alert(e.message||'無法刪除（可能仍有執行中工作）')}},'dw-danger'))
      row.append(menu)
     }
     rList.append(row)
