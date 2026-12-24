@@ -349,7 +349,8 @@ def step(project_id=None):
                WHERE state IN ('QUEUED','DISPATCHED','RUNNING') AND json_extract(context,'$.runtime19.skill')='structured-analysis'
                  AND (? IS NULL OR project_id=?) ORDER BY project_id""", (project_id, project_id)).fetchall()
     return {"skills": advanced, "dispatch": {row["project_id"]: dispatch17.tick(project=row["project_id"])
-                                               for row in projects}}
+                                               for row in projects},
+            "replayed_deliveries": dispatch17.replay_pending_deliveries()}
 
 
 def workspace(project_id=None):
