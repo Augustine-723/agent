@@ -562,7 +562,7 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
     sendBtn.disabled=true
     try{
      if(activeChatJob.task_id&&activeChatJob.provider==='runtime19'){
-      await local('runtime19',{action:'control',project_id:'system-inspection',task:activeChatJob.task_id,operation:'cancel'})
+      await local('runtime19',{action:'control',project_id:activeChatJob.project_id||'system-inspection',task:activeChatJob.task_id,operation:'cancel'})
       activeChatJob={...activeChatJob,state:'stopping',stage:'正在停止任務…'}
       updateChatProgress()
      }else{
