@@ -551,8 +551,19 @@ dialog.dw-cmdk::backdrop{background:rgba(15,23,42,.32)}
   }
   if(data?.project?.model_defaults?.execution_mode)execSel.value=data.project.model_defaults.execution_mode
   tools.append(attachBtn,execSel)
-  const sendBtn=button(submitting?'…':'↑',null,'dw-send-circle');sendBtn.type='submit';sendBtn.setAttribute('aria-label','送出目標')
-  sendBtn.disabled=submitting||jobActive
+  const sendBtn=button(jobActive?'■':submitting?'…':'↑',null,'dw-send-circle')
+  sendBtn.type=jobActive?'button':'submit'
+  sendBtn.setAttribute('aria-label',jobActive?'停止任務':'送出目標')
+  sendBtn.title=jobActive?'停止任務':'送出目標'
+  sendBtn.disabled=submitting
+  if(jobActive){
+   sendBtn.onclick=async()=>{
+    if(!activeChatJob)return
+    sendBtn.disabled=true
+    try{await local('chat114',{action:'stop',topic:activeChatTopic,id:activeChatJob.id});syncActiveChatJob(activeChatTopic)}
+    catch(e){statusMsg=e.message;updateChatProgress();sendBtn.disabled=false}
+   }
+  }
   foot.append(tools,sendBtn)
   card.append(fileInput,attachBar,input,foot)
   card.onsubmit=async(event)=>{
