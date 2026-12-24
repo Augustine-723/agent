@@ -35,9 +35,15 @@ PROTECTED_PREFIXES = (
     "/var",
 )
 
+_NEGATION = re.compile(r"(?:don't|do not|never|without)\s+(?:inspect|check|modify|fix|run|edit)|(?:不要|不用|無需|別)(?:檢查|查詢|修改|修復|執行)", re.I)
+_INSPECTION_TARGET = re.compile(
+    r"\b(?:system|host|server|ubuntu|cpu|gpu|ram|memory|disk|service|quota|health|logs?|metrics?|uptime|daemon|scheduler|docker)\b"
+    r"|(?:系統|主機|伺服器|記憶體|磁碟|服務|額度|健康|日誌|排程|使用率|狀態)",
+    re.I,
+)
 _INSPECTION = re.compile(
     r"\b(?:inspect|check|status|health|logs?|metrics?|diagnos(?:e|is)|audit)\b"
-    r"|(?:查看|檢查|查詢|狀態|健康|日誌|診斷|報告|額度|記憶體|使用率)",
+    r"|(?:查看|檢查|查詢|健康|診斷)",
     re.I,
 )
 _ENGINEERING = re.compile(
@@ -51,11 +57,13 @@ def route_instruction(instruction, authorized_policies=("RESEARCH",)):
     """Choose the least privileged route for a conversation turn."""
     text = str(instruction or "")
     authorized = {str(item).strip().upper() for item in authorized_policies}
+    if _NEGATION.search(text):
+        return {"route": "conversation", "execution_policy": "RESEARCH", "allow_readonly_tools": False}
     if _ENGINEERING.search(text):
         policy = "EVOLUTION" if re.search(r"\b(?:self[- ]evol|evolution|演化|自我改進)\b", text, re.I) else "EXECUTION"
         return {"route": "runtime", "execution_policy": policy if policy in authorized else "RESEARCH",
                 "allow_readonly_tools": False}
-    if _INSPECTION.search(text):
+    if _INSPECTION.search(text) and _INSPECTION_TARGET.search(text):
         return {"route": "runtime", "execution_policy": "RESEARCH", "allow_readonly_tools": True}
     return {"route": "conversation", "execution_policy": "RESEARCH", "allow_readonly_tools": False}
 
