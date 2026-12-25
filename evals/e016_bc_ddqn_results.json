@@ -1,0 +1,192 @@
+{
+  "elapsed_s": 19.85,
+  "n_seeds": 5,
+  "seeds": [
+    7,
+    13,
+    29,
+    42,
+    101
+  ],
+  "hypothesis": "Compare CE BC-MLP vs naive CE->DDQN vs Q-calibrated MC->DDQN (with teacher-seeded replay buffer) on disjoint final_test and shifted codex_favored regimes.",
+  "final_test_default": {
+    "heuristic_teacher": {
+      "success_rate": [
+        0.955,
+        0.0183
+      ],
+      "mean_return": [
+        1.6479,
+        0.0442
+      ],
+      "mean_latency_s": [
+        8.9616,
+        0.4711
+      ],
+      "agy_calls_per_ep": [
+        0.5634,
+        0.0568
+      ],
+      "codex_calls_per_ep": [
+        0.1118,
+        0.0385
+      ]
+    },
+    "bc_mlp_only": {
+      "success_rate": [
+        0.6817,
+        0.0196
+      ],
+      "mean_return": [
+        -0.6038,
+        0.1374
+      ],
+      "mean_latency_s": [
+        29.1032,
+        0.8329
+      ],
+      "agy_calls_per_ep": [
+        2.3368,
+        0.134
+      ],
+      "codex_calls_per_ep": [
+        0.4866,
+        0.1637
+      ]
+    },
+    "bc_ce_plus_ddqn_naive": {
+      "success_rate": [
+        0.215,
+        0.2309
+      ],
+      "mean_return": [
+        -3.762,
+        1.643
+      ],
+      "mean_latency_s": [
+        70.6756,
+        36.9203
+      ],
+      "agy_calls_per_ep": [
+        3.1282,
+        3.3529
+      ],
+      "codex_calls_per_ep": [
+        5.0166,
+        4.6011
+      ]
+    },
+    "bc_q_calibrated_plus_ddqn": {
+      "success_rate": [
+        0.2633,
+        0.1881
+      ],
+      "mean_return": [
+        -3.3527,
+        1.5463
+      ],
+      "mean_latency_s": [
+        71.7644,
+        32.4359
+      ],
+      "agy_calls_per_ep": [
+        0.745,
+        1.0527
+      ],
+      "codex_calls_per_ep": [
+        7.4252,
+        6.2181
+      ]
+    }
+  },
+  "final_test_codex_favored": {
+    "heuristic_teacher": {
+      "success_rate": [
+        0.9683,
+        0.0095
+      ],
+      "mean_return": [
+        1.6983,
+        0.0215
+      ],
+      "mean_latency_s": [
+        9.1358,
+        0.7837
+      ],
+      "agy_calls_per_ep": [
+        0.3684,
+        0.0539
+      ],
+      "codex_calls_per_ep": [
+        0.355,
+        0.0475
+      ]
+    },
+    "bc_mlp_only": {
+      "success_rate": [
+        0.6817,
+        0.0303
+      ],
+      "mean_return": [
+        -0.464,
+        0.1969
+      ],
+      "mean_latency_s": [
+        24.061,
+        2.2299
+      ],
+      "agy_calls_per_ep": [
+        0.9468,
+        0.3104
+      ],
+      "codex_calls_per_ep": [
+        1.8736,
+        0.4708
+      ]
+    },
+    "bc_ce_plus_ddqn_naive": {
+      "success_rate": [
+        0.2934,
+        0.263
+      ],
+      "mean_return": [
+        -3.2575,
+        1.6841
+      ],
+      "mean_latency_s": [
+        61.1506,
+        27.0869
+      ],
+      "agy_calls_per_ep": [
+        1.8664,
+        2.0978
+      ],
+      "codex_calls_per_ep": [
+        7.1384,
+        4.7745
+      ]
+    },
+    "bc_q_calibrated_plus_ddqn": {
+      "success_rate": [
+        0.3517,
+        0.2177
+      ],
+      "mean_return": [
+        -2.6661,
+        1.4548
+      ],
+      "mean_latency_s": [
+        52.858,
+        14.6122
+      ],
+      "agy_calls_per_ep": [
+        0.5384,
+        0.7222
+      ],
+      "codex_calls_per_ep": [
+        8.58,
+        5.0887
+      ]
+    }
+  }
+}
