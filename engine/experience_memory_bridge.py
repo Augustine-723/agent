@@ -140,3 +140,19 @@ def mark_superseded(db, project_id, source_task_id, reason):
         (_redact(reason)[:240], str(project_id), str(source_task_id)),
     )
     return cur.rowcount == 1
+
+
+def build_planning_context(db, project_id, *, limit=5, max_chars=600):
+    """Return a concise, redacted, project-isolated text block of verified lessons for planning."""
+    lessons = recall_lessons(db, project_id, limit=limit, include_superseded=False)
+    if not lessons:
+        return ""
+    lines = ["Prior verified lessons (project-scoped):"]
+    used = len(lines[0])
+    for item in lessons:
+        line = f"- {item['lesson_text']}"
+        if used + len(line) + 1 > max_chars:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(lines) if len(lines) > 1 else ""

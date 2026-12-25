@@ -52,6 +52,10 @@ class TestExperienceMemoryBridge(unittest.TestCase):
         self.assertTrue(emb.mark_superseded(db, "proj-b", "t-b1", "transient outage resolved"))
         self.assertEqual(emb.recall_lessons(db, "proj-b"), [])
         self.assertEqual(len(emb.recall_lessons(db, "proj-b", include_superseded=True)), 1)
+        self.assertEqual(emb.build_planning_context(db, "proj-b"), "")
+        ctx_a = emb.build_planning_context(db, "proj-a")
+        self.assertIn("Prior verified lessons", ctx_a)
+        self.assertIn("agent=agy succeeded", ctx_a)
 
         with self.assertRaises(ValueError):
             emb.recall_lessons(db, "")
