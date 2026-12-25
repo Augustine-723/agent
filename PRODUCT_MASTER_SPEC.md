@@ -47,7 +47,13 @@ DuoAI preserves and reuses the existing receipt-driven peer-review and discussio
 - **Hard verification invariant:** Agreement between models **never** substitutes for objective verification (tests, live tool receipts, SHA-256 artifact checks, or independent environment probes).
 - **Quota & context:** Share structured context across participating models, respect provider quotas/manual disables, and checkpoint on exhaustion.
 
-## 6. Release Policy Checklist
+## 6. Opportunistic Dual-Host Resource Orchestration
+- **Host A (Ubuntu, RTX 2060 SUPER):** Always-on controller.
+- **Host B (Windows/WSL, RTX 4060):** Owner's daily-use computer and opportunistic worker; **never** force wake-up, require manual host selection, or contend with interactive/gaming workloads.
+- **Readiness before placement:** Reuse `dual_host15.py` locks/fencing; check **actual worker readiness inside WSL** (not just Windows ping) and respect GPU utilization headroom via `engine/opportunistic_host.py` before placing work on Host B.
+- **Graceful fallback & rediscovery:** If Host B is offline, WSL unavailable, or busy (e.g., gaming/high GPU util), continue on Host A, checkpoint, or reschedule with bounded backoff; automatically rediscover Host B when it returns.
+
+## 7. Release Policy Checklist
 - [ ] All targeted & full regression tests pass on exact candidate SHA
 - [ ] Independent security & architecture review verdict `PASS`
 - [ ] Real isolated E2E verification (runtime, browser, Discord)
