@@ -20,7 +20,8 @@ Review this file at meaningful checkpoints; do not restart extensive RL campaign
 ### RI-004 — Genuine Black-Box Recovery Gap in `dispatch17` / `dual_host15` (DHE-002)
 - **Source:** Independent review of `a352d32` + read-only audit ([DHE-002_BLACKBOX_GAP_AUDIT.md](DHE-002_BLACKBOX_GAP_AUDIT.md))
 - **Finding:** `dhe002_runtime_eval.py` directly updated `dispatch17` and restarted workers. The real `dispatch17` runtime does **not** yet autonomously verify SHA-256 checkpoints, quarantine corrupted checkpoints, or auto-resume a `SIGKILL`ed worker via a black-box HTTP `/runtime19` submission; `dual_host15` stops at `UNKNOWN` (`mark_unknown()`).
-- **Status:** OPEN (**blocks advancing to `DHE-003`** until closed in the real runtime and re-verified black-box).
+- **Progress:** Added general-purpose, identity-bound `engine/recovery_contract.py` (`task_id`, `input_version`, `context_fp`, partial artifact SHA-256, and all 5 capability-aware recovery strategies with fencing/side-effect protection; tested in `engine/test_recovery_contract.py`).
+- **Status:** `IN_PROGRESS` (remains **OPEN** and blocks `DHE-003` until wired into `dispatch17`/`runtime19` and independently accepted black-box over HTTP `/runtime19`).
 
 ## Resolved Findings
 - **RI-000 (E005/E007 self-inflicted recovery bonus):** Fixed in `b760841` follow-up (`env_fault=False` on `missing_tool`; `replan` sets `recovered=1` only when `context_complete` was `0`).
