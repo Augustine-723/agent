@@ -18,14 +18,14 @@ class TestAutonomousDevLoop(unittest.TestCase):
             def fake_run(agent, prompt, root, timeout_s):
                 calls.append(agent); return 0, "done", ""
 
-            r1 = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", agent_runner=fake_run, check_git=False, enable_replan=False)
+            r1 = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", memory_db_path=p/"mem.sqlite", agent_runner=fake_run, notify_fn=lambda *a: {"ok": True}, check_git=False, enable_replan=False)
             self.assertEqual(r1["status"], "dormant_no_pending_work")
             self.assertFalse(r1["llm_invoked"])
             self.assertEqual(calls, [])
 
             adl.set_paused(True, p/"s.json")
             (p/"b.json").write_text(json.dumps({"objectives": [{"id": "o1", "status": "pending", "agent": "agy", "prompt": "hi"}]}))
-            r2 = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", agent_runner=fake_run, check_git=False)
+            r2 = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", memory_db_path=p/"mem.sqlite", agent_runner=fake_run, notify_fn=lambda *a: {"ok": True}, check_git=False)
             self.assertEqual(r2["status"], "dormant_paused")
             self.assertEqual(calls, [])
 
@@ -79,7 +79,7 @@ class TestAutonomousDevLoop(unittest.TestCase):
             self.assertEqual(len(calls), 2)  # 1 replan + 1 execution
 
             # Next tick: replanner says no_work -> caches fingerprint
-            r2 = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", agent_runner=fake_run, check_git=False)
+            r2 = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", memory_db_path=p/"mem.sqlite", agent_runner=fake_run, notify_fn=lambda *a: {"ok": True}, check_git=False)
             self.assertEqual(r2["status"], "dormant_no_meaningful_work")
             self.assertEqual(len(calls), 3)
 
@@ -278,7 +278,7 @@ class TestAutonomousDevLoop(unittest.TestCase):
             ]}))
             r_bad = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
-                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=never_called, check_git=False, available_providers=["agy"],
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=never_called, notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy"],
             )
             self.assertEqual(r_bad["status"], "blocked_unauthorized_command")
 
@@ -288,7 +288,7 @@ class TestAutonomousDevLoop(unittest.TestCase):
             ]}))
             r_det = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
-                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=never_called, check_git=False, available_providers=["agy"],
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=never_called, notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy"],
             )
             self.assertEqual(r_det["status"], "completed")
             self.assertFalse(r_det["llm_invoked"])
@@ -302,7 +302,7 @@ class TestAutonomousDevLoop(unittest.TestCase):
             ]}))
             r_un = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
-                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=rev_fails, check_git=False, available_providers=["agy", "codex"],
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=rev_fails, notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy", "codex"],
             )
             self.assertEqual(r_un["status"], "completed_unreviewed")
 
@@ -325,7 +325,7 @@ class TestAutonomousDevLoop(unittest.TestCase):
             ]}))
             rf = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
-                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=fo_run, check_git=False, available_providers=["agy", "codex"],
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=fo_run, notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy", "codex"],
             )
             self.assertEqual(rf["status"], "completed_unreviewed")
             self.assertEqual(rf["receipt"]["peer_review"]["error"], "no_independent_reviewer_after_failover")
@@ -344,7 +344,7 @@ class TestAutonomousDevLoop(unittest.TestCase):
             ]}))
             rs = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
-                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=swarm_run, check_git=False, available_providers=["agy", "codex", "claude"],
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=swarm_run, notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy", "codex", "claude"],
             )
             self.assertEqual(rs["status"], "completed_peer_agreed")
             self.assertEqual(rev_calls["n"], 2)
@@ -362,6 +362,10 @@ class TestAutonomousDevLoop(unittest.TestCase):
                 fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 res = adl.set_paused(True, state_path=p / "s.json", lock_path=lp)
                 self.assertTrue(res["paused"])
+
+    def test_notify_discord_suppressed_under_unittest(self):
+        out = adl._notify_discord("blocker", "should-not-send", "test message")
+        self.assertEqual(out, {"ok": False, "suppressed": "test_env"})
 
 
 if __name__ == "__main__":

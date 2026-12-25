@@ -106,6 +106,9 @@ def _fetch_origin(repo_root: Path):
 
 
 def _notify_discord(level, event_key, summary):
+    # Fail-safe: never deliver live Discord messages from unit/integration test runners.
+    if os.environ.get("DUO_DISABLE_DISCORD_NOTIFY") == "1" or "unittest" in sys.modules or "pytest" in sys.modules:
+        return {"ok": False, "suppressed": "test_env"}
     luna_py = Path("/home/augustine/midnight-luna/.venv/bin/python")
     notifier = DEFAULT_ROOT / "engine" / "discord_notify.py"
     if not luna_py.is_file() or not notifier.is_file():
