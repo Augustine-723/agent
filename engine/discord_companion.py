@@ -26,6 +26,7 @@ import runtime19
 _CMD_STATUS = re.compile(r"^/status(?:\s+([a-zA-Z0-9._-]+))?(?:\s+([a-fA-F0-9]{8,64}))?$")
 _CMD_CONTROL = re.compile(r"^/(pause|resume|cancel)\s+([a-zA-Z0-9._-]+)\s+([a-fA-F0-9]{8,64})$")
 _CMD_APPROVE = re.compile(r"^/approve\s+([A-Za-z0-9._:-]+)$")
+_CMD_AUTODEV = re.compile(r"^/autodev\s+(pause|resume|status)$")
 _CMD_TASK = re.compile(r"^/task\s+([a-zA-Z0-9._-]+)\s+(.+)$", re.S)
 _SENSITIVE_ACTIONS = frozenset({"deploy_production", "privilege_expansion", "destructive_op", "new_spending"})
 _SECRET_REDACT = re.compile(
@@ -420,6 +421,31 @@ class DiscordCompanion:
                 "reason": areason,
                 "reply": f"Approval {token_id}: {areason}.",
             }
+
+        # 1b. Autonomous dev loop control: /autodev pause | resume | status
+        m_ad = _CMD_AUTODEV.match(msg)
+        if m_ad:
+            op = m_ad.group(1)
+            try:
+                import autonomous_dev_loop as adl
+                if op == "pause":
+                    adl.set_paused(True)
+                    return {"ok": True, "action": "autodev_pause", "reply": "已暫停自動開發排程（不會再啟動新回合）。"}
+                if op == "resume":
+                    adl.set_paused(False)
+                    return {"ok": True, "action": "autodev_resume", "reply": "已恢復自動開發排程。"}
+                st = adl._read_json(adl.DEFAULT_STATE, {"paused": False, "sessions": []})
+                bl = adl._read_json(adl.DEFAULT_BACKLOG, {"objectives": []})
+                pend = sum(1 for o in bl.get("objectives", []) if o.get("status") == "pending")
+                comp_n = sum(1 for o in bl.get("objectives", []) if o.get("status") == "completed")
+                mode = "已暫停" if st.get("paused") else ("待命中" if pend == 0 else "運行中")
+                return {
+                    "ok": True,
+                    "action": "autodev_status",
+                    "reply": f"自動開發狀態：{mode}（已完成 {comp_n} 項、待處理 {pend} 項）。",
+                }
+            except Exception:
+                return {"ok": False, "error": "autodev_control_failed", "reply": "暫時無法控制自動開發排程。"}
 
         # 2. Task control: /pause | /resume | /cancel <project_id> <task_id>
         m_ctl = _CMD_CONTROL.match(msg)

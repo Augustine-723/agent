@@ -62,6 +62,20 @@ class TestAutonomousDevLoop(unittest.TestCase):
                 self.assertEqual(r["status"], "skipped_locked")
                 self.assertFalse(r["llm_invoked"])
 
+    def test_exit_zero_with_sandbox_block_is_not_completed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            def blocked_run(agent, prompt, root, timeout_s):
+                return 0, "I couldn't read the files: the sandbox blocked the repository command.", ""
+
+            (p/"b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-blk", "status": "pending", "agent": "codex", "max_attempts": 1, "prompt": "read repo"},
+            ]}))
+            r = adl.tick(repo_root=p, state_path=p/"s.json", backlog_path=p/"b.json", lock_path=p/"l.lock", receipts_dir=p/"r", agent_runner=blocked_run, notify_fn=lambda *a: {"ok": True}, check_git=False)
+            self.assertEqual(r["receipt"]["outcome"], "BLOCKED_TOOL_ACCESS")
+            bl = json.loads((p/"b.json").read_text())
+            self.assertEqual(bl["objectives"][0]["status"], "blocked")
+
 
 if __name__ == "__main__":
     unittest.main()

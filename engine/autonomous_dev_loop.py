@@ -93,6 +93,23 @@ def _notify_discord(level, event_key, summary):
         return {"ok": False, "error": type(exc).__name__}
 
 
+_TOOL_BLOCK_MARKERS = (
+    "sandbox blocked",
+    "access request was rejected",
+    "couldn't read the files",
+    "couldn’t read the files",
+    "permission_denied",
+    "blocked_by_instruction_conflict",
+    "cannot execute",
+    "no tools available",
+)
+
+
+def _is_tool_blocked(out: str, err: str):
+    blob = f"{out}\n{err}".lower()
+    return any(m in blob for m in _TOOL_BLOCK_MARKERS)
+
+
 def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120):
     if agent == "codex":
         exe = shutil.which("codex")
@@ -165,7 +182,13 @@ def tick(
         rc, out, err = agent_runner(agent, prompt, repo_root, int(obj.get("timeout_s", 120)))
         finished_at = time.time()
 
-        outcome = "COMPLETED" if rc == 0 and out else "FAILED"
+        tool_blocked = _is_tool_blocked(out, err)
+        if tool_blocked:
+            outcome = "BLOCKED_TOOL_ACCESS"
+        elif rc == 0 and out:
+            outcome = "COMPLETED"
+        else:
+            outcome = "FAILED"
         out_md = receipts_dir / f"{obj_id}.md"
         if outcome == "COMPLETED":
             out_md.write_text(f"# {obj_id} ({session_id}, agent={agent})\n\n{out}\n", encoding="utf-8")
