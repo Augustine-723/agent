@@ -248,11 +248,13 @@ class TestAutonomousDevLoop(unittest.TestCase):
                 receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=fake_run,
                 notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy", "codex"],
             )
-            self.assertEqual(r1["status"], "completed")
+            self.assertEqual(r1["status"], "disputed")
             self.assertEqual(r1["receipt"]["organization"]["mode"], "peer_review")
             self.assertEqual(len(r1["receipt"]["leases"]), 2)
             self.assertEqual(r1["receipt"]["peer_review"]["verdict"]["agrees"], False)
             self.assertFalse(r1["receipt"]["memory_recalled"])
+            bl1 = json.loads((p / "b.json").read_text())
+            self.assertEqual(bl1["objectives"][0]["status"], "needs_review")
 
             r2 = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
@@ -263,6 +265,36 @@ class TestAutonomousDevLoop(unittest.TestCase):
             self.assertTrue(r2["receipt"]["memory_recalled"])
             self.assertEqual(r2["receipt"]["failover"]["to"], "agy")
             self.assertIn("Prior verified lessons", calls[-1][1])
+
+    def test_deterministic_zero_llm_and_reviewer_unavailable_is_unreviewed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            mem_db = p / "mem.sqlite"
+            def never_called(*a):
+                raise AssertionError("LLM must not be called in deterministic mode")
+            (p / "b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-det", "status": "pending", "deterministic_capable": True, "command": ["python3", "-c", "print('det-ok')"], "risk": "low", "prompt": "check"},
+            ]}))
+            r_det = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=never_called, check_git=False, available_providers=["agy"],
+            )
+            self.assertEqual(r_det["status"], "completed")
+            self.assertFalse(r_det["llm_invoked"])
+            self.assertIn("det-ok", r_det["receipt"]["stdout_preview"])
+
+            def rev_fails(agent, prompt, root, timeout_s):
+                if "Independently critique" in prompt:
+                    return 1, "", "quota exhausted"
+                return 0, "Primary output.", ""
+            (p / "b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-unrev", "status": "pending", "agent": "agy", "risk": "medium", "prompt": "review me"},
+            ]}))
+            r_un = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=rev_fails, check_git=False, available_providers=["agy", "codex"],
+            )
+            self.assertEqual(r_un["status"], "completed_unreviewed")
 
 
 if __name__ == "__main__":

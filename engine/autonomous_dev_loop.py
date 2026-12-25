@@ -20,6 +20,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -59,9 +60,17 @@ def _read_json(path: Path, default):
 
 def _write_json(path: Path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(obj, indent=2, ensure_ascii=False))
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _check_host_headroom(min_mem_mb=1536):
@@ -244,6 +253,7 @@ def _try_replan(
     *,
     memory_db=None,
     project_id=None,
+    available_providers=None,
 ):
     today = datetime.date.today().isoformat()
     replans = state.setdefault("replans", [])
@@ -255,9 +265,16 @@ def _try_replan(
     if state.get("last_no_work_fp") == fp:
         return None, "dormant_no_new_signal"
 
+    candidates = list(available_providers) if available_providers else ["agy", "codex"]
     prompt = _build_replan_prompt(repo_root, backlog, receipts_dir, memory_db=memory_db, project_id=project_id)
-    rc, out, err = agent_runner("agy", prompt, repo_root, 90)
-    if rc != 0 or _is_tool_blocked(out, err):
+    rc, out, err = 1, "", ""
+    chosen_provider = None
+    for cand in candidates:
+        rc, out, err = agent_runner(cand, prompt, repo_root, 90)
+        if rc == 0 and not _is_tool_blocked(out, err):
+            chosen_provider = cand
+            break
+    if chosen_provider is None:
         replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "replan_failed", "rc": rc})
         return None, "replan_agent_failed"
 
@@ -333,9 +350,34 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
     if mode == "waiting_for_providers":
         return 75, "", "no_model_providers_available", "WAITING_FOR_PROVIDERS", trace
 
+    # True zero-LLM deterministic execution when obj provides argv command list
+    if mode == "deterministic" and isinstance(obj.get("command"), list) and obj["command"]:
+        try:
+            proc = subprocess.run(obj["command"], cwd=str(repo_root), capture_output=True, text=True, timeout=timeout_s)
+            out_s = (proc.stdout or "").strip()
+            err_s = (proc.stderr or "").strip()
+            outcome = "COMPLETED" if proc.returncode == 0 else "FAILED"
+            trace["deterministic_command"] = obj["command"]
+            return proc.returncode, out_s, err_s, outcome, trace
+        except Exception as exc:
+            return 1, "", str(exc), "FAILED", trace
+
     l_primary = lease_store.spawn(role="executor", provider=primary)
     trace["leases"].append(l_primary.agent_id)
     try:
+        # Distinct delegation behavior: planner decomposes before executor acts
+        if mode == "delegation" and alt_providers:
+            planner = alt_providers[0]
+            l_plan = lease_store.spawn(role="planner", provider=planner, parent_id=l_primary.agent_id)
+            trace["leases"].append(l_plan.agent_id)
+            try:
+                prc, pout, perr = agent_runner(planner, f"Create a concise 3-step execution plan for:\n{prompt}", repo_root, min(60, timeout_s))
+                if prc == 0 and not _is_tool_blocked(pout, perr) and pout:
+                    prompt = f"Delegated plan ({planner}):\n{pout[:1000]}\n\nExecute:\n{prompt}"
+                    trace["delegated_plan"] = {"provider": planner, "len": len(pout)}
+            finally:
+                lease_store.retire(l_plan.agent_id)
+
         rc, out, err = agent_runner(primary, prompt, repo_root, timeout_s)
         blocked = _is_tool_blocked(out, err)
         if (blocked or rc != 0) and alt_providers:
@@ -355,7 +397,7 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
         if rc != 0 or not out:
             return rc, out, err, "FAILED", trace
 
-        if mode in ("peer_review", "delegation", "swarm") and alt_providers:
+        if mode in ("peer_review", "swarm") and alt_providers:
             reviewer = alt_providers[0]
             l_rev = lease_store.spawn(role="independent_reviewer", provider=reviewer, parent_id=l_primary.agent_id)
             trace["leases"].append(l_rev.agent_id)
@@ -370,8 +412,23 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
                 if r_rc == 0 and not _is_tool_blocked(r_out, r_err):
                     verdict = _parse_semantic_review(r_out)
                     trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": verdict, "raw_tail": r_out[:500]}
+                    if verdict["agrees"] is False:
+                        # Swarm gets ONE bounded revision attempt before marking DISPUTED
+                        if mode == "swarm":
+                            revise_prompt = (
+                                f"Address this peer disagreement:\n{verdict['disagreement']}\n\n"
+                                f"Original output:\n{out[:1200]}\n\nProvide a revised evidence-grounded answer."
+                            )
+                            rv_rc, rv_out, rv_err = agent_runner(primary, revise_prompt, repo_root, min(90, timeout_s))
+                            if rv_rc == 0 and not _is_tool_blocked(rv_out, rv_err) and rv_out:
+                                out = rv_out
+                                trace["swarm_revision"] = {"provider": primary, "rc": rv_rc}
+                        return rc, out, err, "DISPUTED", trace
+                    if verdict["agrees"] is None:
+                        return rc, out, err, "COMPLETED_UNREVIEWED", trace
                 else:
                     trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": None, "error": "reviewer_unavailable"}
+                    return rc, out, err, "COMPLETED_UNREVIEWED", trace
             finally:
                 lease_store.retire(l_rev.agent_id)
 
@@ -419,9 +476,21 @@ def tick(
         if check_git:
             _fetch_origin(repo_root)
 
+        proj_key = project_id or DEFAULT_PROJECT_ID
+        own_mem_db = memory_db is None
+        mem_con = _open_memory_db(memory_db_path) if own_mem_db else memory_db
+
+        if available_providers is None:
+            disc = runtime19.discover_models(False)
+            live_providers = [p for p in ("agy", "codex") if disc.get("providers", {}).get(p, {}).get("installed")]
+        else:
+            live_providers = list(available_providers)
+
         replanned_info = None
         if not pending:
             if not enable_replan:
+                if own_mem_db:
+                    mem_con.close()
                 return {"status": "dormant_no_pending_work", "llm_invoked": False}
             new_obj, rep_status = _try_replan(
                 repo_root,
@@ -430,12 +499,15 @@ def tick(
                 receipts_dir,
                 agent_runner,
                 max_replans_per_day=max_replans_per_day,
-                memory_db=memory_db,
-                project_id=project_id,
+                memory_db=mem_con,
+                project_id=proj_key,
+                available_providers=live_providers,
             )
             _write_json(backlog_path, backlog)
             _write_json(state_path, state)
             if new_obj is None:
+                if own_mem_db:
+                    mem_con.close()
                 return {"status": rep_status, "llm_invoked": rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached")}
             pending = [new_obj]
             replanned_info = new_obj["id"]
@@ -450,18 +522,10 @@ def tick(
                 prior_txt = dep_path.read_text(encoding="utf-8")[:1800]
                 prompt = f"Prior session receipt ({obj['depends_on']}):\n{prior_txt}\n\nTask:\n{prompt}"
 
-        proj_key = project_id or DEFAULT_PROJECT_ID
-        own_mem_db = memory_db is None
-        mem_con = _open_memory_db(memory_db_path) if own_mem_db else memory_db
         prior_lessons = emb.build_planning_context(mem_con, proj_key, limit=4, max_chars=500)
         if prior_lessons:
             prompt = f"{prior_lessons}\n\n{prompt}"
 
-        if available_providers is None:
-            disc = runtime19.discover_models(False)
-            live_providers = [p for p in ("agy", "codex") if disc.get("providers", {}).get(p, {}).get("installed")]
-        else:
-            live_providers = list(available_providers)
         lease_store = sw.SQLiteAgentLeaseStore(memory_db_path, max_concurrent=3, max_depth=1)
         lease_store.recover_stale()
 
@@ -473,8 +537,9 @@ def tick(
         )
         finished_at = time.time()
 
+        obj_status_after = outcome
         out_md = receipts_dir / f"{obj_id}.md"
-        if outcome == "COMPLETED":
+        if outcome in ("COMPLETED", "COMPLETED_UNREVIEWED", "DISPUTED"):
             rev_section = ""
             if exec_trace.get("peer_review"):
                 rev_section = f"\n\n## Independent Peer Review\n```json\n{json.dumps(exec_trace['peer_review'], indent=2, ensure_ascii=False)}\n```\n"
@@ -482,10 +547,10 @@ def tick(
             if exec_trace.get("failover"):
                 fo_section = f"\n\n> Failover: `{json.dumps(exec_trace['failover'])}`\n"
             out_md.write_text(
-                f"# {obj_id} ({session_id}, mode={exec_trace['organization']['mode']}, agent={agent}){fo_section}\n\n{out}{rev_section}\n",
+                f"# {obj_id} ({session_id}, mode={exec_trace['organization']['mode']}, outcome={outcome}, agent={agent}){fo_section}\n\n{out}{rev_section}\n",
                 encoding="utf-8",
             )
-            obj["status"] = "completed"
+            obj["status"] = "completed" if outcome == "COMPLETED" else ("needs_review" if outcome == "DISPUTED" else "completed_unreviewed")
         elif outcome == "WAITING_FOR_PROVIDERS":
             pass
         else:
@@ -494,6 +559,19 @@ def tick(
                 obj["status"] = "blocked"
         obj["last_session_id"] = session_id
         obj["updated_at"] = finished_at
+
+        # Objective reward: positive ONLY when verified (deterministic rc=0 OR peer explicitly agrees)
+        peer_verdict = (exec_trace.get("peer_review") or {}).get("verdict") or {}
+        if outcome == "COMPLETED" and (exec_trace["organization"]["mode"] == "deterministic" or peer_verdict.get("agrees") is True):
+            reward = 1.0
+        elif outcome == "COMPLETED_UNREVIEWED":
+            reward = 0.0
+        elif outcome == "DISPUTED":
+            reward = -0.25
+        elif outcome == "COMPLETED":
+            reward = 0.0  # unverified single-agent completion does not earn positive reward
+        else:
+            reward = -0.5
 
         emb.init_schema(mem_con)
         lesson_summary = (
@@ -511,7 +589,7 @@ def tick(
                 session_id,
                 agent,
                 outcome,
-                1.0 if outcome == "COMPLETED" else -0.5,
+                reward,
                 emb._redact(lesson_summary)[:300],
                 json.dumps({"objective_id": obj_id, "org": exec_trace["organization"], "failover": exec_trace.get("failover")}, sort_keys=True),
                 int(finished_at),
@@ -536,10 +614,13 @@ def tick(
             "exit_code": rc,
             "outcome": outcome,
             "head_sha": head_before,
-            "receipt_file": str(out_md) if outcome == "COMPLETED" else None,
+            "receipt_file": str(out_md) if outcome in ("COMPLETED", "COMPLETED_UNREVIEWED", "DISPUTED") else None,
             "stdout_preview": out[:400],
             "stderr_tail": err[-240:] if rc != 0 else "",
         }
+        # Preserve concurrent external pause / cancel mutations made while tick() ran
+        fresh_state = _read_json(state_path, state)
+        state["paused"] = bool(fresh_state.get("paused", False))
         state.setdefault("sessions", []).append(receipt)
         state["last_head"] = head_before
         state["last_tick_at"] = finished_at
@@ -559,24 +640,30 @@ def tick(
                 f"Autonomous objective `{obj_id}` blocked after {obj['attempts']} attempts.",
             )
 
-        return {"status": outcome.lower(), "llm_invoked": True, "replanned_objective": replanned_info, "receipt": receipt}
+        return {"status": outcome.lower(), "llm_invoked": exec_trace["organization"]["mode"] != "deterministic", "replanned_objective": replanned_info, "receipt": receipt}
 
 
-def set_paused(paused: bool, state_path: Path = DEFAULT_STATE):
-    state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
-    state["paused"] = bool(paused)
-    _write_json(state_path, state)
-    return {"paused": state["paused"]}
+def set_paused(paused: bool, state_path: Path = DEFAULT_STATE, lock_path: Path = DEFAULT_LOCK):
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "a+") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
+        state["paused"] = bool(paused)
+        _write_json(state_path, state)
+        return {"paused": state["paused"]}
 
 
-def cancel_objective(obj_id: str, backlog_path: Path = DEFAULT_BACKLOG):
-    backlog = _read_json(backlog_path, {"objectives": []})
-    for o in backlog.get("objectives", []):
-        if o.get("id") == obj_id and o.get("status") == "pending":
-            o["status"] = "canceled"
-            _write_json(backlog_path, backlog)
-            return {"ok": True, "id": obj_id, "status": "canceled"}
-    return {"ok": False, "id": obj_id}
+def cancel_objective(obj_id: str, backlog_path: Path = DEFAULT_BACKLOG, lock_path: Path = DEFAULT_LOCK):
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "a+") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        backlog = _read_json(backlog_path, {"objectives": []})
+        for o in backlog.get("objectives", []):
+            if o.get("id") == obj_id and o.get("status") == "pending":
+                o["status"] = "canceled"
+                _write_json(backlog_path, backlog)
+                return {"ok": True, "id": obj_id, "status": "canceled"}
+        return {"ok": False, "id": obj_id}
 
 
 def main():
