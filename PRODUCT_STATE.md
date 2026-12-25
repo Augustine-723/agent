@@ -1,0 +1,26 @@
+# DuoAI — Durable Product State Checkpoint
+
+- **Production Baseline (FROZEN):** `release/duo-autonomy-rc1 @ 22685a4` (`duo-engine.service` on `127.0.0.1:18747`, `duo-scheduler.timer` 60s, `duo-luna.timer` 60s)
+- **Live Discord Companion:** `duo-discord-companion.service` (`active`, `enabled`) connected to `http://127.0.0.1:18747/runtime19`, channel `1583090422375252018`, owner `880833747887460402`
+- **Development Branch:** `feat/semantic-decision-core` (isolated; zero production code changes)
+
+## Verified Capabilities
+- **Bidirectional Discord Companion** (`engine/discord_companion.py`, `engine/discord_live_bot.py`):
+  - Fail-closed owner & private channel allowlist (`allow_dm=False`).
+  - Zero arbitrary shell access; routes to canonical `/runtime19` HTTP API (no SQLite lock contention with `studio.sqlite`).
+  - Restart-safe atomic `SQLiteApprovalStore`, `SQLiteMessageDedup`, and `SQLiteWatchedTasks`.
+  - Automatic terminal result delivery + safe file attachments (filtered by `runtime19._safe_deliverable_name()`, capped at 8 MB, `AllowedMentions.none()`).
+- **Project-Isolated Episodic Memory** (`engine/experience_memory_bridge.py`):
+  - Idempotent ingestion from `dispatch17` (verified on read-only copy of 6 real production records).
+  - Strict `project_id` isolation, secret redaction, and non-destructive correction (`mark_superseded`).
+- **Balanced Routing Audit** (`engine/hybrid_fastpath_audit.py`):
+  - Routine controls: `100%` (`8/8`); adversarial edge cases: `31.25%` (`5/16`).
+
+## Open Research Issues (`RESEARCH_ISSUES.md`)
+- **RI-001 (Dot):** Shared RNG evaluation confound (`s + 999`) across E008–E017 conditions.
+- **RI-002 (Dot):** Repeated exposure of `final_test` across E008–E017 (dev-exposed, not a sealed holdout).
+- **Decision:** Keep deterministic `heuristic_orchestrator` active; do not promote learned RL policies until real `dispatch17` data volume grows beyond `n=6` and a sealed holdout evaluation passes.
+
+## Next Autonomous Engineering Milestone
+1. Wire read-only `experience_memory_bridge.recall_lessons()` into an opt-in planning-context helper for isolated runtime tasks so real completed lessons inform future retries/model selection.
+2. Check `origin` for any new Dot handoff notes on next checkpoint.

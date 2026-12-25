@@ -11,10 +11,12 @@ Safety invariants:
 """
 import argparse
 import asyncio
+import io
 import json
 from pathlib import Path
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import discord_companion as dc
@@ -78,6 +80,23 @@ class HttpRuntimeClient:
             return res if isinstance(res, list) else (res.get("deliverables", []) if isinstance(res, dict) else [])
         except Exception:
             return []
+
+    def fetch_artifact_bytes(self, project_id, name, *, max_bytes=8 * 1024 * 1024):
+        """Fetch a verified safe deliverable over localhost HTTP with strict name & size caps."""
+        safe = str(name or "").strip()
+        if not self._safe_deliverable_name(safe):
+            return None
+        qs = urllib.parse.urlencode({"project": str(project_id), "name": safe})
+        url = f"{self.base_url}/artifact?{qs}"
+        req = urllib.request.Request(url, headers={"Origin": self.base_url}, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                return None
+            return data
+        except Exception:
+            return None
 
     @staticmethod
     def _safe_deliverable_name(name):
@@ -205,7 +224,14 @@ async def run_listener(base_url: str, db_path: Path):
                             )
                             if note:
                                 ch = self.get_channel(int(item["channel_id"])) or await self.fetch_channel(int(item["channel_id"]))
-                                await ch.send(note, allowed_mentions=discord.AllowedMentions.none())
+                                files = []
+                                for aname in art_names[:3]:
+                                    if not rt._safe_deliverable_name(aname):
+                                        continue
+                                    blob = await asyncio.to_thread(rt.fetch_artifact_bytes, proj, aname)
+                                    if blob is not None:
+                                        files.append(discord.File(io.BytesIO(blob), filename=aname))
+                                await ch.send(note, files=files, allowed_mentions=discord.AllowedMentions.none())
                             watcher.mark_delivered(tid, state)
                 except Exception as exc:
                     print(f"watch_loop error: {type(exc).__name__}: {exc}", flush=True)
