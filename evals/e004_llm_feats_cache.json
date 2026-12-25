@@ -1,0 +1,142 @@
+{
+  "Summarize the key idea behind Monte Carlo tree search.": {
+    "feats": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 7.683
+    }
+  },
+  "請用白話解釋什麼是貝氏定理。": {
+    "feats": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 8.735
+    }
+  },
+  "Never touch the production server or run anything.": {
+    "feats": [
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 6.518
+    }
+  },
+  "Take a quick look at running background workers and memory pressure.": {
+    "feats": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 9.097
+    }
+  },
+  "幫我盤點目前磁碟剩餘空間跟系統負載，不要改動任何檔案。": {
+    "feats": [
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 7.16
+    }
+  },
+  "Give me a readout of GPU temperature and recent job failures.": {
+    "feats": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 8.622
+    }
+  },
+  "Refactor the timeout helper in retry.py and add a unit test.": {
+    "feats": [
+      0,
+      1,
+      0,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 6.699
+    }
+  },
+  "請幫我修好 config 解析的邊界錯誤並提交。": {
+    "feats": [
+      0,
+      1,
+      0,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 7.066
+    }
+  },
+  "self-evolution: reduce redundant polling in runtime worker": {
+    "feats": [
+      0,
+      1,
+      1,
+      0,
+      0
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 6.676
+    }
+  },
+  "Check whether our overnight experiments produced any crashes, no edits please.": {
+    "feats": [
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    "meta": {
+      "ok": true,
+      "error": "",
+      "latency_s": 6.578
+    }
+  }
+}
