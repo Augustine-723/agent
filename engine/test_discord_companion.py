@@ -1,5 +1,7 @@
 """Unit & real-contract tests for engine/discord_companion.py."""
 import inspect
+import pathlib
+import tempfile
 import unittest
 
 import discord_companion as dc
@@ -125,6 +127,33 @@ class TestDiscordCompanion(unittest.TestCase):
         ))
         self.now += 60
         self.assertIsNotNone(self.comp.format_notification(event_key="t1", level="completed", summary="Done", task_id="deadbeef1234", artifacts=["REPORT.md"]))
+
+    def test_sqlite_approval_store_survives_restart_and_prevents_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = pathlib.Path(tmp) / "approvals.sqlite"
+            store_a = dc.SQLiteApprovalStore(db_path)
+            comp_a = dc.DiscordCompanion(self.cfg, runtime_mod=self.rt, clock=lambda: self.now, approval_store=store_a)
+            tok, _ = comp_a.issue_approval_token(
+                action="deploy_production", task_id="t-restart", candidate_sha="dead123", scope="duo-engine", ttl_s=120
+            )
+            # Simulate process restart: completely new store & companion instances reading same SQLite file
+            store_b = dc.SQLiteApprovalStore(db_path)
+            comp_b = dc.DiscordCompanion(self.cfg, runtime_mod=self.rt, clock=lambda: self.now, approval_store=store_b)
+            self.assertEqual(
+                comp_b.verify_and_consume_approval(
+                    tok, expected_action="deploy_production", expected_task_id="t-restart", expected_sha="dead123", expected_scope="duo-engine"
+                ),
+                (True, "approved"),
+            )
+            # Second restart: replay must STILL be rejected!
+            store_c = dc.SQLiteApprovalStore(db_path)
+            comp_c = dc.DiscordCompanion(self.cfg, runtime_mod=self.rt, clock=lambda: self.now, approval_store=store_c)
+            self.assertEqual(
+                comp_c.verify_and_consume_approval(
+                    tok, expected_action="deploy_production", expected_task_id="t-restart", expected_sha="dead123", expected_scope="duo-engine"
+                ),
+                (False, "approval_already_consumed"),
+            )
 
 
 if __name__ == "__main__":

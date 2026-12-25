@@ -4,8 +4,8 @@ Design invariants:
 - Fail-closed owner identity allowlist AND private channel allowlist (DMs disabled unless allow_dm=True).
 - Zero arbitrary shell execution: natural-language submissions go through execution_policy.route_instruction()
   and runtime19.submit() with exact contract compliance and deterministic authorization enforcement.
-- Thread-safe, scoped, expiring, single-use HMAC-SHA256 approval tokens bound to
-  (action, task_id, candidate_sha, scope, expires_at, nonce).
+- Restart-safe, atomic, single-use, expiring, HMAC-SHA256 approval tokens bound to
+  (action, task_id, candidate_sha, scope, expires_at, nonce) via optional SQLiteApprovalStore.
 - Anti-spam notification deduplication, rate limiting, secret redaction, and mention neutralization.
 - Safe deliverable filtering reusing runtime19._safe_deliverable_name().
 """
@@ -15,6 +15,7 @@ import hmac
 import json
 import re
 import secrets
+import sqlite3
 import threading
 import time
 
@@ -33,6 +34,83 @@ _SECRET_REDACT = re.compile(
 _REQUIRED_APR_KEYS = frozenset({"expected_action", "expected_task_id", "expected_sha", "expected_scope"})
 
 
+class SQLiteApprovalStore:
+    """Restart-safe, cross-process atomic single-use approval token store backed by SQLite."""
+
+    def __init__(self, db_path):
+        self.db_path = str(db_path)
+        with self._connect() as con:
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS discord_approvals (
+                    token_id TEXT PRIMARY KEY,
+                    nonce TEXT UNIQUE NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    mac TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    consumed INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    consumed_at INTEGER
+                )"""
+            )
+
+    def _connect(self):
+        con = sqlite3.connect(self.db_path, timeout=10.0, isolation_level=None)
+        con.row_factory = sqlite3.Row
+        return con
+
+    def put(self, token_id, payload, mac, created_at):
+        body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        con = self._connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(
+                """INSERT INTO discord_approvals (token_id, nonce, payload_json, mac, expires_at, consumed, created_at)
+                   VALUES (?, ?, ?, ?, ?, 0, ?)""",
+                (token_id, payload["nonce"], body, mac, int(payload["expires_at"]), int(created_at)),
+            )
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.close()
+
+    def get(self, token_id):
+        con = self._connect()
+        try:
+            row = con.execute(
+                "SELECT token_id, nonce, payload_json, mac, expires_at, consumed FROM discord_approvals WHERE token_id=?",
+                (token_id,),
+            ).fetchone()
+            if not row:
+                return None
+            return {
+                "payload": json.loads(row["payload_json"]),
+                "mac": row["mac"],
+                "consumed": bool(row["consumed"]),
+            }
+        finally:
+            con.close()
+
+    def consume_atomic(self, token_id, now_ts):
+        """Atomically mark token consumed if unconsumed. Returns True iff this caller won the race."""
+        con = self._connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            cur = con.execute(
+                "UPDATE discord_approvals SET consumed=1, consumed_at=? WHERE token_id=? AND consumed=0",
+                (int(now_ts), token_id),
+            )
+            won = cur.rowcount == 1
+            con.execute("COMMIT")
+            return won
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.close()
+
+
 @dataclass(frozen=True)
 class DiscordAuthConfig:
     owner_user_ids: frozenset
@@ -45,13 +123,14 @@ class DiscordAuthConfig:
 
 
 class DiscordCompanion:
-    """Thread-safe secure command router & approval verifier for DuoAI's Discord Companion."""
+    """Thread-safe & restart-safe secure command router and approval verifier for DuoAI."""
 
-    def __init__(self, config: DiscordAuthConfig, *, runtime_mod=None, clock=None):
+    def __init__(self, config: DiscordAuthConfig, *, runtime_mod=None, clock=None, approval_store=None):
         self.config = config
         self.rt = runtime_mod if runtime_mod is not None else runtime19
         self._clock = clock if clock is not None else time.time
         self._lock = threading.Lock()
+        self._store = approval_store
         self._used_nonces = set()
         self._issued_approvals = {}
         self._last_notify = {}  # key -> (timestamp, payload_hash)
@@ -95,8 +174,11 @@ class DiscordCompanion:
         }
         token_id = f"apr-{nonce}"
         mac = self._sign(payload)
-        with self._lock:
-            self._issued_approvals[token_id] = {"payload": payload, "mac": mac}
+        if self._store is not None:
+            self._store.put(token_id, payload, mac, created_at=now)
+        else:
+            with self._lock:
+                self._issued_approvals[token_id] = {"payload": payload, "mac": mac, "consumed": False}
         return token_id, dict(payload)
 
     def _sign(self, payload):
@@ -104,7 +186,31 @@ class DiscordCompanion:
         return hmac.new(self.config.approval_secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
 
     def verify_and_consume_approval(self, token_id, *, expected_action, expected_task_id, expected_sha, expected_scope):
-        """Thread-safe single-use verification bound to exact action, task_id, candidate_sha, scope, and expiration."""
+        """Atomic single-use verification bound to exact action, task_id, candidate_sha, scope, and expiration."""
+        now = int(self._clock())
+        if self._store is not None:
+            rec = self._store.get(token_id)
+            if not rec:
+                return False, "unknown_approval_token"
+            payload = rec["payload"]
+            if not hmac.compare_digest(rec["mac"], self._sign(payload)):
+                return False, "invalid_signature"
+            if rec["consumed"]:
+                return False, "approval_already_consumed"
+            if now >= int(payload["expires_at"]):
+                return False, "approval_expired"
+            for field, exp in (
+                ("action", expected_action),
+                ("task_id", expected_task_id),
+                ("candidate_sha", expected_sha),
+                ("scope", expected_scope),
+            ):
+                if payload[field] != exp:
+                    return False, f"{field}_mismatch"
+            if not self._store.consume_atomic(token_id, now):
+                return False, "approval_already_consumed"
+            return True, "approved"
+
         with self._lock:
             rec = self._issued_approvals.get(token_id)
             if not rec:
@@ -114,16 +220,16 @@ class DiscordCompanion:
                 return False, "invalid_signature"
             if payload["nonce"] in self._used_nonces:
                 return False, "approval_already_consumed"
-            if int(self._clock()) >= int(payload["expires_at"]):
+            if now >= int(payload["expires_at"]):
                 return False, "approval_expired"
-            if payload["action"] != expected_action:
-                return False, "action_mismatch"
-            if payload["task_id"] != expected_task_id:
-                return False, "task_id_mismatch"
-            if payload["candidate_sha"] != expected_sha:
-                return False, "candidate_sha_mismatch"
-            if payload["scope"] != expected_scope:
-                return False, "scope_mismatch"
+            for field, exp in (
+                ("action", expected_action),
+                ("task_id", expected_task_id),
+                ("candidate_sha", expected_sha),
+                ("scope", expected_scope),
+            ):
+                if payload[field] != exp:
+                    return False, f"{field}_mismatch"
             self._used_nonces.add(payload["nonce"])
             return True, "approved"
 
@@ -176,7 +282,6 @@ class DiscordCompanion:
                 tasks = ws.get("tasks", [])
                 if task_id:
                     tasks = [t for t in tasks if t.get("task_id") == task_id]
-                # Expose minimal non-sensitive fields only (full task_id so /cancel can copy it directly)
                 safe_tasks = [
                     {"task_id": t.get("task_id", ""), "state": t.get("state", "UNKNOWN")}
                     for t in tasks[:5]
@@ -198,8 +303,6 @@ class DiscordCompanion:
         decision = execution_policy.route_instruction(instruction, authorized_policies=authorized_policies)
         req_id = request_id or f"discord-{secrets.token_hex(6)}"
 
-        # Projectless system-inspection scope requires RESEARCH + explicit allow_readonly_tools=True.
-        # runtime19.submit() requires project_id=None when system_inspection=True.
         if is_sys:
             if decision["execution_policy"] != "RESEARCH" or not decision["allow_readonly_tools"]:
                 return {
