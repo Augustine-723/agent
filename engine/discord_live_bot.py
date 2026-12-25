@@ -214,13 +214,19 @@ async def run_listener(base_url: str, db_path: Path):
                                 for a in (raw_arts or [])
                             ]
                             level = "completed" if state == "COMPLETED" else "blocker"
-                            summary = f"Task ended `{state}`." + (f"\n{finding}" if finding else "")
+                            zh = dc._is_zh(finding or match.get("prompt", ""))
+                            state_label = dc.friendly_state(state, zh=zh)
+                            summary = (
+                                (f"{state_label}。" if zh else f"{state_label}.")
+                                + (f"\n{finding}" if finding else "")
+                            )
                             note = comp.format_notification(
                                 event_key=f"done-{tid}",
                                 level=level,
                                 summary=summary,
                                 task_id=tid,
                                 artifacts=art_names,
+                                show_task_id=False,
                             )
                             if note:
                                 ch = self.get_channel(int(item["channel_id"])) or await self.fetch_channel(int(item["channel_id"]))

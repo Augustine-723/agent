@@ -32,7 +32,15 @@
 3. Confirm `DUO_LUNA_CHANNEL_ID` (`1583090422375252018`) is a private owner-only channel.
 4. Authorize restarting/mounting the bidirectional Discord handler when ready.
 
-## 4. Release Policy Checklist
+## 4. Product Experience — Permanent Development Objective
+DuoAI must feel like an intelligent personal assistant across Web and Discord, not an engineering control panel:
+- Match the user's language (Traditional Chinese / English), terminology, and technical level.
+- Hide internal task IDs, model routing, project scope slugs (`system-inspection`), and raw uppercase states by default (progressive disclosure; keep exact IDs available for explicit control/debugging).
+- Acknowledge immediately with understandable progress and deliver verified conclusions + usable artifacts automatically without manual polling.
+- Prioritize at most three primary attention targets; explain failures plainly and recover autonomously when safe.
+- Product experience is a permanent acceptance criterion alongside intelligence, reliability, safety, and autonomous execution.
+
+## 5. Release Policy Checklist
 - [ ] All targeted & full regression tests pass on exact candidate SHA
 - [ ] Independent security & architecture review verdict `PASS`
 - [ ] Real isolated E2E verification (runtime, browser, Discord)

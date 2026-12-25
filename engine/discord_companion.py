@@ -32,6 +32,39 @@ _SECRET_REDACT = re.compile(
     r"(?i)(?:sk-[a-z0-9]{12,}|ghp_[a-z0-9]{20,}|(?:token|secret|password|api[_-]?key)\s*[:=]\s*[^\s,;]+)"
 )
 _REQUIRED_APR_KEYS = frozenset({"expected_action", "expected_task_id", "expected_sha", "expected_scope"})
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_FRIENDLY_STATE_ZH = {
+    "QUEUED": "排隊中",
+    "RUNNING": "執行中",
+    "WAITING": "等待中",
+    "COMPLETED": "已完成",
+    "FAILED": "未完成",
+    "CANCELLED": "已取消",
+    "CANCELED": "已取消",
+    "BLOCKED": "需要協助",
+    "TIMED_OUT": "已逾時",
+}
+_FRIENDLY_STATE_EN = {
+    "QUEUED": "Queued",
+    "RUNNING": "Working",
+    "WAITING": "Waiting",
+    "COMPLETED": "Done",
+    "FAILED": "Couldn't finish",
+    "CANCELLED": "Canceled",
+    "CANCELED": "Canceled",
+    "BLOCKED": "Needs attention",
+    "TIMED_OUT": "Timed out",
+}
+
+
+def _is_zh(text):
+    return bool(_CJK_RE.search(str(text or "")))
+
+
+def friendly_state(state, zh=False):
+    key = str(state or "UNKNOWN").upper()
+    table = _FRIENDLY_STATE_ZH if zh else _FRIENDLY_STATE_EN
+    return table.get(key, key.title())
 
 
 class SQLiteApprovalStore:
@@ -395,10 +428,14 @@ class DiscordCompanion:
                     {"task_id": t.get("task_id", ""), "state": t.get("state", "UNKNOWN")}
                     for t in tasks[:5]
                 ]
-                summary = [f"{t['task_id']}: {t['state']}" for t in safe_tasks]
-                return {"ok": True, "action": "status", "project_id": project_id, "tasks": safe_tasks, "reply": "\n".join(summary) or "No tasks found."}
+                # Progressive disclosure: hide raw UUIDs in overview; show exact ID when explicitly queried
+                if task_id:
+                    summary = [f"{t['task_id']}: {t['state']}" for t in safe_tasks]
+                else:
+                    summary = [f"• {friendly_state(t['state'], zh=False)}" for t in safe_tasks[:3]]
+                return {"ok": True, "action": "status", "project_id": project_id, "tasks": safe_tasks, "reply": "\n".join(summary) or "No active or recent tasks right now."}
             except Exception:
-                return {"ok": False, "error": "status_unavailable", "reply": "Status unavailable."}
+                return {"ok": False, "error": "status_unavailable", "reply": "I couldn't check task status right now."}
 
         # 4. Natural-language task submission: /task <project_id> <instruction> OR plain text
         m_task = _CMD_TASK.match(msg)
@@ -407,6 +444,7 @@ class DiscordCompanion:
         else:
             project_id, instruction = self.config.default_project_id, msg
 
+        zh = _is_zh(instruction)
         is_sys = project_id == execution_policy.SYSTEM_INSPECTION_SCOPE
         authorized_policies = ("RESEARCH",) if is_sys else ("RESEARCH", "EXECUTION")
         decision = execution_policy.route_instruction(instruction, authorized_policies=authorized_policies)
@@ -414,10 +452,15 @@ class DiscordCompanion:
 
         if is_sys:
             if decision["execution_policy"] != "RESEARCH" or not decision["allow_readonly_tools"]:
+                reply_txt = (
+                    "目前這個對話只能幫你做唯讀檢查與整理報告，沒辦法直接修改系統。可以跟我說你想檢查什麼嗎？"
+                    if zh
+                    else "Here I can run read-only checks and prepare reports, but I can't modify files or settings directly. What would you like me to check?"
+                )
                 return {
                     "ok": False,
                     "error": "readonly_inspection_required",
-                    "reply": "Projectless system-inspection scope only accepts authorized read-only inspection requests.",
+                    "reply": reply_txt,
                 }
             submit_project = None
         else:
@@ -431,19 +474,25 @@ class DiscordCompanion:
                 system_inspection=is_sys,
                 allow_readonly_tools=bool(decision["allow_readonly_tools"]),
             )
+            ack = (
+                "已收到，正在幫你處理，完成後會直接把結果與檔案傳到這裡。"
+                if zh
+                else "Got it — I'm on it and will share the result here as soon as it's ready."
+            )
             return {
                 "ok": True,
                 "action": "submit",
                 "project_id": project_id,
                 "task_id": task_id,
                 "allow_readonly_tools": bool(decision["allow_readonly_tools"]),
-                "reply": f"Accepted {project_id}/{task_id}.",
+                "reply": ack,
             }
         except Exception:
-            return {"ok": False, "error": "submit_rejected", "reply": "Task rejected by runtime policy."}
+            err_txt = "這個請求暫時無法執行，請換個方式描述或稍後再試。" if zh else "I couldn't start that request right now. Could you rephrase or try again shortly?"
+            return {"ok": False, "error": "submit_rejected", "reply": err_txt}
 
-    def format_notification(self, *, event_key, level, summary, task_id=None, artifacts=()):
-        """Rate-limited, deduplicated, redacted notification formatter (neutralizes @mentions)."""
+    def format_notification(self, *, event_key, level, summary, task_id=None, artifacts=(), show_task_id=False):
+        """Rate-limited, deduplicated, redacted notification formatter (hides raw IDs by default)."""
         now = float(self._clock())
         safe_summary = _SECRET_REDACT.sub("[REDACTED]", str(summary or ""))
         safe_summary = safe_summary.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere")
@@ -458,10 +507,10 @@ class DiscordCompanion:
                 if prev_hash == payload_hash and (now - prev_ts) < self.config.min_notify_interval_s:
                     return None
             self._last_notify[event_key] = (now, payload_hash)
-        prefix = {"milestone": "[Milestone]", "completed": "[Completed]", "blocker": "[Blocker]", "approval": "[Approval Required]"}.get(level, "[Info]")
+        prefix = {"milestone": "[Milestone]", "completed": "[Done]", "blocker": "[Needs Attention]", "approval": "[Approval Needed]"}.get(level, "[Info]")
         lines = [f"{prefix} {safe_summary}"]
-        if task_id:
+        if show_task_id and task_id:
             lines.append(f"Task: `{str(task_id)}`")
         if safe_artifacts:
-            lines.append("Artifacts: " + ", ".join(safe_artifacts))
+            lines.append("Files: " + ", ".join(safe_artifacts))
         return "\n".join(lines)

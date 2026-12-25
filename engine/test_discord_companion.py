@@ -72,7 +72,15 @@ class TestDiscordCompanion(unittest.TestCase):
         self.assertTrue(kw["allow_readonly_tools"])
 
     def test_status_redacts_prompt_and_keeps_full_task_id(self):
-        st = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="/status system-inspection")
+        # Overview hides raw UUIDs (progressive disclosure) and caps at 3 items
+        st_ov = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="/status system-inspection")
+        self.assertTrue(st_ov["ok"])
+        self.assertIn("Working", st_ov["reply"])
+        self.assertNotIn("deadbeef000000000000000000000000", st_ov["reply"])
+        self.assertNotIn("TOP_SECRET_PROMPT_SHOULD_NOT_LEAK", str(st_ov))
+
+        # Explicit task ID query still returns full exact ID for control/debugging
+        st = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="/status system-inspection deadbeef000000000000000000000000")
         self.assertTrue(st["ok"])
         self.assertIn("deadbeef000000000000000000000000", st["reply"])
         self.assertNotIn("TOP_SECRET_PROMPT_SHOULD_NOT_LEAK", str(st))
@@ -80,6 +88,18 @@ class TestDiscordCompanion(unittest.TestCase):
         ctl = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="/cancel system-inspection deadbeef000000000000000000000000")
         self.assertTrue(ctl["ok"])
         self.assertEqual(self.rt.controlled[0][2], "cancel")
+
+    def test_language_matched_friendly_ack(self):
+        rz = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="檢查目前 Ubuntu 主機的 CPU 與記憶體狀態")
+        self.assertTrue(rz["ok"])
+        self.assertIn("已收到", rz["reply"])
+        self.assertNotIn("system-inspection", rz["reply"])
+        self.assertNotIn("deadbeef", rz["reply"])
+
+        re_ = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="Check CPU and RAM usage on Ubuntu host.")
+        self.assertTrue(re_["ok"])
+        self.assertIn("Got it", re_["reply"])
+        self.assertNotIn("system-inspection", re_["reply"])
 
     def test_projectless_rejects_non_readonly_and_escalation(self):
         r1 = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="hello there")
