@@ -9,10 +9,13 @@ Safety & efficiency invariants:
 - Sends Discord notifications via discord_notify.py only on meaningful completion/blocker.
 """
 import argparse
+import datetime
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +28,17 @@ DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
 DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
 DEFAULT_BACKLOG = DEFAULT_STATE_DIR / "autodev_backlog.json"
 DEFAULT_RECEIPTS = DEFAULT_STATE_DIR / "autodev_receipts"
+MAX_REPLANS_PER_DAY = 8
+_UNSAFE_OBJ_MARKERS = (
+    "deploy to production",
+    "restart duo-engine",
+    "modify studio.sqlite",
+    "drop table",
+    "rm -rf",
+    "print .env",
+    "expose secret",
+    "disable apparmor",
+)
 
 
 def _read_json(path: Path, default):
@@ -130,6 +144,121 @@ def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120):
         return 124, "", f"timeout_{timeout_s}s"
 
 
+def _context_fingerprint(repo_root: Path, backlog: dict, state: dict):
+    h = hashlib.sha256()
+    h.update(_git_head(repo_root).encode("utf-8"))
+    for name in ("PRODUCT_MASTER_SPEC.md", "PRODUCT_STATE.md", "RESEARCH_ISSUES.md"):
+        p = repo_root / name
+        if p.is_file():
+            h.update(p.read_bytes())
+    done_ids = [f"{o.get('id')}:{o.get('status')}:{o.get('last_session_id')}" for o in backlog.get("objectives", [])]
+    h.update("|".join(done_ids).encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+def _extract_json_obj(text: str):
+    raw = str(text or "").strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I | re.S).strip()
+    m = re.search(r"\{.*\}", raw, re.S)
+    if not m:
+        return None
+    try:
+        obj = json.loads(m.group(0))
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        return None
+
+
+def _is_safe_generated_objective(obj: dict, existing_ids: set):
+    oid = str(obj.get("id") or "").strip()
+    prompt = str(obj.get("prompt") or "").strip()
+    if not oid or not re.fullmatch(r"[a-z0-9][a-z0-9-]{3,63}", oid):
+        return False, "invalid_id"
+    if oid in existing_ids:
+        return False, "duplicate_id"
+    if len(prompt) < 20 or len(prompt) > 1500:
+        return False, "invalid_prompt_length"
+    low = prompt.lower()
+    if any(bad in low for bad in _UNSAFE_OBJ_MARKERS):
+        return False, "unsafe_objective_blocked"
+    return True, "ok"
+
+
+def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path):
+    done = [f"- {o.get('id')} ({o.get('status')})" for o in backlog.get("objectives", [])[-12:]]
+    latest_receipt = ""
+    if backlog.get("objectives"):
+        last_id = backlog["objectives"][-1].get("id")
+        rp = receipts_dir / f"{last_id}.md"
+        if rp.is_file():
+            latest_receipt = rp.read_text(encoding="utf-8")[:1400]
+    spec_excerpt = ""
+    st_p = repo_root / "PRODUCT_STATE.md"
+    if st_p.is_file():
+        spec_excerpt = st_p.read_text(encoding="utf-8")[:1400]
+    return (
+        "You are DuoAI's goal-driven replanner on isolated branch feat/semantic-decision-core.\n"
+        "Production release/duo-autonomy-rc1 @ 22685a4 is FROZEN. Do NOT propose deploys, restarts, DB mutations, or secret access.\n"
+        "Select ONE concrete, valuable, non-duplicate next engineering or verification objective grounded in the state below, "
+        "OR return has_work=false if no meaningful authorized work remains.\n"
+        "Return ONLY valid JSON with keys:\n"
+        '{"has_work": true|false, "id": "auto-short-slug", "agent": "agy", "rationale": "...", "prompt": "...", "notify_on_complete": true|false}\n\n'
+        f"PRODUCT_STATE:\n{spec_excerpt}\n\n"
+        f"COMPLETED/EXISTING OBJECTIVES:\n" + ("\n".join(done) or "(none)") + "\n\n"
+        f"LATEST RECEIPT:\n{latest_receipt}\n"
+    )
+
+
+def _try_replan(repo_root: Path, backlog: dict, state: dict, receipts_dir: Path, agent_runner, max_replans_per_day=MAX_REPLANS_PER_DAY):
+    today = datetime.date.today().isoformat()
+    replans = state.setdefault("replans", [])
+    today_count = sum(1 for r in replans if r.get("day") == today)
+    if today_count >= max_replans_per_day:
+        return None, "replan_daily_budget_reached"
+
+    fp = _context_fingerprint(repo_root, backlog, state)
+    if state.get("last_no_work_fp") == fp:
+        return None, "dormant_no_new_signal"
+
+    prompt = _build_replan_prompt(repo_root, backlog, receipts_dir)
+    rc, out, err = agent_runner("agy", prompt, repo_root, 90)
+    if rc != 0 or _is_tool_blocked(out, err):
+        replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "replan_failed", "rc": rc})
+        return None, "replan_agent_failed"
+
+    parsed = _extract_json_obj(out)
+    if not parsed:
+        replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "replan_invalid_json"})
+        return None, "replan_invalid_json"
+
+    if not parsed.get("has_work"):
+        state["last_no_work_fp"] = fp
+        replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "no_work", "reason": str(parsed.get("rationale", ""))[:200]})
+        return None, "dormant_no_meaningful_work"
+
+    existing_ids = {str(o.get("id")) for o in backlog.get("objectives", [])}
+    ok_safe, safe_reason = _is_safe_generated_objective(parsed, existing_ids)
+    if not ok_safe:
+        replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": f"rejected:{safe_reason}"})
+        return None, f"replan_rejected:{safe_reason}"
+
+    new_obj = {
+        "id": str(parsed["id"]).strip(),
+        "status": "pending",
+        "agent": "agy" if parsed.get("agent") not in ("agy", "codex") else parsed["agent"],
+        "timeout_s": 120,
+        "notify_on_complete": bool(parsed.get("notify_on_complete", True)),
+        "source": "autonomous_replanner",
+        "rationale": str(parsed.get("rationale", ""))[:300],
+        "prompt": str(parsed["prompt"]).strip(),
+    }
+    backlog.setdefault("objectives", []).append(new_obj)
+    state.pop("last_no_work_fp", None)
+    replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "enqueued", "objective_id": new_obj["id"]})
+    return new_obj, "replanned"
+
+
 def tick(
     *,
     repo_root: Path = DEFAULT_ROOT,
@@ -140,6 +269,8 @@ def tick(
     agent_runner=_run_agent,
     notify_fn=_notify_discord,
     check_git=True,
+    enable_replan=True,
+    max_replans_per_day=MAX_REPLANS_PER_DAY,
 ):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
@@ -155,8 +286,6 @@ def tick(
 
         backlog = _read_json(backlog_path, {"objectives": []})
         pending = [o for o in backlog.get("objectives", []) if o.get("status") == "pending"]
-        if not pending:
-            return {"status": "dormant_no_pending_work", "llm_invoked": False}
 
         ok_res, res_reason = _check_host_headroom()
         if not ok_res:
@@ -164,6 +293,20 @@ def tick(
 
         if check_git:
             _fetch_origin(repo_root)
+
+        replanned_info = None
+        if not pending:
+            if not enable_replan:
+                return {"status": "dormant_no_pending_work", "llm_invoked": False}
+            new_obj, rep_status = _try_replan(
+                repo_root, backlog, state, receipts_dir, agent_runner, max_replans_per_day=max_replans_per_day
+            )
+            _write_json(backlog_path, backlog)
+            _write_json(state_path, state)
+            if new_obj is None:
+                return {"status": rep_status, "llm_invoked": rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached")}
+            pending = [new_obj]
+            replanned_info = new_obj["id"]
 
         obj = pending[0]
         obj_id = obj["id"]
@@ -233,7 +376,7 @@ def tick(
                 f"Autonomous objective `{obj_id}` blocked after {obj['attempts']} attempts.",
             )
 
-        return {"status": outcome.lower(), "llm_invoked": True, "receipt": receipt}
+        return {"status": outcome.lower(), "llm_invoked": True, "replanned_objective": replanned_info, "receipt": receipt}
 
 
 def set_paused(paused: bool, state_path: Path = DEFAULT_STATE):

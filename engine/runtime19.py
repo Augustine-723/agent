@@ -43,13 +43,25 @@ def discover_models(refresh=False):
                         (claude_models if entry["provider"] == "claude" else agy_models).append(entry)
         except (OSError, subprocess.SubprocessError):
             pass
+    claude_exe = shutil.which("claude")
+    claude_via_agy = bool(agy_exe and claude_models)
+    claude_provider = {
+        "installed": bool(claude_exe),
+        "via_agy": claude_via_agy,
+        "models": claude_models,
+        "efforts": list(protocol.EFFORTS["claude"]),
+    }
+    if not claude_exe and claude_via_agy:
+        claude_provider["discovery_note"] = "Standalone claude CLI not found on PATH; claude-* models discovered via agy."
+    elif not claude_exe:
+        claude_provider["discovery_note"] = "Standalone claude CLI not found on PATH."
     data = {
         "discovered_at": now,
         "providers": {
             "codex": {"installed": bool(shutil.which("codex")), "models": [], "efforts": list(protocol.EFFORTS["codex"]),
                       "discovery_note": "CLI does not expose a model-list subcommand; specify explicit ID or leave Auto."},
             "agy": {"installed": bool(agy_exe), "models": agy_models, "efforts": list(protocol.EFFORTS["agy"])},
-            "claude": {"installed": bool(agy_exe), "models": claude_models, "efforts": list(protocol.EFFORTS["claude"])},
+            "claude": claude_provider,
         },
         "execution_modes": list(protocol.EXECUTION_MODES),
     }
