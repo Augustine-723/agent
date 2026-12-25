@@ -17,6 +17,11 @@ Review this file at meaningful checkpoints; do not restart extensive RL campaign
 - **Required Fix (when evaluating a promotion candidate):** Construct a fresh, sealed, independently authored evaluation suite before making any generalization or promotion claim.
 - **Status:** OPEN (blocking future learned-policy promotion claims; non-blocking for product execution/Discord work).
 
+### RI-004 — Genuine Black-Box Recovery Gap in `dispatch17` / `dual_host15` (DHE-002)
+- **Source:** Independent review of `a352d32` + read-only audit ([DHE-002_BLACKBOX_GAP_AUDIT.md](DHE-002_BLACKBOX_GAP_AUDIT.md))
+- **Finding:** `dhe002_runtime_eval.py` directly updated `dispatch17` and restarted workers. The real `dispatch17` runtime does **not** yet autonomously verify SHA-256 checkpoints, quarantine corrupted checkpoints, or auto-resume a `SIGKILL`ed worker via a black-box HTTP `/runtime19` submission; `dual_host15` stops at `UNKNOWN` (`mark_unknown()`).
+- **Status:** OPEN (**blocks advancing to `DHE-003`** until closed in the real runtime and re-verified black-box).
+
 ## Resolved Findings
 - **RI-000 (E005/E007 self-inflicted recovery bonus):** Fixed in `b760841` follow-up (`env_fault=False` on `missing_tool`; `replan` sets `recovered=1` only when `context_complete` was `0`).
 - **RI-000b (DiscordCompanion `runtime19.submit()` contract & hardening):** Fixed in `1d823ed` & `01feec0` (projectless `project_id=None`, `SQLiteApprovalStore`, `allow_dm=False`, mention/secret redaction).
