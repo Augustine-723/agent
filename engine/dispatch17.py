@@ -416,6 +416,7 @@ def choose_recovery(row, *, failure_kind="crash", checkpoint_path=None, input_ve
     """RI-004: Delegate capability-aware recovery selection to recovery_contract using dispatch17 row identity."""
     import recovery_contract as rc
     ctx = json.loads(row["context"]) if isinstance(row["context"], str) and row["context"] else (row["context"] or {})
+    verify_ctx = {k: v for k, v in ctx.items() if k != "resume_from"} if isinstance(ctx, dict) else ctx
     ckpt_ok = False
     ckpt_reason = "missing_checkpoint"
     ckpt_payload = None
@@ -424,13 +425,14 @@ def choose_recovery(row, *, failure_kind="crash", checkpoint_path=None, input_ve
             checkpoint_path,
             expected_task_id=row["task_id"],
             expected_input_version=input_version,
-            expected_context_obj=ctx,
+            expected_context_obj=verify_ctx,
             quarantine=True,
         )
+    retry_limit = int(row["retry_limit"]) if row["retry_limit"] is not None else 1
     decision = rc.choose_recovery_strategy(
         failure_kind=failure_kind,
         attempts=int(row["attempts"] or 0),
-        retry_limit=int(row["retry_limit"] or 1),
+        retry_limit=retry_limit,
         checkpoint_verified=ckpt_ok,
         idempotent=idempotent,
         host_available=host_available,
@@ -440,6 +442,124 @@ def choose_recovery(row, *, failure_kind="crash", checkpoint_path=None, input_ve
     decision["checkpoint_reason"] = ckpt_reason
     decision["checkpoint_payload"] = ckpt_payload
     return decision
+
+
+def recover_task(db, row, *, failure_kind="crash", checkpoint_path=None, input_version="v1",
+                 idempotent=True, host_available=True, alt_host_ready=False, fenced=True,
+                 retry_delay=30, now=None):
+    """RI-004: Apply choose_recovery() to a stale RUNNING or failed dispatch17 row in the given DB.
+
+    Workload-agnostic and side-effect-safe:
+    - Verifies optional checkpoint_path via recovery_contract (quarantining corrupt/mismatched files).
+    - resume_checkpoint: requeues with verified resume_from metadata injected into context.
+    - safe_retry / reassign_host: requeues only when within retry_limit and fenced.
+    - explicit_block / replan: escalates/stops (FAILED) without requeuing.
+    """
+    row_map = dict(row)
+    project_id = row_map["project_id"]
+    task_id = row_map["task_id"]
+    attempts = int(row_map.get("attempts") or 0)
+    retry_limit = int(row_map["retry_limit"]) if row_map.get("retry_limit") is not None else 1
+    now = time.time() if now is None else now
+    raw_ctx = row_map.get("context")
+    ctx = json.loads(raw_ctx) if isinstance(raw_ctx, str) and raw_ctx else dict(raw_ctx or {})
+
+    decision = choose_recovery(
+        row_map,
+        failure_kind=failure_kind,
+        checkpoint_path=checkpoint_path,
+        input_version=input_version,
+        idempotent=idempotent,
+        host_available=host_available,
+        alt_host_ready=alt_host_ready,
+        fenced=fenced,
+    )
+    strategy = decision["strategy"]
+    reason = decision["reason"]
+    ckpt_reason = decision["checkpoint_reason"]
+    ckpt_payload = decision.get("checkpoint_payload")
+
+    requeued = False
+    new_state = "FAILED"
+    resume_from = None
+    if strategy == "resume_checkpoint" and ckpt_payload and ckpt_reason == "verified" and attempts < retry_limit:
+        resume_from = {
+            "task_id": ckpt_payload["task_id"],
+            "input_version": ckpt_payload["input_version"],
+            "context_fp": ckpt_payload["context_fp"],
+            "last_step": ckpt_payload["last_step"],
+            "state": ckpt_payload.get("state"),
+            "artifact_path": ckpt_payload.get("artifact_path"),
+            "artifact_sha256": ckpt_payload.get("artifact_sha256"),
+            "checkpoint_path": str(checkpoint_path) if checkpoint_path else None,
+        }
+        ctx["resume_from"] = resume_from
+        new_state = "QUEUED"
+        requeued = True
+    elif strategy in ("safe_retry", "reassign_host") and attempts < retry_limit and fenced:
+        new_state = "QUEUED"
+        requeued = True
+    else:
+        if strategy in ("resume_checkpoint", "safe_retry", "reassign_host"):
+            reason = "cannot_safely_requeue"
+        new_state = "FAILED"
+        requeued = False
+
+    retry_at = (now + retry_delay) if requeued else 0
+    where = "WHERE project_id=? AND task_id=?"
+    params = [new_state, json.dumps(ctx, allow_nan=False), reason, retry_at, project_id, task_id]
+    if row_map.get("state") in ACTIVE and row_map.get("run_token") is not None:
+        where += " AND state IN ('DISPATCHED','RUNNING') AND run_token=?"
+        params.append(row_map["run_token"])
+    updated = db.execute(
+        f"""UPDATE dispatch17
+            SET state=?, context=?, reason=?, retry_at=?, run_token=NULL, expires=NULL
+            {where}""",
+        params,
+    )
+    if updated.rowcount != 1:
+        return {
+            "task_id": task_id,
+            "project_id": project_id,
+            "strategy": strategy,
+            "state": "STALE",
+            "requeued": False,
+            "reason": "row_state_changed",
+            "checkpoint_reason": ckpt_reason,
+            "resume_from": None,
+            "context": ctx,
+            "decision": decision,
+        }
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='research17_events'").fetchone():
+        store.event(
+            db,
+            "recovery",
+            {
+                "strategy": strategy,
+                "state": new_state,
+                "requeued": requeued,
+                "reason": reason,
+                "checkpoint_reason": ckpt_reason,
+                "failure_kind": failure_kind,
+                "fenced": bool(fenced),
+                "idempotent": bool(idempotent),
+            },
+            project_id,
+            task_id,
+            identity=[task_id, attempts, strategy, reason, ckpt_reason],
+        )
+    return {
+        "task_id": task_id,
+        "project_id": project_id,
+        "strategy": strategy,
+        "state": new_state,
+        "requeued": requeued,
+        "reason": reason,
+        "checkpoint_reason": ckpt_reason,
+        "resume_from": resume_from,
+        "context": ctx,
+        "decision": decision,
+    }
 
 
 def _finish(row, result, session, reason, code):
