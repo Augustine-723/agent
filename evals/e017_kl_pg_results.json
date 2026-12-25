@@ -1,0 +1,192 @@
+{
+  "elapsed_s": 9.79,
+  "n_seeds": 5,
+  "seeds": [
+    7,
+    13,
+    29,
+    42,
+    101
+  ],
+  "hypothesis": "KL-regularized on-policy PG anchored to BC-MLP prevents the OOD Q-value collapse seen in E016 Double DQN while adapting to codex_favored costs.",
+  "final_test_default": {
+    "heuristic_teacher": {
+      "success_rate": [
+        0.955,
+        0.0183
+      ],
+      "mean_return": [
+        1.6479,
+        0.0442
+      ],
+      "mean_latency_s": [
+        8.9616,
+        0.4711
+      ],
+      "agy_calls_per_ep": [
+        0.5634,
+        0.0568
+      ],
+      "codex_calls_per_ep": [
+        0.1118,
+        0.0385
+      ]
+    },
+    "bc_mlp_only": {
+      "success_rate": [
+        0.6817,
+        0.0196
+      ],
+      "mean_return": [
+        -0.6038,
+        0.1374
+      ],
+      "mean_latency_s": [
+        29.1032,
+        0.8329
+      ],
+      "agy_calls_per_ep": [
+        2.3368,
+        0.134
+      ],
+      "codex_calls_per_ep": [
+        0.4866,
+        0.1637
+      ]
+    },
+    "pg_zero_kl": {
+      "success_rate": [
+        0.6667,
+        0.0248
+      ],
+      "mean_return": [
+        -0.699,
+        0.1504
+      ],
+      "mean_latency_s": [
+        29.9558,
+        2.674
+      ],
+      "agy_calls_per_ep": [
+        2.3634,
+        0.4827
+      ],
+      "codex_calls_per_ep": [
+        0.565,
+        0.163
+      ]
+    },
+    "pg_kl_anchored_025": {
+      "success_rate": [
+        0.6834,
+        0.0225
+      ],
+      "mean_return": [
+        -0.598,
+        0.164
+      ],
+      "mean_latency_s": [
+        28.7538,
+        1.5332
+      ],
+      "agy_calls_per_ep": [
+        2.2486,
+        0.213
+      ],
+      "codex_calls_per_ep": [
+        0.5316,
+        0.2479
+      ]
+    }
+  },
+  "final_test_codex_favored": {
+    "heuristic_teacher": {
+      "success_rate": [
+        0.9683,
+        0.0095
+      ],
+      "mean_return": [
+        1.6983,
+        0.0215
+      ],
+      "mean_latency_s": [
+        9.1358,
+        0.7837
+      ],
+      "agy_calls_per_ep": [
+        0.3684,
+        0.0539
+      ],
+      "codex_calls_per_ep": [
+        0.355,
+        0.0475
+      ]
+    },
+    "bc_mlp_only": {
+      "success_rate": [
+        0.6817,
+        0.0303
+      ],
+      "mean_return": [
+        -0.464,
+        0.1969
+      ],
+      "mean_latency_s": [
+        24.061,
+        2.2299
+      ],
+      "agy_calls_per_ep": [
+        0.9468,
+        0.3104
+      ],
+      "codex_calls_per_ep": [
+        1.8736,
+        0.4708
+      ]
+    },
+    "pg_zero_kl": {
+      "success_rate": [
+        0.6717,
+        0.0382
+      ],
+      "mean_return": [
+        -0.5049,
+        0.2601
+      ],
+      "mean_latency_s": [
+        24.8694,
+        5.1888
+      ],
+      "agy_calls_per_ep": [
+        0.9634,
+        0.5026
+      ],
+      "codex_calls_per_ep": [
+        2.0234,
+        0.5948
+      ]
+    },
+    "pg_kl_anchored_025": {
+      "success_rate": [
+        0.6817,
+        0.0303
+      ],
+      "mean_return": [
+        -0.4703,
+        0.1921
+      ],
+      "mean_latency_s": [
+        24.049,
+        2.2075
+      ],
+      "agy_calls_per_ep": [
+        0.9302,
+        0.2777
+      ],
+      "codex_calls_per_ep": [
+        1.9152,
+        0.403
+      ]
+    }
+  }
+}
