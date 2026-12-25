@@ -318,19 +318,65 @@ def _open_memory_db(db_path: Path):
     return con
 
 
+_ALLOWED_DET_BINS = frozenset({"git", "pytest", "python", "python3"})
+_ALLOWED_GIT_SUB = frozenset({"status", "log", "diff", "rev-parse"})
+
+
+def _is_safe_deterministic_cmd(cmd):
+    """Allowlist deterministic commands strictly to read-only git inspection and unittest/pytest."""
+    if not isinstance(cmd, list) or not cmd or not all(isinstance(x, str) for x in cmd):
+        return False, "invalid_argv"
+    exe = Path(cmd[0]).name
+    if exe not in _ALLOWED_DET_BINS:
+        return False, f"disallowed_binary:{exe}"
+    if exe == "git":
+        if len(cmd) < 2 or cmd[1] not in _ALLOWED_GIT_SUB:
+            return False, "disallowed_git_subcommand"
+        return True, "ok"
+    if exe == "pytest":
+        return True, "ok"
+    if exe in ("python", "python3"):
+        if len(cmd) >= 3 and cmd[1] == "-m" and cmd[2] in ("unittest", "pytest", "py_compile"):
+            return True, "ok"
+        return False, "python_only_allows_unittest_pytest_py_compile"
+    return False, "disallowed_command"
+
+
+def _ctl_lock_path(lock_path: Path):
+    return lock_path.with_name(lock_path.stem + "_ctl.lock")
+
+
 def _parse_semantic_review(text: str):
-    """Parse structured peer-review verdict so semantic disagreement is distinct from wording diffs."""
+    """Strictly validate structured peer-review JSON (exact bool agrees, non-empty summary/disagreement)."""
     parsed = _extract_json_obj(text)
-    if parsed and "agrees" in parsed:
-        return {
-            "agrees": bool(parsed.get("agrees")),
-            "disagreement": str(parsed.get("disagreement") or "")[:300],
-            "summary": str(parsed.get("summary") or "")[:400],
-        }
-    return {"agrees": None, "disagreement": "", "summary": str(text or "")[:400]}
+    if not parsed:
+        return {"agrees": None, "disagreement": "", "summary": "", "valid": False}
+    agrees = parsed.get("agrees")
+    if type(agrees) is not bool:
+        return {"agrees": None, "disagreement": "", "summary": "", "valid": False}
+    summary = str(parsed.get("summary") or "").strip()[:400]
+    disagreement = str(parsed.get("disagreement") or "").strip()[:300]
+    if not summary:
+        return {"agrees": None, "disagreement": "", "summary": "", "valid": False}
+    if agrees is False and not disagreement:
+        return {"agrees": None, "disagreement": "", "summary": summary, "valid": False}
+    return {"agrees": agrees, "disagreement": disagreement, "summary": summary, "valid": True}
 
 
-def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, available_providers):
+def _check_interrupted(state_path: Path, backlog_path: Path, obj_id: str, ctl_lock: Path):
+    with open(ctl_lock, "a+") as cf:
+        fcntl.flock(cf.fileno(), fcntl.LOCK_SH)
+        st = _read_json(state_path, {"paused": False})
+        if st.get("paused"):
+            return "PAUSED"
+        bl = _read_json(backlog_path, {"objectives": []})
+        for o in bl.get("objectives", []):
+            if o.get("id") == obj_id and o.get("status") == "canceled":
+                return "CANCELED"
+    return None
+
+
+def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, available_providers, interrupt_fn=None):
     """Execute an objective according to the organization chosen by adaptive_swarm.choose_organization()."""
     org = sw.choose_organization(
         deterministic_capable=bool(obj.get("deterministic_capable", False)),
@@ -342,32 +388,36 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
         available_providers=len(available_providers),
     )
     primary = obj.get("agent") or (available_providers[0] if available_providers else "agy")
-    alt_providers = [p for p in ("agy", "codex") if p != primary and p in available_providers]
     timeout_s = int(obj.get("timeout_s", 120))
     mode = org["mode"]
-    trace = {"organization": org, "leases": [], "failover": None, "peer_review": None}
+    trace = {"organization": org, "leases": [], "failover": None, "peer_review": None, "objective_verified": False}
 
     if mode == "waiting_for_providers":
         return 75, "", "no_model_providers_available", "WAITING_FOR_PROVIDERS", trace
 
-    # True zero-LLM deterministic execution when obj provides argv command list
     if mode == "deterministic" and isinstance(obj.get("command"), list) and obj["command"]:
+        ok_cmd, cmd_reason = _is_safe_deterministic_cmd(obj["command"])
+        if not ok_cmd:
+            return 126, "", cmd_reason, "BLOCKED_UNAUTHORIZED_COMMAND", trace
         try:
             proc = subprocess.run(obj["command"], cwd=str(repo_root), capture_output=True, text=True, timeout=timeout_s)
             out_s = (proc.stdout or "").strip()
             err_s = (proc.stderr or "").strip()
-            outcome = "COMPLETED" if proc.returncode == 0 else "FAILED"
             trace["deterministic_command"] = obj["command"]
-            return proc.returncode, out_s, err_s, outcome, trace
+            trace["objective_verified"] = proc.returncode == 0
+            return proc.returncode, out_s, err_s, ("COMPLETED" if proc.returncode == 0 else "FAILED"), trace
         except Exception as exc:
             return 1, "", str(exc), "FAILED", trace
 
+    def _other_providers(curr):
+        return [p for p in ("agy", "codex") if p != curr and p in available_providers]
+
+    failed_providers = set()
     l_primary = lease_store.spawn(role="executor", provider=primary)
     trace["leases"].append(l_primary.agent_id)
     try:
-        # Distinct delegation behavior: planner decomposes before executor acts
-        if mode == "delegation" and alt_providers:
-            planner = alt_providers[0]
+        if mode == "delegation" and _other_providers(primary):
+            planner = _other_providers(primary)[0]
             l_plan = lease_store.spawn(role="planner", provider=planner, parent_id=l_primary.agent_id)
             trace["leases"].append(l_plan.agent_id)
             try:
@@ -378,10 +428,16 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
             finally:
                 lease_store.retire(l_plan.agent_id)
 
+        if interrupt_fn and interrupt_fn():
+            return 130, "", "interrupted", interrupt_fn(), trace
+
         rc, out, err = agent_runner(primary, prompt, repo_root, timeout_s)
         blocked = _is_tool_blocked(out, err)
-        if (blocked or rc != 0) and alt_providers:
-            fallback = alt_providers[0]
+        if (blocked or rc != 0) and _other_providers(primary):
+            if interrupt_fn and interrupt_fn():
+                return 130, "", "interrupted", interrupt_fn(), trace
+            failed_providers.add(primary)
+            fallback = _other_providers(primary)[0]
             l_fb = lease_store.spawn(role="failover_executor", provider=fallback, parent_id=l_primary.agent_id)
             trace["leases"].append(l_fb.agent_id)
             trace["failover"] = {"from": primary, "to": fallback, "reason": "tool_blocked" if blocked else f"rc_{rc}"}
@@ -397,38 +453,56 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
         if rc != 0 or not out:
             return rc, out, err, "FAILED", trace
 
-        if mode in ("peer_review", "swarm") and alt_providers:
-            reviewer = alt_providers[0]
+        if mode in ("peer_review", "swarm"):
+            # Exclude both current primary AND providers that already failed/blocked in this run!
+            rev_cands = [p for p in _other_providers(primary) if p not in failed_providers]
+            if not rev_cands:
+                trace["peer_review"] = {"provider": None, "verdict": None, "error": "no_independent_reviewer_after_failover"}
+                return rc, out, err, "COMPLETED_UNREVIEWED", trace
+            if interrupt_fn and interrupt_fn():
+                return 130, "", "interrupted", interrupt_fn(), trace
+            reviewer = rev_cands[0]
             l_rev = lease_store.spawn(role="independent_reviewer", provider=reviewer, parent_id=l_primary.agent_id)
             trace["leases"].append(l_rev.agent_id)
             try:
-                rev_prompt = (
-                    f"Independently critique this {primary} output for objective '{obj.get('id')}':\n"
-                    f"{out[:1600]}\n\n"
-                    "Return ONLY valid JSON: "
-                    '{"agrees": true|false, "disagreement": "concrete disagreement if any", "summary": "1-2 sentence critique"}'
-                )
-                r_rc, r_out, r_err = agent_runner(reviewer, rev_prompt, repo_root, min(90, timeout_s))
-                if r_rc == 0 and not _is_tool_blocked(r_out, r_err):
-                    verdict = _parse_semantic_review(r_out)
-                    trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": verdict, "raw_tail": r_out[:500]}
-                    if verdict["agrees"] is False:
-                        # Swarm gets ONE bounded revision attempt before marking DISPUTED
-                        if mode == "swarm":
-                            revise_prompt = (
-                                f"Address this peer disagreement:\n{verdict['disagreement']}\n\n"
-                                f"Original output:\n{out[:1200]}\n\nProvide a revised evidence-grounded answer."
-                            )
-                            rv_rc, rv_out, rv_err = agent_runner(primary, revise_prompt, repo_root, min(90, timeout_s))
-                            if rv_rc == 0 and not _is_tool_blocked(rv_out, rv_err) and rv_out:
-                                out = rv_out
-                                trace["swarm_revision"] = {"provider": primary, "rc": rv_rc}
-                        return rc, out, err, "DISPUTED", trace
-                    if verdict["agrees"] is None:
-                        return rc, out, err, "COMPLETED_UNREVIEWED", trace
-                else:
+                def _run_review(text_to_review):
+                    rev_prompt = (
+                        f"Independently critique this {primary} output for objective '{obj.get('id')}':\n"
+                        f"{text_to_review[:1600]}\n\n"
+                        "Return ONLY valid JSON: "
+                        '{"agrees": true|false, "disagreement": "concrete disagreement if any", "summary": "1-2 sentence critique"}'
+                    )
+                    r_rc, r_out, r_err = agent_runner(reviewer, rev_prompt, repo_root, min(90, timeout_s))
+                    if r_rc == 0 and not _is_tool_blocked(r_out, r_err):
+                        return _parse_semantic_review(r_out), r_rc, r_out[:500]
+                    return None, r_rc, ""
+
+                verdict, r_rc, r_tail = _run_review(out)
+                if verdict is None:
                     trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": None, "error": "reviewer_unavailable"}
                     return rc, out, err, "COMPLETED_UNREVIEWED", trace
+                trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": verdict, "raw_tail": r_tail}
+                if not verdict.get("valid"):
+                    return rc, out, err, "COMPLETED_UNREVIEWED", trace
+                if verdict["agrees"] is False:
+                    if mode == "swarm":
+                        if interrupt_fn and interrupt_fn():
+                            return 130, "", "interrupted", interrupt_fn(), trace
+                        revise_prompt = (
+                            f"Address this peer disagreement:\n{verdict['disagreement']}\n\n"
+                            f"Original output:\n{out[:1200]}\n\nProvide a revised evidence-grounded answer."
+                        )
+                        rv_rc, rv_out, rv_err = agent_runner(primary, revise_prompt, repo_root, min(90, timeout_s))
+                        if rv_rc == 0 and not _is_tool_blocked(rv_out, rv_err) and rv_out:
+                            out = rv_out
+                            trace["swarm_revision"] = {"provider": primary, "rc": rv_rc}
+                            # Re-verify revised output with independent reviewer!
+                            v2, r2_rc, r2_tail = _run_review(out)
+                            trace["peer_review_after_revision"] = {"provider": reviewer, "rc": r2_rc, "verdict": v2, "raw_tail": r2_tail}
+                            if v2 and v2.get("valid") and v2["agrees"] is True:
+                                return rc, out, err, "COMPLETED_PEER_AGREED", trace
+                    return rc, out, err, "DISPUTED", trace
+                return rc, out, err, "COMPLETED_PEER_AGREED", trace
             finally:
                 lease_store.retire(l_rev.agent_id)
 
@@ -532,14 +606,20 @@ def tick(
         session_id = f"autodev-{uuid.uuid4().hex[:12]}"
         started_at = time.time()
         head_before = _git_head(repo_root)
+        ctl_lock = _ctl_lock_path(lock_path)
         rc, out, err, outcome, exec_trace = _execute_with_org(
-            obj, prompt, repo_root, agent_runner, lease_store, available_providers=live_providers
+            obj,
+            prompt,
+            repo_root,
+            agent_runner,
+            lease_store,
+            available_providers=live_providers,
+            interrupt_fn=lambda: _check_interrupted(state_path, backlog_path, obj_id, ctl_lock),
         )
         finished_at = time.time()
 
-        obj_status_after = outcome
         out_md = receipts_dir / f"{obj_id}.md"
-        if outcome in ("COMPLETED", "COMPLETED_UNREVIEWED", "DISPUTED"):
+        if outcome in ("COMPLETED", "COMPLETED_PEER_AGREED", "COMPLETED_UNREVIEWED", "DISPUTED"):
             rev_section = ""
             if exec_trace.get("peer_review"):
                 rev_section = f"\n\n## Independent Peer Review\n```json\n{json.dumps(exec_trace['peer_review'], indent=2, ensure_ascii=False)}\n```\n"
@@ -550,9 +630,15 @@ def tick(
                 f"# {obj_id} ({session_id}, mode={exec_trace['organization']['mode']}, outcome={outcome}, agent={agent}){fo_section}\n\n{out}{rev_section}\n",
                 encoding="utf-8",
             )
-            obj["status"] = "completed" if outcome == "COMPLETED" else ("needs_review" if outcome == "DISPUTED" else "completed_unreviewed")
-        elif outcome == "WAITING_FOR_PROVIDERS":
-            pass
+            obj["status"] = (
+                "completed" if outcome in ("COMPLETED", "COMPLETED_PEER_AGREED")
+                else ("needs_review" if outcome == "DISPUTED" else "completed_unreviewed")
+            )
+        elif outcome in ("WAITING_FOR_PROVIDERS", "PAUSED", "CANCELED"):
+            if outcome == "CANCELED":
+                obj["status"] = "canceled"
+        elif outcome == "BLOCKED_UNAUTHORIZED_COMMAND":
+            obj["status"] = "blocked"
         else:
             obj["attempts"] = int(obj.get("attempts", 0)) + 1
             if obj["attempts"] >= int(obj.get("max_attempts", 2)):
@@ -560,16 +646,17 @@ def tick(
         obj["last_session_id"] = session_id
         obj["updated_at"] = finished_at
 
-        # Objective reward: positive ONLY when verified (deterministic rc=0 OR peer explicitly agrees)
-        peer_verdict = (exec_trace.get("peer_review") or {}).get("verdict") or {}
-        if outcome == "COMPLETED" and (exec_trace["organization"]["mode"] == "deterministic" or peer_verdict.get("agrees") is True):
+        # Objective reward: 1.0 ONLY for objectively verified outcomes; peer agreement alone is 0.25 (NOT verification!)
+        if exec_trace.get("objective_verified"):
             reward = 1.0
-        elif outcome == "COMPLETED_UNREVIEWED":
+        elif outcome == "COMPLETED_PEER_AGREED":
+            reward = 0.25
+        elif outcome in ("COMPLETED", "COMPLETED_UNREVIEWED"):
             reward = 0.0
         elif outcome == "DISPUTED":
             reward = -0.25
-        elif outcome == "COMPLETED":
-            reward = 0.0  # unverified single-agent completion does not earn positive reward
+        elif outcome in ("PAUSED", "CANCELED", "WAITING_FOR_PROVIDERS"):
+            reward = 0.0
         else:
             reward = -0.5
 
@@ -637,16 +724,18 @@ def tick(
             receipt["discord_notify"] = notify_fn(
                 "blocker",
                 f"autodev-blocked-{obj_id}",
-                f"Autonomous objective `{obj_id}` blocked after {obj['attempts']} attempts.",
+                f"Autonomous objective `{obj_id}` blocked after {obj.get('attempts', 1)} attempts.",
             )
 
         return {"status": outcome.lower(), "llm_invoked": exec_trace["organization"]["mode"] != "deterministic", "replanned_objective": replanned_info, "receipt": receipt}
 
 
 def set_paused(paused: bool, state_path: Path = DEFAULT_STATE, lock_path: Path = DEFAULT_LOCK):
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "a+") as lf:
-        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+    """Non-blocking control update using a separate short-lived control lock (responsive even mid-tick)."""
+    ctl = _ctl_lock_path(lock_path)
+    ctl.parent.mkdir(parents=True, exist_ok=True)
+    with open(ctl, "a+") as cf:
+        fcntl.flock(cf.fileno(), fcntl.LOCK_EX)
         state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
         state["paused"] = bool(paused)
         _write_json(state_path, state)
@@ -654,9 +743,11 @@ def set_paused(paused: bool, state_path: Path = DEFAULT_STATE, lock_path: Path =
 
 
 def cancel_objective(obj_id: str, backlog_path: Path = DEFAULT_BACKLOG, lock_path: Path = DEFAULT_LOCK):
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock_path, "a+") as lf:
-        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+    """Non-blocking cancellation update using a separate short-lived control lock."""
+    ctl = _ctl_lock_path(lock_path)
+    ctl.parent.mkdir(parents=True, exist_ok=True)
+    with open(ctl, "a+") as cf:
+        fcntl.flock(cf.fileno(), fcntl.LOCK_EX)
         backlog = _read_json(backlog_path, {"objectives": []})
         for o in backlog.get("objectives", []):
             if o.get("id") == obj_id and o.get("status") == "pending":

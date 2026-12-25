@@ -20,3 +20,10 @@ Review this file at meaningful checkpoints; do not restart extensive RL campaign
 ## Resolved Findings
 - **RI-000 (E005/E007 self-inflicted recovery bonus):** Fixed in `b760841` follow-up (`env_fault=False` on `missing_tool`; `replan` sets `recovered=1` only when `context_complete` was `0`).
 - **RI-000b (DiscordCompanion `runtime19.submit()` contract & hardening):** Fixed in `1d823ed` & `01feec0` (projectless `project_id=None`, `SQLiteApprovalStore`, `allow_dm=False`, mention/secret redaction).
+- **RI-003 (6b3700a verification & authorization audit — 6 items):** Resolved in follow-up commit:
+  1. Allowlisted deterministic commands (`git status/log/diff/rev-parse`, `pytest`, `python -m unittest/pytest/py_compile`; rejects `python -c` & arbitrary binaries).
+  2. Recomputed reviewer candidates *after* failover so no model reviews its own output.
+  3. Separated peer agreement (`reward=0.25`, `COMPLETED_PEER_AGREED`) from objective verification (`reward=1.0`).
+  4. Non-blocking separate control lock (`_ctl_lock_path`) + stage-boundary interrupt checks for responsive pause/cancel mid-tick.
+  5. Re-verified revised `swarm` output with independent reviewer before accepting.
+  6. Strict JSON schema validation in `_parse_semantic_review()` (exact `bool`, non-empty `summary`, non-empty `disagreement` when `agrees=False`).

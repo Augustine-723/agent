@@ -272,8 +272,19 @@ class TestAutonomousDevLoop(unittest.TestCase):
             mem_db = p / "mem.sqlite"
             def never_called(*a):
                 raise AssertionError("LLM must not be called in deterministic mode")
+            # Arbitrary python -c MUST be blocked by allowlist
             (p / "b.json").write_text(json.dumps({"objectives": [
-                {"id": "obj-det", "status": "pending", "deterministic_capable": True, "command": ["python3", "-c", "print('det-ok')"], "risk": "low", "prompt": "check"},
+                {"id": "obj-det-bad", "status": "pending", "deterministic_capable": True, "command": ["python3", "-c", "print('x')"], "risk": "low", "prompt": "check"},
+            ]}))
+            r_bad = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=never_called, check_git=False, available_providers=["agy"],
+            )
+            self.assertEqual(r_bad["status"], "blocked_unauthorized_command")
+
+            # Read-only git rev-parse / unittest IS allowed
+            (p / "b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-det-ok", "status": "pending", "deterministic_capable": True, "command": ["python3", "-m", "py_compile", str(pathlib.Path(__file__))], "risk": "low", "prompt": "check"},
             ]}))
             r_det = adl.tick(
                 repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
@@ -281,7 +292,6 @@ class TestAutonomousDevLoop(unittest.TestCase):
             )
             self.assertEqual(r_det["status"], "completed")
             self.assertFalse(r_det["llm_invoked"])
-            self.assertIn("det-ok", r_det["receipt"]["stdout_preview"])
 
             def rev_fails(agent, prompt, root, timeout_s):
                 if "Independently critique" in prompt:
@@ -295,6 +305,63 @@ class TestAutonomousDevLoop(unittest.TestCase):
                 receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=rev_fails, check_git=False, available_providers=["agy", "codex"],
             )
             self.assertEqual(r_un["status"], "completed_unreviewed")
+
+    def test_strict_review_parsing_failover_independence_and_swarm_reverify(self):
+        # String "false" MUST NOT coerce to True
+        self.assertFalse(adl._parse_semantic_review('{"agrees": "false", "summary": "bad"}')["valid"])
+        self.assertFalse(adl._parse_semantic_review('{"agrees": false, "summary": "bad"}')["valid"])  # missing disagreement
+        self.assertTrue(adl._parse_semantic_review('{"agrees": false, "disagreement": "race", "summary": "bad"}')["valid"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            mem_db = p / "mem.sqlite"
+            # After codex fails over to agy, agy MUST NOT review itself -> COMPLETED_UNREVIEWED
+            def fo_run(agent, prompt, root, timeout_s):
+                if agent == "codex":
+                    return 0, "sandbox blocked repository command", ""
+                return 0, "agy fallback output", ""
+            (p / "b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-fo-indep", "status": "pending", "agent": "codex", "risk": "medium", "prompt": "check"},
+            ]}))
+            rf = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=fo_run, check_git=False, available_providers=["agy", "codex"],
+            )
+            self.assertEqual(rf["status"], "completed_unreviewed")
+            self.assertEqual(rf["receipt"]["peer_review"]["error"], "no_independent_reviewer_after_failover")
+
+            # Swarm revision re-verification -> COMPLETED_PEER_AGREED (reward 0.25, NOT 1.0!)
+            rev_calls = {"n": 0}
+            def swarm_run(agent, prompt, root, timeout_s):
+                if "Independently critique" in prompt:
+                    rev_calls["n"] += 1
+                    if rev_calls["n"] == 1:
+                        return 0, json.dumps({"agrees": False, "disagreement": "missing lock", "summary": "fix race"}), ""
+                    return 0, json.dumps({"agrees": True, "summary": "revision addresses lock"}), ""
+                return 0, "revised answer with lock", ""
+            (p / "b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-sw", "status": "pending", "agent": "agy", "disputed": True, "prompt": "design lock"},
+            ]}))
+            rs = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=swarm_run, check_git=False, available_providers=["agy", "codex", "claude"],
+            )
+            self.assertEqual(rs["status"], "completed_peer_agreed")
+            self.assertEqual(rev_calls["n"], 2)
+            import sqlite3
+            con = sqlite3.connect(str(mem_db))
+            rew = con.execute("SELECT reward FROM episodic_lessons WHERE source_task_id=?", (rs["receipt"]["session_id"],)).fetchone()[0]
+            con.close()
+            self.assertEqual(rew, 0.25)
+
+    def test_set_paused_responsive_while_tick_lock_held(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            lp = p / "l.lock"
+            with open(lp, "a+") as held:
+                fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                res = adl.set_paused(True, state_path=p / "s.json", lock_path=lp)
+                self.assertTrue(res["paused"])
 
 
 if __name__ == "__main__":
