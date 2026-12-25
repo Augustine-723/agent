@@ -28,6 +28,7 @@ import uuid
 import adaptive_swarm as sw
 import experience_memory_bridge as emb
 import runtime19
+import swarm_coord as sc
 
 DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_ROOT", "/home/augustine/DuoAI-semantic-core"))
 DEFAULT_STATE_DIR = Path.home() / ".duo-research"
@@ -688,6 +689,21 @@ def tick(
         obj_id = obj["id"]
         agent = obj.get("agent", "agy")
         prompt = obj["prompt"]
+        # Coordinate shared task ownership so interactive AGY & scheduled autodev never duplicate work
+        sc.recover_stale_claims(db_path=memory_db_path)
+        claimed_ok, claim_reason = sc.claim_objective(
+            obj_id,
+            owner="autodev-worker",
+            worktree=str(repo_root),
+            branch="feat/autodev-worker" if "autodev-worker" in str(repo_root) else "feat/semantic-decision-core",
+            base_sha=_git_head(repo_root),
+            db_path=memory_db_path,
+        )
+        if not claimed_ok:
+            if own_mem_db:
+                mem_con.close()
+            return {"status": "skipped_claimed_by_other", "objective_id": obj_id, "reason": claim_reason, "llm_invoked": False}
+        branch_stale = sc.is_branch_stale(repo_root) if check_git else False
         if obj.get("depends_on"):
             dep_path = receipts_dir / f"{obj['depends_on']}.md"
             if dep_path.is_file():
@@ -705,15 +721,18 @@ def tick(
         started_at = time.time()
         head_before = _git_head(repo_root)
         ctl_lock = _ctl_lock_path(lock_path)
-        rc, out, err, outcome, exec_trace = _execute_with_org(
-            obj,
-            prompt,
-            repo_root,
-            agent_runner,
-            lease_store,
-            available_providers=live_providers,
-            interrupt_fn=lambda: _check_interrupted(state_path, backlog_path, obj_id, ctl_lock),
-        )
+        try:
+            rc, out, err, outcome, exec_trace = _execute_with_org(
+                obj,
+                prompt,
+                repo_root,
+                agent_runner,
+                lease_store,
+                available_providers=live_providers,
+                interrupt_fn=lambda: _check_interrupted(state_path, backlog_path, obj_id, ctl_lock),
+            )
+        finally:
+            sc.release_objective(obj_id, owner="autodev-worker", status="RELEASED", db_path=memory_db_path)
         finished_at = time.time()
 
         out_md = receipts_dir / f"{obj_id}.md"

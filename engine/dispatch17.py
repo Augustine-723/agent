@@ -411,6 +411,37 @@ def parse_result(agent, stdout, stderr, code, *, response_schema=SCHEMA):
     return None, session, "invalid structured response", code
 
 
+def choose_recovery(row, *, failure_kind="crash", checkpoint_path=None, input_version="v1",
+                    idempotent=True, host_available=True, alt_host_ready=False, fenced=True):
+    """RI-004: Delegate capability-aware recovery selection to recovery_contract using dispatch17 row identity."""
+    import recovery_contract as rc
+    ctx = json.loads(row["context"]) if isinstance(row["context"], str) and row["context"] else (row["context"] or {})
+    ckpt_ok = False
+    ckpt_reason = "missing_checkpoint"
+    ckpt_payload = None
+    if checkpoint_path:
+        ckpt_ok, ckpt_reason, ckpt_payload = rc.verify_checkpoint(
+            checkpoint_path,
+            expected_task_id=row["task_id"],
+            expected_input_version=input_version,
+            expected_context_obj=ctx,
+            quarantine=True,
+        )
+    decision = rc.choose_recovery_strategy(
+        failure_kind=failure_kind,
+        attempts=int(row["attempts"] or 0),
+        retry_limit=int(row["retry_limit"] or 1),
+        checkpoint_verified=ckpt_ok,
+        idempotent=idempotent,
+        host_available=host_available,
+        alt_host_ready=alt_host_ready,
+        fenced=fenced,
+    )
+    decision["checkpoint_reason"] = ckpt_reason
+    decision["checkpoint_payload"] = ckpt_payload
+    return decision
+
+
 def _finish(row, result, session, reason, code):
     project, task, token = row["project_id"], row["task_id"], row["run_token"]
     verified_model = result.pop("_verified_model", None) if isinstance(result, dict) else None
