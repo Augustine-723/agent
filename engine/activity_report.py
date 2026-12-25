@@ -1,16 +1,18 @@
-"""Unified deterministic Activity Reporting engine for DuoAI (zero LLM calls required).
+"""Unified deterministic Activity Reporting engine for DuoAI (zero LLM calls by default).
 
 Aggregates existing sources read-only:
-- autodev_state.json & autodev_backlog.json (sessions, outcomes, durations, failovers, peer reviews)
-- autodev_memory.sqlite (episodic_lessons, host_health_snapshots, shared_objectives)
-- studio.sqlite (read-only dispatch17 counts)
+- autodev_state.json & autodev_backlog.json (sessions, org decisions, replans, receipts, failovers, peer reviews)
+- autodev_memory.sqlite (episodic_lessons, shared_objectives)
+- studio.sqlite (read-only dispatch17 snapshot counts; never double-counted with autodev sessions)
 - Git history across isolated dev worktrees (deduplicated by commit SHA)
-- host_health_monitor (live snapshot)
+- RESEARCH_ISSUES.md (open research findings)
+- host_health_monitor (live resource consumption & health urgency)
 
 Invariants:
 - Distinguishes completed sessions from objectively verified outcomes (never conflates them).
-- Never fabricates missing metrics or double-counts commits across worktrees.
+- Never fabricates missing metrics or double-counts commits/tasks across agents or worktrees.
 - Supports natural-language window detection: 24h / today / week.
+- Configurable daily/weekly digest settings via ~/.duo-research/activity_report_config.json.
 """
 import argparse
 import datetime
@@ -24,10 +26,20 @@ import time
 import host_health_monitor as hm
 
 DEFAULT_HOME = Path.home() / ".duo-research"
+DEFAULT_CONFIG_FILE = DEFAULT_HOME / "activity_report_config.json"
+DEFAULT_CONFIG = {
+    "daily_time": "22:00",
+    "timezone": "Asia/Taipei",
+    "weekly_enabled": True,
+    "weekly_day": "Sun",
+    "weekly_time": "22:00",
+}
 DEFAULT_REPOS = (
     Path("/home/augustine/DuoAI-semantic-core"),
     Path("/home/augustine/DuoAI-autodev-worker"),
 )
+DEFAULT_RESEARCH_ISSUES = Path("/home/augustine/DuoAI-semantic-core/RESEARCH_ISSUES.md")
+
 _WINDOW_RE_WEEK = re.compile(r"(?:this week|past week|7\s*d|last\s*7\s*days|本週|這週|這禮拜|最近一週|過去一週|近\s*7\s*天)", re.I)
 _WINDOW_RE_TODAY = re.compile(r"(?:\btoday\b|今天|今日)", re.I)
 _WINDOW_RE_24H = re.compile(r"(?:24\s*h|past\s*24|last\s*24|過去\s*24|最近\s*24|這\s*24|一天內|昨天到現在)", re.I)
@@ -36,6 +48,21 @@ _ACTIVITY_QUERY_RE = re.compile(
     r"|(?:做了什麼|完成了什麼|有什麼進度|工作報告|每日報告|每週報告|今天.*進度|這週.*進度|過去\s*24\s*小時)",
     re.I,
 )
+_OPEN_RI_RE = re.compile(r"^###\s+(RI-\d+)\s*[—–-]\s*(.+)$")
+_CAPABILITY_RE = re.compile(r"^(feat|fix)(?:\([^)]+\))?:\s*(.+)$", re.I)
+
+
+def load_config(path=DEFAULT_CONFIG_FILE):
+    cfg = dict(DEFAULT_CONFIG)
+    p = Path(path)
+    if p.is_file():
+        try:
+            loaded = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                cfg.update({k: v for k, v in loaded.items() if k in DEFAULT_CONFIG})
+        except Exception:
+            pass
+    return cfg
 
 
 def is_activity_query(text):
@@ -96,7 +123,62 @@ def _collect_commits(repos, start_ts):
     return sorted(seen.values(), key=lambda x: x["ts"], reverse=True)
 
 
-def collect_activity(window="24h", *, now=None, state_dir=DEFAULT_HOME, repos=DEFAULT_REPOS, include_live_host=True):
+def _collect_open_research_issues(path: Path):
+    if not path or not Path(path).is_file():
+        return []
+    issues = []
+    in_open = False
+    try:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if line.startswith("## Open Issues"):
+                in_open = True
+                continue
+            if line.startswith("## ") and in_open:
+                break
+            if in_open:
+                m = _OPEN_RI_RE.match(line.strip())
+                if m:
+                    issues.append({"id": m.group(1), "title": m.group(2).strip()[:90]})
+    except Exception:
+        pass
+    return issues
+
+
+def _collect_dispatch17_snapshot(studio_db: Path):
+    """Read-only snapshot of dispatch17 task states (separate from autodev sessions)."""
+    if not studio_db.is_file():
+        return None
+    try:
+        con = sqlite3.connect(f"file:{studio_db}?mode=ro", uri=True, timeout=5.0)
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
+            con.close()
+            return None
+        rows = con.execute("SELECT state, COUNT(*) FROM dispatch17 GROUP BY state").fetchall()
+        con.close()
+        return {str(st or "unknown"): int(cnt) for st, cnt in rows}
+    except Exception:
+        return None
+
+
+def _extract_capabilities(commits):
+    """Derive capability improvements deterministically from feat/fix commits."""
+    caps = []
+    for c in commits:
+        m = _CAPABILITY_RE.match(c["subject"])
+        if m:
+            caps.append(f"{m.group(1).lower()}: {m.group(2)[:72]}")
+    return caps[:4]
+
+
+def collect_activity(
+    window="24h",
+    *,
+    now=None,
+    state_dir=DEFAULT_HOME,
+    repos=DEFAULT_REPOS,
+    research_issues_path=DEFAULT_RESEARCH_ISSUES,
+    include_live_host=True,
+):
     start_ts, end_ts, lbl_zh, lbl_en = window_bounds(window, now=now)
     sd = Path(state_dir)
     st = _read_json(sd / "autodev_state.json", {"paused": False, "sessions": [], "replans": []})
@@ -108,33 +190,77 @@ def collect_activity(window="24h", *, now=None, state_dir=DEFAULT_HOME, repos=DE
         s for s in sessions
         if s.get("outcome") == "COMPLETED" and (s.get("organization") or {}).get("mode") == "deterministic"
     ]
-    failed_or_blocked = [s for s in sessions if s.get("outcome") in ("FAILED", "BLOCKED_TOOL_ACCESS", "BLOCKED_UNAUTHORIZED_COMMAND")]
+    failed_or_blocked = [
+        s for s in sessions
+        if s.get("outcome") in ("FAILED", "BLOCKED_TOOL_ACCESS", "BLOCKED_UNAUTHORIZED_COMMAND")
+    ]
     disputed = [s for s in sessions if s.get("outcome") == "DISPUTED"]
     failovers = [s for s in sessions if s.get("failover")]
     peer_reviews = [s for s in sessions if s.get("peer_review")]
+    receipt_count = sum(1 for s in sessions if s.get("receipt_file"))
+    memory_recalled = sum(1 for s in sessions if s.get("memory_recalled"))
     total_dur = round(sum(float(s.get("duration_s") or 0.0) for s in sessions), 1)
+
     by_agent = {}
+    org_decisions = {}
+    org_reasons = {}
     for s in sessions:
         ag = s.get("agent") or "unknown"
         by_agent[ag] = by_agent.get(ag, 0) + 1
+        org = s.get("organization") or {}
+        mode = org.get("mode") or "unknown"
+        org_decisions[mode] = org_decisions.get(mode, 0) + 1
+        if org.get("reason") and mode not in org_reasons:
+            org_reasons[mode] = str(org["reason"])[:60]
 
+    replans = [r for r in st.get("replans", []) if float(r.get("ts") or 0) >= start_ts]
     pending = [o["id"] for o in bl.get("objectives", []) if o.get("status") == "pending"]
     blocked_objs = [o["id"] for o in bl.get("objectives", []) if o.get("status") in ("blocked", "needs_review")]
 
     # Read-only SQLite stats
     lessons_count = 0
+    active_shared_objs = []
     mem_db = sd / "autodev_memory.sqlite"
     if mem_db.is_file():
         try:
             con = sqlite3.connect(f"file:{mem_db}?mode=ro", uri=True, timeout=5.0)
             if con.execute("SELECT 1 FROM sqlite_master WHERE name='episodic_lessons'").fetchone():
-                lessons_count = int(con.execute("SELECT COUNT(*) FROM episodic_lessons WHERE created_at >= ?", (int(start_ts),)).fetchone()[0])
+                lessons_count = int(
+                    con.execute("SELECT COUNT(*) FROM episodic_lessons WHERE created_at >= ?", (int(start_ts),)).fetchone()[0]
+                )
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name='shared_objectives'").fetchone():
+                cols = {r[1] for r in con.execute("PRAGMA table_info(shared_objectives)").fetchall()}
+                if {"objective_id", "status"} <= cols:
+                    rows = con.execute(
+                        "SELECT objective_id FROM shared_objectives WHERE status IN ('pending', 'active', 'in_progress') LIMIT 5"
+                    ).fetchall()
+                    active_shared_objs = [str(r[0]) for r in rows]
             con.close()
         except Exception:
             pass
 
+    dispatch17 = _collect_dispatch17_snapshot(sd / "studio.sqlite")
     commits = _collect_commits(repos, start_ts)
-    host = hm.assess_health(hm.collect_snapshot()) if include_live_host else None
+    capabilities = _extract_capabilities(commits)
+    open_issues = _collect_open_research_issues(Path(research_issues_path) if research_issues_path else None)
+
+    snap = hm.collect_snapshot() if include_live_host else None
+    host = hm.assess_health(snap) if snap else None
+    host_resources = None
+    if snap:
+        mem = snap.get("memory") or {}
+        disk = snap.get("disk_root") or {}
+        gpu = snap.get("gpu") or {}
+        host_resources = {
+            "ram_used_pct": mem.get("used_pct"),
+            "disk_used_pct": disk.get("used_pct"),
+            "cpu_temp_c": snap.get("cpu_temp_c"),
+            "load1": snap.get("load1"),
+            "gpu_temp_c": gpu.get("temp_c") if gpu.get("present") else None,
+            "gpu_util_pct": gpu.get("util_pct") if gpu.get("present") else None,
+            "gpu_mem_used_mb": gpu.get("mem_used_mb") if gpu.get("present") else None,
+            "gpu_healthy": gpu.get("healthy") if gpu.get("present") else None,
+        }
 
     return {
         "window": window,
@@ -144,66 +270,146 @@ def collect_activity(window="24h", *, now=None, state_dir=DEFAULT_HOME, repos=DE
         "sessions_total": len(sessions),
         "completed_sessions": len(completed_sessions),
         "objectively_verified": len(verified_sessions),
+        "receipts_recorded": receipt_count,
+        "memory_recalled": memory_recalled,
         "failed_or_blocked": len(failed_or_blocked),
         "disputed": len(disputed),
         "failovers": len(failovers),
         "peer_reviews": len(peer_reviews),
+        "replans_count": len(replans),
+        "org_decisions": org_decisions,
+        "org_reasons": org_reasons,
         "total_duration_s": total_dur,
         "by_agent": by_agent,
+        "dispatch17_snapshot": dispatch17,
         "unique_commits": len(commits),
         "recent_commits": commits[:6],
+        "capabilities_improved": capabilities,
         "new_lessons": lessons_count,
+        "open_research_issues": open_issues[:5],
         "pending_objectives": pending[:5],
+        "active_shared_objectives": active_shared_objs,
         "blocked_objectives": blocked_objs[:5],
         "host_urgency": host.get("urgency") if host else "unknown",
         "host_reasons": host.get("reasons", []) if host else [],
+        "host_resources": host_resources,
     }
 
 
+def _fmt_host_resources(hr, *, zh=True):
+    if not hr:
+        return None
+    parts = []
+    if hr.get("ram_used_pct") is not None:
+        parts.append(f"RAM {hr['ram_used_pct']}%")
+    if hr.get("disk_used_pct") is not None:
+        parts.append(f"{'磁碟' if zh else 'Disk'} {hr['disk_used_pct']}%")
+    if hr.get("cpu_temp_c") is not None:
+        parts.append(f"CPU {hr['cpu_temp_c']}°C")
+    if hr.get("load1") is not None:
+        parts.append(f"load {hr['load1']}")
+    if hr.get("gpu_temp_c") is not None:
+        gpu_txt = f"GPU {hr['gpu_temp_c']}°C"
+        if hr.get("gpu_util_pct") is not None:
+            gpu_txt += f"/{hr['gpu_util_pct']}%"
+        parts.append(gpu_txt)
+    return " · ".join(parts) if parts else None
+
+
+def _truncate_discord(text, limit=1900):
+    if len(text) <= limit:
+        return text
+    return text[: limit - 24].rstrip() + "\n…（內容過長已截斷）"
+
+
 def format_report(data, *, zh=True):
-    """Render concise, hierarchical Markdown report (never conflates completed vs verified)."""
+    """Render concise, hierarchical Markdown report covering all required sections."""
+    hr_txt = _fmt_host_resources(data.get("host_resources"), zh=zh)
+    org_str = ", ".join(
+        f"{m}×{n}" + (f"({data['org_reasons'][m]})" if data.get("org_reasons", {}).get(m) else "")
+        for m, n in (data.get("org_decisions") or {}).items()
+    )
+
     if zh:
         lines = [
             f"📊 **DuoAI 活動報告 — {data['label_zh']}**",
             f"• 狀態：{'已暫停' if data['paused'] else '運行中'}｜主機健康：`{data['host_urgency']}`",
-            f"• 回合執行：**{data['sessions_total']}** 次（完成 {data['completed_sessions']}，**客觀驗證 {data['objectively_verified']}**，失敗/阻擋 {data['failed_or_blocked']}，分歧 {data['disputed']}）",
-            f"• 協作與恢復：跨模型互審 {data['peer_reviews']} 次｜自動切換 {data['failovers']} 次｜新增記憶 {data['new_lessons']} 則",
-            f"• 成本與產出：總執行 {data['total_duration_s']}s｜模型分布 {data['by_agent'] or '無'}｜不重複提交 **{data['unique_commits']}** 筆",
+            f"• 已驗證成果與產出：回合 **{data['sessions_total']}** 次（完成 {data['completed_sessions']}，**客觀驗證 {data['objectively_verified']}**，執行收據 {data.get('receipts_recorded', 0)} 份）｜不重複提交 **{data['unique_commits']}** 筆",
         ]
-        if data["recent_commits"]:
+        if org_str or data.get("replans_count"):
+            lines.append(f"• 自主決策與理由：{org_str or '無'}｜自動重規劃 {data.get('replans_count', 0)} 次")
+        ri_txt = f"｜未結研究議題 {len(data.get('open_research_issues') or [])} 項" if data.get("open_research_issues") else ""
+        lines.append(
+            f"• 協作與研究：跨模型互審 {data['peer_reviews']} 次｜新增記憶 {data['new_lessons']} 則（喚回 {data.get('memory_recalled', 0)} 次）{ri_txt}"
+        )
+        lines.append(
+            f"• 失敗與恢復：失敗/阻擋 {data['failed_or_blocked']}｜分歧 {data['disputed']}｜自動切換 {data['failovers']}"
+        )
+        cost_line = f"• 模型與資源：{data['total_duration_s']}s｜模型分布 {data['by_agent'] or '無'}"
+        if hr_txt:
+            cost_line += f"｜{hr_txt}"
+        lines.append(cost_line)
+        if data.get("dispatch17_snapshot"):
+            d17 = ", ".join(f"{k}:{v}" for k, v in sorted(data["dispatch17_snapshot"].items()))
+            lines.append(f"  - Runtime 任務快照（`dispatch17`，不與回合重複計算）：{d17}")
+        if data.get("capabilities_improved"):
+            lines.append("• 能力實質改善：")
+            for cap in data["capabilities_improved"][:3]:
+                lines.append(f"  - {cap}")
+        elif data.get("recent_commits"):
             lines.append("• 近期重點提交：")
-            for c in data["recent_commits"][:4]:
+            for c in data["recent_commits"][:3]:
                 lines.append(f"  - `{c['sha']}` {c['subject']}")
+        next_objs = data.get("pending_objectives") or data.get("active_shared_objectives") or []
+        if next_objs:
+            lines.append(f"• 目前目標與下一步：{', '.join(next_objs[:4])}")
         if data["blocked_objectives"] or data["host_reasons"]:
-            lines.append("• 待關注／需你決定：")
+            lines.append("• 需你決定／待關注：")
             for b in data["blocked_objectives"]:
                 lines.append(f"  - 目標阻擋或待審：`{b}`")
             for r in data["host_reasons"]:
                 lines.append(f"  - 主機：{r}")
-        if data["pending_objectives"]:
-            lines.append(f"• 接下來待辦：{', '.join(data['pending_objectives'])}")
-        return "\n".join(lines)
+        return _truncate_discord("\n".join(lines))
 
     lines = [
         f"📊 **DuoAI Activity Report — {data['label_en']}**",
         f"• Status: {'Paused' if data['paused'] else 'Running'} | Host health: `{data['host_urgency']}`",
-        f"• Sessions: **{data['sessions_total']}** (completed {data['completed_sessions']}, **objectively verified {data['objectively_verified']}**, failed/blocked {data['failed_or_blocked']}, disputed {data['disputed']})",
-        f"• Collaboration & recovery: peer reviews {data['peer_reviews']} | failovers {data['failovers']} | new lessons {data['new_lessons']}",
-        f"• Time & output: {data['total_duration_s']}s total | agents {data['by_agent'] or 'none'} | unique commits **{data['unique_commits']}**",
+        f"• Verified outcomes & output: **{data['sessions_total']}** sessions (completed {data['completed_sessions']}, **objectively verified {data['objectively_verified']}**, receipts {data.get('receipts_recorded', 0)}) | unique commits **{data['unique_commits']}**",
     ]
-    if data["recent_commits"]:
+    if org_str or data.get("replans_count"):
+        lines.append(f"• Autonomous decisions: {org_str or 'none'} | replans {data.get('replans_count', 0)}")
+    ri_txt = f" | open research issues {len(data.get('open_research_issues') or [])}" if data.get("open_research_issues") else ""
+    lines.append(
+        f"• Collaboration & research: peer reviews {data['peer_reviews']} | new lessons {data['new_lessons']} (recalled {data.get('memory_recalled', 0)}){ri_txt}"
+    )
+    lines.append(
+        f"• Failures & recovery: failed/blocked {data['failed_or_blocked']} | disputed {data['disputed']} | failovers {data['failovers']}"
+    )
+    cost_line = f"• Model usage & resources: {data['total_duration_s']}s | agents {data['by_agent'] or 'none'}"
+    if hr_txt:
+        cost_line += f" | {hr_txt}"
+    lines.append(cost_line)
+    if data.get("dispatch17_snapshot"):
+        d17 = ", ".join(f"{k}:{v}" for k, v in sorted(data["dispatch17_snapshot"].items()))
+        lines.append(f"  - Runtime task snapshot (`dispatch17`, not double-counted): {d17}")
+    if data.get("capabilities_improved"):
+        lines.append("• Capabilities improved:")
+        for cap in data["capabilities_improved"][:3]:
+            lines.append(f"  - {cap}")
+    elif data.get("recent_commits"):
         lines.append("• Recent commits:")
-        for c in data["recent_commits"][:4]:
+        for c in data["recent_commits"][:3]:
             lines.append(f"  - `{c['sha']}` {c['subject']}")
+    next_objs = data.get("pending_objectives") or data.get("active_shared_objectives") or []
+    if next_objs:
+        lines.append(f"• Current & next objectives: {', '.join(next_objs[:4])}")
     if data["blocked_objectives"] or data["host_reasons"]:
         lines.append("• Attention needed:")
         for b in data["blocked_objectives"]:
             lines.append(f"  - Objective blocked/review: `{b}`")
         for r in data["host_reasons"]:
             lines.append(f"  - Host: {r}")
-    if data["pending_objectives"]:
-        lines.append(f"• Next pending: {', '.join(data['pending_objectives'])}")
-    return "\n".join(lines)
+    return _truncate_discord("\n".join(lines))
 
 
 def main():
@@ -212,6 +418,7 @@ def main():
     ap.add_argument("--en", action="store_true")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--send-discord", action="store_true")
+    ap.add_argument("--event-suffix", default="")
     args = ap.parse_args()
     data = collect_activity(args.window)
     if args.json:
@@ -220,9 +427,9 @@ def main():
     text = format_report(data, zh=not args.en)
     print(text)
     if args.send_discord:
-        import subprocess as sp
-        ev_key = f"digest-{args.window}-{datetime.date.today().isoformat()}"
-        sp.run(
+        suffix = f"-{args.event_suffix}" if args.event_suffix else ""
+        ev_key = f"digest-{args.window}-{datetime.date.today().isoformat()}{suffix}"
+        subprocess.run(
             [
                 "/home/augustine/midnight-luna/.venv/bin/python",
                 str(Path(__file__).resolve().parent / "discord_notify.py"),
