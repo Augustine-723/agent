@@ -165,6 +165,22 @@ class TestDiscordCompanion(unittest.TestCase):
             self.assertFalse(d2.claim("1234567890", now_ts=102))
             self.assertTrue(d2.claim("9876543210", now_ts=102))
 
+    def test_sqlite_watched_tasks_survive_restart_and_deliver_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = pathlib.Path(tmp) / "watch.sqlite"
+            w1 = dc.SQLiteWatchedTasks(db_path)
+            w1.watch("task-1", "system-inspection", "1583090422375252018", "msg-1", now_ts=100)
+            w1.update_state("task-1", "RUNNING", now_ts=105)
+            # Restart
+            w2 = dc.SQLiteWatchedTasks(db_path)
+            pending = w2.list_pending()
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(pending[0]["last_state"], "RUNNING")
+            self.assertTrue(w2.mark_delivered("task-1", "COMPLETED", now_ts=120))
+            self.assertFalse(w2.mark_delivered("task-1", "COMPLETED", now_ts=121))  # single delivery
+            w3 = dc.SQLiteWatchedTasks(db_path)
+            self.assertEqual(w3.list_pending(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

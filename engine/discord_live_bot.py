@@ -72,9 +72,19 @@ class HttpRuntimeClient:
             "operation": operation,
         })
 
+    def deliverables(self, project_id):
+        try:
+            res = self._call({"action": "deliverables", "project_id": project_id})
+            return res if isinstance(res, list) else (res.get("deliverables", []) if isinstance(res, dict) else [])
+        except Exception:
+            return []
+
     @staticmethod
     def _safe_deliverable_name(name):
         return runtime19._safe_deliverable_name(name)
+
+
+_TERMINAL_STATES = frozenset({"COMPLETED", "FAILED", "CANCELLED", "CANCELED", "BLOCKED", "TIMED_OUT"})
 
 
 async def send_readiness_notice(base_url: str, db_path: Path):
@@ -138,6 +148,7 @@ async def run_listener(base_url: str, db_path: Path):
     rt = HttpRuntimeClient(base_url=base_url)
     store = dc.SQLiteApprovalStore(db_path)
     dedup = dc.SQLiteMessageDedup(db_path)
+    watcher = dc.SQLiteWatchedTasks(db_path)
     comp = dc.DiscordCompanion(cfg, runtime_mod=rt, approval_store=store)
 
     import discord
@@ -147,11 +158,66 @@ async def run_listener(base_url: str, db_path: Path):
     intents.message_content = True
 
     class CompanionClient(discord.Client):
+        _watch_task = None
+
+        async def _deliver_loop(self):
+            await self.wait_until_ready()
+            while not self.is_closed():
+                try:
+                    pending = watcher.list_pending()
+                    if pending:
+                        ws_cache = {}
+                        for item in pending:
+                            proj = item["project_id"]
+                            tid = item["task_id"]
+                            if proj not in ws_cache:
+                                ws_cache[proj] = await asyncio.to_thread(rt.workspace, proj)
+                            tasks = (ws_cache[proj] or {}).get("tasks", [])
+                            match = next((t for t in tasks if t.get("task_id") == tid), None)
+                            if not match:
+                                continue
+                            state = str(match.get("state") or "UNKNOWN").upper()
+                            if state not in _TERMINAL_STATES:
+                                if state != item["last_state"]:
+                                    watcher.update_state(tid, state)
+                                continue
+                            # Extract concise redacted finding + safe deliverable names
+                            res_obj = match.get("result") or {}
+                            if isinstance(res_obj, str):
+                                try:
+                                    res_obj = json.loads(res_obj)
+                                except Exception:
+                                    res_obj = {"finding": res_obj}
+                            finding = str(res_obj.get("finding") or match.get("reason") or "")[:700]
+                            raw_arts = res_obj.get("artifacts") if isinstance(res_obj, dict) else []
+                            art_names = [
+                                (a.get("name") if isinstance(a, dict) else str(a))
+                                for a in (raw_arts or [])
+                            ]
+                            level = "completed" if state == "COMPLETED" else "blocker"
+                            summary = f"Task ended `{state}`." + (f"\n{finding}" if finding else "")
+                            note = comp.format_notification(
+                                event_key=f"done-{tid}",
+                                level=level,
+                                summary=summary,
+                                task_id=tid,
+                                artifacts=art_names,
+                            )
+                            if note:
+                                ch = self.get_channel(int(item["channel_id"])) or await self.fetch_channel(int(item["channel_id"]))
+                                await ch.send(note, allowed_mentions=discord.AllowedMentions.none())
+                            watcher.mark_delivered(tid, state)
+                except Exception as exc:
+                    print(f"watch_loop error: {type(exc).__name__}: {exc}", flush=True)
+                await asyncio.sleep(15)
+
         async def on_ready(self):
             print(
                 f"DuoAI DiscordCompanion READY base_url={base_url} channels={sorted(cfg.allowed_channel_ids)}",
                 flush=True,
             )
+            if self._watch_task is None or self._watch_task.done():
+                self._watch_task = asyncio.create_task(self._deliver_loop())
 
         async def on_message(self, message):
             if message.author.bot:
@@ -174,6 +240,8 @@ async def run_listener(base_url: str, db_path: Path):
                 is_dm=is_dm,
                 request_id=f"discord-{message.id}",
             )
+            if res.get("ok") and res.get("action") == "submit" and res.get("task_id"):
+                watcher.watch(res["task_id"], res.get("project_id", "system-inspection"), message.channel.id, message.id)
             await message.reply(res["reply"], allowed_mentions=discord.AllowedMentions.none())
 
     async with CompanionClient(intents=intents, allowed_mentions=discord.AllowedMentions.none()) as client:

@@ -146,6 +146,80 @@ class SQLiteMessageDedup:
             con.close()
 
 
+class SQLiteWatchedTasks:
+    """Restart-safe queue of accepted Discord tasks awaiting automatic terminal result/artifact delivery."""
+
+    def __init__(self, db_path):
+        self.db_path = str(db_path)
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        try:
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS discord_watched_tasks (
+                    task_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    channel_id TEXT NOT NULL,
+                    reply_message_id TEXT,
+                    last_state TEXT NOT NULL DEFAULT 'QUEUED',
+                    delivered INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )"""
+            )
+            con.commit()
+        finally:
+            con.close()
+
+    def watch(self, task_id, project_id, channel_id, reply_message_id=None, now_ts=None):
+        ts = int(time.time() if now_ts is None else now_ts)
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        try:
+            con.execute(
+                """INSERT OR IGNORE INTO discord_watched_tasks
+                   (task_id, project_id, channel_id, reply_message_id, last_state, delivered, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, 'QUEUED', 0, ?, ?)""",
+                (str(task_id), str(project_id), str(channel_id), str(reply_message_id or ""), ts, ts),
+            )
+            con.commit()
+        finally:
+            con.close()
+
+    def list_pending(self):
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        con.row_factory = sqlite3.Row
+        try:
+            rows = con.execute(
+                "SELECT task_id, project_id, channel_id, reply_message_id, last_state FROM discord_watched_tasks WHERE delivered=0 ORDER BY created_at ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            con.close()
+
+    def update_state(self, task_id, state, now_ts=None):
+        ts = int(time.time() if now_ts is None else now_ts)
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        try:
+            con.execute(
+                "UPDATE discord_watched_tasks SET last_state=?, updated_at=? WHERE task_id=?",
+                (str(state), ts, str(task_id)),
+            )
+            con.commit()
+        finally:
+            con.close()
+
+    def mark_delivered(self, task_id, final_state, now_ts=None):
+        ts = int(time.time() if now_ts is None else now_ts)
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        try:
+            cur = con.execute(
+                "UPDATE discord_watched_tasks SET last_state=?, delivered=1, updated_at=? WHERE task_id=? AND delivered=0",
+                (str(final_state), ts, str(task_id)),
+            )
+            con.commit()
+            return cur.rowcount == 1
+        finally:
+            con.close()
+
+
 @dataclass(frozen=True)
 class DiscordAuthConfig:
     owner_user_ids: frozenset
