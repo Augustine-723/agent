@@ -53,7 +53,16 @@ DuoAI preserves and reuses the existing receipt-driven peer-review and discussio
 - **Readiness before placement:** Reuse `dual_host15.py` locks/fencing; check **actual worker readiness inside WSL** (not just Windows ping) and respect GPU utilization headroom via `engine/opportunistic_host.py` before placing work on Host B.
 - **Graceful fallback & rediscovery:** If Host B is offline, WSL unavailable, or busy (e.g., gaming/high GPU util), continue on Host A, checkpoint, or reschedule with bounded backoff; automatically rediscover Host B when it returns.
 
-## 7. Release Policy Checklist
+## 7. Adaptive Swarm Intelligence (Approved ADR-S01 – ADR-S06)
+Implemented as a thin unifying layer in `engine/adaptive_swarm.py` reusing `peer181`, `director18`, `arena14`, `runtime19`, `execution_policy`, `experience_memory_bridge`, `opportunistic_host`, and `autonomous_dev_loop`:
+- **ADR-S01 (Adaptive Hybrid Organization):** Choose the simplest sufficient mode (`deterministic` → `single` → `peer_review` → `delegation` → `swarm`). Never add agents without expected value justifying cost/latency.
+- **ADR-S02 (Adaptive Agent Lifecycle):** Temporary, provider-agnostic agent leases resolved from runtime availability (`discover_models()`); enforce max depth & concurrency to prevent recursive spawning, duplicates, and orphans.
+- **ADR-S03 (Adaptive Collective Reasoning):** Preserve meaningful disagreements, uncertainty, and evidence references; **truth over consensus**, **model agreement never substitutes for objective verification**.
+- **ADR-S04 (Adaptive Collective Memory L0–L4):** L0 working, L1 episodic (`experience_memory_bridge`), L2 project, L3 verified semantic, L4 procedural — tagged with epistemic status (`observation`, `hypothesis`, `reported_claim`, `verified_finding`, `superseded`) and strict project isolation.
+- **ADR-S05 (Adaptive Resource Allocation):** Priority order: user tasks > R&D > maintenance > autonomous learning > bounded exploration; zero idle LLM calls; reuse `opportunistic_host.py` + `autodev` locks.
+- **ADR-S06 (Graduated Autonomy):** Swarm cannot expand its own permissions, modify active control-plane/safety boundaries, or deploy to production without explicit owner approval.
+
+## 8. Release Policy Checklist
 - [ ] All targeted & full regression tests pass on exact candidate SHA
 - [ ] Independent security & architecture review verdict `PASS`
 - [ ] Real isolated E2E verification (runtime, browser, Discord)

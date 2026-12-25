@@ -24,6 +24,11 @@
   - Live state (from read-only task `98a28451`): Host A `online`; Host B (`rtx4060-worker`) offline >4 days in `standby` backoff mode — no workloads forced onto Host B.
   - Truncation fix: `98a28451` produced a `2,633`-char finding (no file artifact), previously cut off at `[:700]`. Replaced with `prepare_report_summary_and_attachment()` — clean boundary preview + full redacted `report.md` attachment whenever finding exceeds `950` chars.
 
+- **Adaptive Swarm Intelligence** (`engine/adaptive_swarm.py`, `PRODUCT_MASTER_SPEC.md` ADR-S01..S06):
+  - Thin unifying layer: simplest-sufficient org selector (`deterministic → single → peer_review → delegation → swarm`), bounded non-recursive `AgentLifecycleManager`, disagreement-preserving `synthesize_collective_findings()` (`model agreement != verification`), L0–L4 provenance tagging, and deterministic `can_self_modify()` control-plane gate.
+  - Persistent goal-driven loop (`duo-autodev-tick.timer` 15m, `autonomous_dev_loop.py`): autonomously derived and executed `auto-fix-claude-discovery` (`autodev-f9d003330edf`) from an empty-pending backlog.
+  - Consolidated product suite: **35/35 tests passed** in `4.831s` (`test_adaptive_swarm`, `test_autonomous_dev_loop`, `test_discord_companion`, `test_experience_memory_bridge`, `test_opportunistic_host`, `test_model_control`).
+
 ## Open Research Issues (`RESEARCH_ISSUES.md`)
 - **RI-001 (Dot):** Shared RNG evaluation confound (`s + 999`) across E008–E017 conditions.
 - **RI-002 (Dot):** Repeated exposure of `final_test` across E008–E017 (dev-exposed, not a sealed holdout).
