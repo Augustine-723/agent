@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import agent_protocol19 as protocol
 import dispatch17
@@ -91,6 +91,43 @@ class ModelControlTests(unittest.TestCase):
         outcome = dispatch17.tick(project="pilot", availability={"codex": False, "agy": True, "claude": False},
                                   execute=lambda r: ({"finding": "fallback", "next_step": "done"}, "s-fb", "", 0))
         self.assertEqual((outcome["task"], outcome["agent"], outcome["state"]), (task, "agy", "COMPLETED"))
+
+    def test_discover_models_claude_standalone_missing_vs_present(self):
+        agy_stdout = "gemini-4-helium-medium\tGemini Helium\nclaude-sonnet-5-5-medium\tClaude Sonnet\n"
+        mock_proc = MagicMock(returncode=0, stdout=agy_stdout)
+        with patch.dict(runtime19._MODEL_CACHE, {"at": 0.0, "data": None}):
+            # Standalone claude missing, agy present with claude-* model
+            with patch.object(runtime19.shutil, "which", side_effect=lambda name: "/usr/bin/agy" if name == "agy" else None), \
+                 patch.object(runtime19.subprocess, "run", return_value=mock_proc) as run_mock:
+                data = runtime19.discover_models(refresh=True)
+            run_mock.assert_called_once()
+            self.assertTrue(data["providers"]["agy"]["installed"])
+            self.assertFalse(data["providers"]["claude"]["installed"])
+            self.assertTrue(data["providers"]["claude"]["via_agy"])
+            self.assertEqual([m["id"] for m in data["providers"]["claude"]["models"]], ["claude-sonnet-5-5-medium"])
+            self.assertIn("agy", data["providers"]["claude"]["discovery_note"])
+
+            # Standalone claude present, agy present with claude-* model
+            which_map = {"agy": "/usr/bin/agy", "claude": "/usr/bin/claude", "codex": "/usr/bin/codex"}
+            with patch.object(runtime19.shutil, "which", side_effect=which_map.get), \
+                 patch.object(runtime19.subprocess, "run", return_value=mock_proc) as run_mock:
+                data = runtime19.discover_models(refresh=True)
+            run_mock.assert_called_once()
+            self.assertTrue(data["providers"]["claude"]["installed"])
+            self.assertTrue(data["providers"]["claude"]["via_agy"])
+            self.assertEqual([m["id"] for m in data["providers"]["claude"]["models"]], ["claude-sonnet-5-5-medium"])
+            self.assertNotIn("discovery_note", data["providers"]["claude"])
+
+            # Both standalone claude and agy missing
+            with patch.object(runtime19.shutil, "which", return_value=None), \
+                 patch.object(runtime19.subprocess, "run") as run_mock:
+                data = runtime19.discover_models(refresh=True)
+            run_mock.assert_not_called()
+            self.assertFalse(data["providers"]["agy"]["installed"])
+            self.assertFalse(data["providers"]["claude"]["installed"])
+            self.assertFalse(data["providers"]["claude"]["via_agy"])
+            self.assertEqual(data["providers"]["claude"]["models"], [])
+            self.assertIn("not found", data["providers"]["claude"]["discovery_note"])
 
 
 if __name__ == "__main__":
