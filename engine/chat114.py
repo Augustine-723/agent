@@ -86,8 +86,8 @@ def submit(c, data, *, peer=None):
     question = sync114.text(data.get('question'), 6000).strip()
     if not question:
         raise ValueError('請輸入問題')
-    import execution_policy
-    route = execution_policy.route_instruction(question)
+    import semantic_router
+    route = semantic_router.decide(question, ("RESEARCH",))
     if route['route'] == 'runtime' and route['allow_readonly_tools'] is True:
         import runtime19
         task_id = runtime19.submit(
