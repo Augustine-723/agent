@@ -1,0 +1,55 @@
+{
+  "plan": {
+    "organization": {
+      "mode": "peer_review",
+      "target_agents": 2,
+      "reason": "independent_critique_adds_value"
+    },
+    "available_providers": [
+      "codex",
+      "agy",
+      "claude"
+    ],
+    "selected_host": "host_a",
+    "host_status": {
+      "reachable": true,
+      "worker_ready": true,
+      "gpu": {
+        "gpu_util_pct": 0.0,
+        "mem_used_mb": 537.0,
+        "mem_total_mb": 8192.0
+      },
+      "reason": "ok"
+    }
+  },
+  "active_leases_after_retire": 0,
+  "single_agent": {
+    "rc": 0,
+    "lat_s": 19.42,
+    "out_len": 1463
+  },
+  "swarm_peer_review": {
+    "gpt_rc": 0,
+    "gpt_lat_s": 6.72,
+    "gpt_blocked": false,
+    "gemini_rc": 0,
+    "gemini_lat_s": 7.44,
+    "total_lat_s": 14.16,
+    "models_agreed": false,
+    "verified": true,
+    "epistemic_state": "verified_finding",
+    "disagreements_preserved": 2
+  },
+  "verification_receipt": {
+    "kind": "unittest",
+    "exit_code": 0,
+    "duration_s": 0.19
+  },
+  "memory_promotion": {
+    "promoted": true,
+    "reason": "promoted",
+    "recalled_len": 171,
+    "isolated_other_project_len": 0
+  },
+  "honest_assessment": "Swarm added independent cross-model critique & caught disagreements/sandbox constraints, at higher wall-clock latency than single-agent; both relied on the same objective unittest receipt for verification."
+}

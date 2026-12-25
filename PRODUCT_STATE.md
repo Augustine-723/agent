@@ -25,7 +25,8 @@
   - Truncation fix: `98a28451` produced a `2,633`-char finding (no file artifact), previously cut off at `[:700]`. Replaced with `prepare_report_summary_and_attachment()` — clean boundary preview + full redacted `report.md` attachment whenever finding exceeds `950` chars.
 
 - **Adaptive Swarm Intelligence** (`engine/adaptive_swarm.py`, `PRODUCT_MASTER_SPEC.md` ADR-S01..S06):
-  - Thin unifying layer: simplest-sufficient org selector (`deterministic → single → peer_review → delegation → swarm`), bounded non-recursive `AgentLifecycleManager`, disagreement-preserving `synthesize_collective_findings()` (`model agreement != verification`), L0–L4 provenance tagging, and deterministic `can_self_modify()` control-plane gate.
+  - All 7 review findings from `ce8b04f` resolved: provider-capped org selection + `waiting_for_providers` on exhaustion, durable `SQLiteAgentLeaseStore` with orphan recovery, real receipt/SHA-256 verification gate, direct `experience_memory_bridge` promotion & recall, canonical `Path.resolve()` + `is_relative_to()` control-plane protection, and `plan_execution()` integrating `opportunistic_host.select_host()`.
+  - **Live E2E verified (`evals/swarm_e2e_results.json`):** `plan_execution()` selected `peer_review` (`host_a`, GPU `0%`). Single-agent (`agy`): `19.42s`; Swarm (`codex` `6.72s` + `agy` `7.44s`): `14.16s` (`disagreements_preserved: 2`, `verified: true` via real `unittest` receipt `0.19s`, `memory_promotion: true`, `isolated_other_project_len: 0`, `active_leases_after_retire: 0`).
   - Persistent goal-driven loop (`duo-autodev-tick.timer` 15m, `autonomous_dev_loop.py`): autonomously derived and executed `auto-fix-claude-discovery` (`autodev-f9d003330edf`) from an empty-pending backlog.
   - Consolidated product suite: **35/35 tests passed** in `4.831s` (`test_adaptive_swarm`, `test_autonomous_dev_loop`, `test_discord_companion`, `test_experience_memory_bridge`, `test_opportunistic_host`, `test_model_control`).
 
