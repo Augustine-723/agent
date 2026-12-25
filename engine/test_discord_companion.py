@@ -155,6 +155,16 @@ class TestDiscordCompanion(unittest.TestCase):
                 (False, "approval_already_consumed"),
             )
 
+    def test_sqlite_message_dedup_survives_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = pathlib.Path(tmp) / "dedup.sqlite"
+            d1 = dc.SQLiteMessageDedup(db_path)
+            self.assertTrue(d1.claim("1234567890", now_ts=100))
+            self.assertFalse(d1.claim("1234567890", now_ts=101))
+            d2 = dc.SQLiteMessageDedup(db_path)  # restart
+            self.assertFalse(d2.claim("1234567890", now_ts=102))
+            self.assertTrue(d2.claim("9876543210", now_ts=102))
+
 
 if __name__ == "__main__":
     unittest.main()

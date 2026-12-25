@@ -111,6 +111,41 @@ class SQLiteApprovalStore:
             con.close()
 
 
+class SQLiteMessageDedup:
+    """Restart-safe idempotency table preventing duplicate inbound Discord command handling."""
+
+    def __init__(self, db_path):
+        self.db_path = str(db_path)
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        try:
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS discord_seen_messages (
+                    message_id TEXT PRIMARY KEY,
+                    seen_at INTEGER NOT NULL
+                )"""
+            )
+            con.commit()
+        finally:
+            con.close()
+
+    def claim(self, message_id, now_ts=None):
+        """Return True iff this message_id has never been processed before."""
+        mid = str(message_id or "").strip()
+        if not mid:
+            return False
+        ts = int(time.time() if now_ts is None else now_ts)
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        try:
+            cur = con.execute(
+                "INSERT OR IGNORE INTO discord_seen_messages (message_id, seen_at) VALUES (?, ?)",
+                (mid, ts),
+            )
+            con.commit()
+            return cur.rowcount == 1
+        finally:
+            con.close()
+
+
 @dataclass(frozen=True)
 class DiscordAuthConfig:
     owner_user_ids: frozenset
