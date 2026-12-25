@@ -481,7 +481,22 @@ class DiscordCompanion:
             except Exception:
                 return {"ok": False, "error": "status_unavailable", "reply": "I couldn't check task status right now."}
 
-        # 4. Natural-language task submission: /task <project_id> <instruction> OR plain text
+        # 4. Natural-language activity report queries (no special slash command required)
+        try:
+            import activity_report as ar
+            if ar.is_activity_query(msg):
+                win = ar.detect_window(msg)
+                data = ar.collect_activity(win)
+                return {
+                    "ok": True,
+                    "action": "activity_report",
+                    "window": win,
+                    "reply": ar.format_report(data, zh=_is_zh(msg)),
+                }
+        except Exception:
+            pass
+
+        # 5. Natural-language task submission: /task <project_id> <instruction> OR plain text
         m_task = _CMD_TASK.match(msg)
         if m_task:
             project_id, instruction = m_task.group(1), m_task.group(2).strip()
