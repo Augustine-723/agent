@@ -40,7 +40,14 @@ DuoAI must feel like an intelligent personal assistant across Web and Discord, n
 - Prioritize at most three primary attention targets; explain failures plainly and recover autonomously when safe.
 - Product experience is a permanent acceptance criterion alongside intelligence, reliability, safety, and autonomous execution.
 
-## 5. Release Policy Checklist
+## 5. Multi-Model Collaborative Intelligence
+DuoAI preserves and reuses the existing receipt-driven peer-review and discussion architecture (`engine/peer181.py`, `engine/director18.py`, `engine/agent_protocol19.py`, `engine/adapters17.py`, `engine/arena14.py`).
+- **Core capability, not mere fallback:** Simple requests stay on a single fast path; complex, ambiguous, high-risk, or disputed goals autonomously activate cross-model reasoning, criticism, assumption-challenging, and synthesis across GPT (`codex`), Gemini (`agy`), and Claude (`claude`, when useful and available).
+- **Available providers verified live (`runtime19.discover_models(True)`):** `codex` (installed; sandboxed write currently constrained by host AppArmor `RTM_NEWADDR`), `agy` (17 Gemini models), `claude` (6 Claude 5.5 models).
+- **Hard verification invariant:** Agreement between models **never** substitutes for objective verification (tests, live tool receipts, SHA-256 artifact checks, or independent environment probes).
+- **Quota & context:** Share structured context across participating models, respect provider quotas/manual disables, and checkpoint on exhaustion.
+
+## 6. Release Policy Checklist
 - [ ] All targeted & full regression tests pass on exact candidate SHA
 - [ ] Independent security & architecture review verdict `PASS`
 - [ ] Real isolated E2E verification (runtime, browser, Discord)

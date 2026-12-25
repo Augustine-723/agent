@@ -15,6 +15,10 @@
   - Strict `project_id` isolation, secret redaction, and non-destructive correction (`mark_superseded`).
 - **Balanced Routing Audit** (`engine/hybrid_fastpath_audit.py`):
   - Routine controls: `100%` (`8/8`); adversarial edge cases: `31.25%` (`5/16`).
+- **Multi-Model Collaborative Intelligence** (`peer181.py`, `director18.py`, `arena14.py`):
+  - Existing suites: **31/31 passed** in `4.253s`.
+  - Live CLI probes: `codex` (GPT, read-only) **LIVE (`4.27s`)**, `agy` (Gemini, `-p`) **LIVE (`3.57s`)**, `claude` **MISSING on `PATH`** (tracked discrepancy: `runtime19.discover_models()` reports `claude.installed=true`).
+  - Live GPT→Gemini peer-review exchange verified (`codex` `6.15s` → `agy` `8.83s`): Gemini refined GPT's local DB assumption and proposed a barrier-synchronized SQLite concurrency test.
 
 ## Open Research Issues (`RESEARCH_ISSUES.md`)
 - **RI-001 (Dot):** Shared RNG evaluation confound (`s + 999`) across E008–E017 conditions.
