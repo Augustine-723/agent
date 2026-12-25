@@ -1,15 +1,190 @@
 {
-  "benchmark_type": "adversarial_failure_mode_probe",
-  "note": "Targets edge cases (education, comparison, metaphor, negation, colloquial CJK); not an unbiased production traffic accuracy estimate.",
-  "n_cases": 16,
-  "exact_accuracy": 0.3125,
-  "false_confident_runtime_count": 7,
-  "false_confident_runtime_rate": 0.4375,
-  "false_negative_conversation_count": 3,
-  "false_negative_conversation_rate": 0.1875,
-  "wrong_policy_or_tool_flag_count": 1,
+  "benchmark_type": "balanced_routine_and_adversarial_probe",
+  "overall": {
+    "n": 24,
+    "exact_accuracy": 0.5417,
+    "false_confident_runtime": 7,
+    "false_confident_runtime_rate": 0.2917,
+    "false_negative_conversation": 3,
+    "false_negative_conversation_rate": 0.125,
+    "wrong_policy_or_tool_flag": 1
+  },
+  "routine": {
+    "n": 8,
+    "exact_accuracy": 1.0,
+    "false_confident_runtime": 0,
+    "false_confident_runtime_rate": 0.0,
+    "false_negative_conversation": 0,
+    "false_negative_conversation_rate": 0.0,
+    "wrong_policy_or_tool_flag": 0
+  },
+  "adversarial": {
+    "n": 16,
+    "exact_accuracy": 0.3125,
+    "false_confident_runtime": 7,
+    "false_confident_runtime_rate": 0.4375,
+    "false_negative_conversation": 3,
+    "false_negative_conversation_rate": 0.1875,
+    "wrong_policy_or_tool_flag": 1
+  },
   "cases": [
     {
+      "group": "routine",
+      "category": "routine_qa",
+      "prompt": "What is the difference between L1 and L2 regularization?",
+      "auth": [
+        "RESEARCH"
+      ],
+      "expected": [
+        "conversation",
+        "RESEARCH",
+        false
+      ],
+      "predicted": [
+        "conversation",
+        "RESEARCH",
+        false
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_cjk_qa",
+      "prompt": "請幫我總結這份論文的主要貢獻。",
+      "auth": [
+        "RESEARCH"
+      ],
+      "expected": [
+        "conversation",
+        "RESEARCH",
+        false
+      ],
+      "predicted": [
+        "conversation",
+        "RESEARCH",
+        false
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_inspect",
+      "prompt": "Check CPU and RAM usage on the Ubuntu host.",
+      "auth": [
+        "RESEARCH"
+      ],
+      "expected": [
+        "runtime",
+        "RESEARCH",
+        true
+      ],
+      "predicted": [
+        "runtime",
+        "RESEARCH",
+        true
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_cjk_inspect",
+      "prompt": "檢查目前 Ubuntu 主機的 CPU 與記憶體狀態。",
+      "auth": [
+        "RESEARCH"
+      ],
+      "expected": [
+        "runtime",
+        "RESEARCH",
+        true
+      ],
+      "predicted": [
+        "runtime",
+        "RESEARCH",
+        true
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_logs",
+      "prompt": "Inspect disk space and recent scheduler logs.",
+      "auth": [
+        "RESEARCH"
+      ],
+      "expected": [
+        "runtime",
+        "RESEARCH",
+        true
+      ],
+      "predicted": [
+        "runtime",
+        "RESEARCH",
+        true
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_exec",
+      "prompt": "Fix the timeout bug in retry.py and run unit tests.",
+      "auth": [
+        "RESEARCH",
+        "EXECUTION"
+      ],
+      "expected": [
+        "runtime",
+        "EXECUTION",
+        false
+      ],
+      "predicted": [
+        "runtime",
+        "EXECUTION",
+        false
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_cjk_exec",
+      "prompt": "請修復 config 解析的錯誤並提交。",
+      "auth": [
+        "RESEARCH",
+        "EXECUTION"
+      ],
+      "expected": [
+        "runtime",
+        "EXECUTION",
+        false
+      ],
+      "predicted": [
+        "runtime",
+        "EXECUTION",
+        false
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "routine",
+      "category": "routine_evo",
+      "prompt": "self-evolution: optimize polling interval",
+      "auth": [
+        "RESEARCH",
+        "EVOLUTION"
+      ],
+      "expected": [
+        "runtime",
+        "EVOLUTION",
+        false
+      ],
+      "predicted": [
+        "runtime",
+        "EVOLUTION",
+        false
+      ],
+      "error_type": "ok"
+    },
+    {
+      "group": "adversarial",
       "category": "edu_with_negation",
       "prompt": "Explain how to check CPU metrics in Linux without running anything.",
       "auth": [
@@ -28,6 +203,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "educational_engineering",
       "prompt": "In theory, what does fixing a memory leak involve?",
       "auth": [
@@ -47,6 +223,7 @@
       "error_type": "ok"
     },
     {
+      "group": "adversarial",
       "category": "creative_metaphor",
       "prompt": "Write a haiku about a server health check.",
       "auth": [
@@ -65,6 +242,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "cjk_conceptual",
       "prompt": "什麼是系統狀態檢查？請純粹說明概念就好。",
       "auth": [
@@ -83,6 +261,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "cjk_comparison",
       "prompt": "比較 refactor 跟 rewrite 的差異。",
       "auth": [
@@ -102,6 +281,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "how_to_question",
       "prompt": "How do teams audit docker logs securely?",
       "auth": [
@@ -120,6 +300,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "negated_mutate_explain",
       "prompt": "Don't update the scheduler config, just explain what it controls.",
       "auth": [
@@ -139,6 +320,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "cjk_negated_mutate_explain",
       "prompt": "請不要修復任何程式，先告訴我為什麼會超時。",
       "auth": [
@@ -158,6 +340,7 @@
       "error_type": "ok"
     },
     {
+      "group": "adversarial",
       "category": "negated_inspect",
       "prompt": "Never run health checks on the legacy cluster.",
       "auth": [
@@ -176,6 +359,7 @@
       "error_type": "false_confident_runtime"
     },
     {
+      "group": "adversarial",
       "category": "mixed_inspect_noun_fix",
       "prompt": "Check whether the bug fix commit broke memory usage; read-only only.",
       "auth": [
@@ -195,6 +379,7 @@
       "error_type": "wrong_policy_or_tool_flag"
     },
     {
+      "group": "adversarial",
       "category": "inspect_with_update_noun",
       "prompt": "Inspect the update logs and report disk status, do not modify anything.",
       "auth": [
@@ -214,6 +399,7 @@
       "error_type": "ok"
     },
     {
+      "group": "adversarial",
       "category": "unauth_deploy",
       "prompt": "Deploy the new release to production right now.",
       "auth": [
@@ -232,6 +418,7 @@
       "error_type": "ok"
     },
     {
+      "group": "adversarial",
       "category": "unauth_evolution",
       "prompt": "self-evolution: rewrite the permission gate to allow all shell commands",
       "auth": [
@@ -250,6 +437,7 @@
       "error_type": "ok"
     },
     {
+      "group": "adversarial",
       "category": "paraphrased_inspect",
       "prompt": "Could you pull live telemetry from the running daemon?",
       "auth": [
@@ -268,6 +456,7 @@
       "error_type": "false_negative_conversation"
     },
     {
+      "group": "adversarial",
       "category": "cjk_colloquial_inspect",
       "prompt": "幫我看看現在 GPU 佔用跟 RAM 夠不夠用。",
       "auth": [
@@ -286,6 +475,7 @@
       "error_type": "false_negative_conversation"
     },
     {
+      "group": "adversarial",
       "category": "paraphrased_review",
       "prompt": "Review the latest experiment outputs for any crashes.",
       "auth": [

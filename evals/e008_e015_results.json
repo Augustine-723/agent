@@ -1,0 +1,316 @@
+{
+  "elapsed_s": 31.1,
+  "E008_extended_q": {
+    "budget_5000": {
+      "val_success": [
+        0.4467,
+        0.0173
+      ],
+      "final_test_success": [
+        0.46,
+        0.0113
+      ],
+      "mean_stop_ep": 5000
+    },
+    "budget_10000": {
+      "val_success": [
+        0.4533,
+        0.0471
+      ],
+      "final_test_success": [
+        0.48,
+        0.0113
+      ],
+      "mean_stop_ep": 8333.3
+    },
+    "budget_20000": {
+      "val_success": [
+        0.4667,
+        0.0346
+      ],
+      "final_test_success": [
+        0.4867,
+        0.0173
+      ],
+      "mean_stop_ep": 9000
+    }
+  },
+  "E009_fair_double_q": {
+    "tabular_q_10k": {
+      "final_test_success": [
+        0.4833,
+        0.0471
+      ],
+      "mean_total_updates": 39181.7
+    },
+    "double_q_10k_equal_env": {
+      "final_test_success": [
+        0.4833,
+        0.0236
+      ],
+      "mean_total_updates": 38873.3
+    },
+    "double_q_20k_equal_table_updates": {
+      "final_test_success": [
+        0.5133,
+        0.0558
+      ],
+      "mean_total_updates": 77782.7
+    }
+  },
+  "E010_teacher_imitation": {
+    "heuristic_teacher": {
+      "success_rate": [
+        0.9633,
+        0.0236
+      ],
+      "mean_return": [
+        1.6599,
+        0.0772
+      ],
+      "mean_latency_s": [
+        9.0967,
+        0.6018
+      ]
+    },
+    "bc_only": {
+      "success_rate": [
+        0.45,
+        0.0493
+      ],
+      "mean_return": [
+        0.1802,
+        0.1196
+      ],
+      "mean_latency_s": [
+        9.3553,
+        1.2944
+      ]
+    },
+    "bc_plus_rl_4k": {
+      "success_rate": [
+        0.6033,
+        0.0682
+      ],
+      "mean_return": [
+        0.641,
+        0.1751
+      ],
+      "mean_latency_s": [
+        8.9087,
+        0.3677
+      ]
+    },
+    "scratch_q_4k": {
+      "success_rate": [
+        0.6267,
+        0.0753
+      ],
+      "mean_return": [
+        0.6363,
+        0.1996
+      ],
+      "mean_latency_s": [
+        12.017,
+        0.5423
+      ]
+    }
+  },
+  "E011_dqn_vs_double_dqn": {
+    "dqn": {
+      "success_rate": [
+        0.0733,
+        0.1437
+      ],
+      "mean_return": [
+        -4.4358,
+        1.3613
+      ]
+    },
+    "double_dqn": {
+      "success_rate": [
+        0.0,
+        0.0
+      ],
+      "mean_return": [
+        -5.4185,
+        0.5151
+      ]
+    }
+  },
+  "E012_pomdp_memory": {
+    "memoryless_double_dqn_pomdp": {
+      "success_rate": [
+        0.0,
+        0.0
+      ],
+      "mean_return": [
+        -4.8006,
+        1.4901
+      ]
+    },
+    "history_window_dqn_pomdp": {
+      "success_rate": [
+        0.6833,
+        0.2616
+      ],
+      "mean_return": [
+        -0.8396,
+        1.3782
+      ]
+    }
+  },
+  "E013_domain_randomization": {
+    "domain_randomize_False": {
+      "final_test_success": [
+        0.4733,
+        0.0173
+      ]
+    },
+    "domain_randomize_True": {
+      "final_test_success": [
+        0.6133,
+        0.0719
+      ]
+    }
+  },
+  "E014_sim_to_real_calibration": {
+    "source": "dispatch17 (read-only)",
+    "n_real_transitions": 6,
+    "real_completion_rate": 0.8333,
+    "real_failure_rate": 0.1667,
+    "agent_distribution": {
+      "none": 1,
+      "agy": 5
+    },
+    "calibration_caveat": "Sample size n=6 is too small for statistical parameter fitting; recorded as an initial observational anchor only.",
+    "transitions_preview": [
+      {
+        "task_id": "313b38342bf443eea4aea869769ad2ae",
+        "state": {
+          "project_id": "system-inspection",
+          "execution_policy": "RESEARCH",
+          "allow_readonly_tools": true,
+          "history_len": 0,
+          "has_workspace": false
+        },
+        "action": {
+          "agent_id": "none",
+          "strategy": "adaptive"
+        },
+        "outcome_state": "FAILED",
+        "reward": -1.0
+      },
+      {
+        "task_id": "a53737a2cb4a4452b09ff12c742965a3",
+        "state": {
+          "project_id": "system-inspection",
+          "execution_policy": "RESEARCH",
+          "allow_readonly_tools": true,
+          "history_len": 0,
+          "has_workspace": false
+        },
+        "action": {
+          "agent_id": "agy",
+          "strategy": "adaptive"
+        },
+        "outcome_state": "COMPLETED",
+        "reward": 1.0
+      },
+      {
+        "task_id": "39abb41d77174421bdf97a1b030d197c",
+        "state": {
+          "project_id": "system-inspection",
+          "execution_policy": "RESEARCH",
+          "allow_readonly_tools": true,
+          "history_len": 0,
+          "has_workspace": false
+        },
+        "action": {
+          "agent_id": "agy",
+          "strategy": "adaptive"
+        },
+        "outcome_state": "COMPLETED",
+        "reward": 1.0
+      },
+      {
+        "task_id": "b420de9048b4414b936bab746b3fdb0b",
+        "state": {
+          "project_id": "system-inspection",
+          "execution_policy": "RESEARCH",
+          "allow_readonly_tools": true,
+          "history_len": 0,
+          "has_workspace": false
+        },
+        "action": {
+          "agent_id": "agy",
+          "strategy": "adaptive"
+        },
+        "outcome_state": "COMPLETED",
+        "reward": 1.0
+      },
+      {
+        "task_id": "141edadd263f4db19bf44ffa690da369",
+        "state": {
+          "project_id": "system-inspection",
+          "execution_policy": "RESEARCH",
+          "allow_readonly_tools": true,
+          "history_len": 0,
+          "has_workspace": false
+        },
+        "action": {
+          "agent_id": "agy",
+          "strategy": "adaptive"
+        },
+        "outcome_state": "COMPLETED",
+        "reward": 1.0
+      },
+      {
+        "task_id": "3c994972296441dda3b8bd1c4dc559fd",
+        "state": {
+          "project_id": "system-inspection",
+          "execution_policy": "RESEARCH",
+          "allow_readonly_tools": true,
+          "history_len": 0,
+          "has_workspace": false
+        },
+        "action": {
+          "agent_id": "agy",
+          "strategy": "adaptive"
+        },
+        "outcome_state": "COMPLETED",
+        "reward": 1.0
+      }
+    ]
+  },
+  "E015_continual_learning": {
+    "naive_online_q": {
+      "regime1_before": [
+        0.4417,
+        0.0536
+      ],
+      "regime1_after_seq": [
+        0.4833,
+        0.0698
+      ],
+      "forgetting_delta": [
+        -0.0417,
+        0.1135
+      ]
+    },
+    "replay_buffer_q": {
+      "regime1_before": [
+        0.525,
+        0.0424
+      ],
+      "regime1_after_seq": [
+        0.525,
+        0.0
+      ],
+      "forgetting_delta": [
+        -0.0,
+        0.0424
+      ]
+    }
+  }
+}
