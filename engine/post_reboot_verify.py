@@ -34,18 +34,45 @@ def check_units():
     return out
 
 
-def check_runtime_http(base_url="http://127.0.0.1:18747"):
-    req = urllib.request.Request(
-        f"{base_url}/runtime19",
-        data=json.dumps({"action": "workspace", "project_id": "system-inspection"}).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Origin": base_url},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status == 200
-    except Exception:
-        return False
+def check_runtime_http(base_url="http://127.0.0.1:18747", *, max_wait_s=60.0, interval_s=2.0, req_timeout_s=15.0):
+    """Bounded readiness polling loop capturing exact HTTP status, attempts, latency, and last error."""
+    deadline = time.monotonic() + float(max_wait_s)
+    attempts = 0
+    last_error = None
+    last_code = None
+    t0 = time.monotonic()
+    while True:
+        attempts += 1
+        req = urllib.request.Request(
+            f"{base_url}/runtime19",
+            data=json.dumps({"action": "workspace", "project_id": "system-inspection"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": base_url},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=req_timeout_s) as resp:
+                last_code = resp.status
+                body = json.loads(resp.read().decode("utf-8"))
+                if resp.status == 200 and "answer" in body:
+                    return {
+                        "ok": True,
+                        "http_code": resp.status,
+                        "attempts": attempts,
+                        "elapsed_s": round(time.monotonic() - t0, 3),
+                        "last_error": None,
+                    }
+                last_error = f"unexpected_body_keys:{sorted(body.keys())}"
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+        if time.monotonic() >= deadline:
+            return {
+                "ok": False,
+                "http_code": last_code,
+                "attempts": attempts,
+                "elapsed_s": round(time.monotonic() - t0, 3),
+                "last_error": last_error,
+            }
+        time.sleep(interval_s)
 
 
 def check_sqlite_integrity():
@@ -67,10 +94,9 @@ def check_sqlite_integrity():
 
 
 def main():
-    # Give network & user services a short settle window after boot
-    time.sleep(20)
     units = check_units()
-    http_ok = check_runtime_http()
+    http_res = check_runtime_http()
+    http_ok = bool(http_res["ok"])
     db_ok = check_sqlite_integrity()
     snap = hm.collect_snapshot()
     assess = hm.assess_health(snap)
@@ -86,6 +112,7 @@ def main():
         "overall_ok": overall,
         "units": units,
         "runtime_http_18747": http_ok,
+        "runtime_http_detail": http_res,
         "sqlite_integrity": db_ok,
         "reboot_required_cleared": reboot_cleared,
         "gpu_healthy": gpu_ok,
