@@ -49,7 +49,36 @@ _ACTIVITY_QUERY_RE = re.compile(
     re.I,
 )
 _OPEN_RI_RE = re.compile(r"^###\s+(RI-\d+)\s*[—–-]\s*(.+)$")
-_CAPABILITY_RE = re.compile(r"^(feat|fix)(?:\([^)]+\))?:\s*(.+)$", re.I)
+_TEST_PASS_RE = re.compile(
+    r"(?:Ran\s+([1-9]\d*)\s+tests?[\s\S]{0,120}?\bOK\b|\b([1-9]\d*)\s+passed,\s*0\s+failed\b)",
+    re.I,
+)
+_USER_VISIBLE_VERIFIED_RE = re.compile(r"USER_VISIBLE_VERIFIED\s*:\s*true", re.I)
+
+
+def _classify_session_evidence(session):
+    """Classify a session strictly from task-specific acceptance evidence.
+
+    Never uses exit_code, organization.mode, or commit prefixes as proof.
+    Returns (tested: bool, indep_verified: bool, user_visible: bool).
+    """
+    txt = ""
+    rf = session.get("receipt_file")
+    if rf:
+        p = Path(rf)
+        if p.is_file():
+            try:
+                txt = p.read_text(encoding="utf-8", errors="ignore")[:32768]
+            except Exception:
+                txt = ""
+    tested = bool(_TEST_PASS_RE.search(txt))
+    pr = session.get("peer_review") or {}
+    indep_verified = bool(
+        isinstance(pr, dict)
+        and (pr.get("agreed") is True or str(pr.get("verdict") or "").upper() in ("APPROVED", "PASS", "VERIFIED"))
+    )
+    user_visible = bool(_USER_VISIBLE_VERIFIED_RE.search(txt))
+    return tested, indep_verified, user_visible
 
 
 def load_config(path=DEFAULT_CONFIG_FILE):
@@ -160,16 +189,6 @@ def _collect_dispatch17_snapshot(studio_db: Path):
         return None
 
 
-def _extract_capabilities(commits):
-    """Derive capability improvements deterministically from feat/fix commits."""
-    caps = []
-    for c in commits:
-        m = _CAPABILITY_RE.match(c["subject"])
-        if m:
-            caps.append(f"{m.group(1).lower()}: {m.group(2)[:72]}")
-    return caps[:4]
-
-
 def collect_activity(
     window="24h",
     *,
@@ -186,10 +205,17 @@ def collect_activity(
 
     sessions = [s for s in st.get("sessions", []) if float(s.get("started_at") or 0) >= start_ts]
     completed_sessions = [s for s in sessions if s.get("outcome") in ("COMPLETED", "COMPLETED_PEER_AGREED")]
-    verified_sessions = [
-        s for s in sessions
-        if s.get("outcome") == "COMPLETED" and (s.get("organization") or {}).get("mode") == "deterministic"
-    ]
+    tested_sessions = []
+    indep_verified_sessions = []
+    user_visible_sessions = []
+    for s in sessions:
+        tested, indep, user_vis = _classify_session_evidence(s)
+        if tested:
+            tested_sessions.append(s)
+        if indep:
+            indep_verified_sessions.append(s)
+        if user_vis:
+            user_visible_sessions.append(s)
     failed_or_blocked = [
         s for s in sessions
         if s.get("outcome") in ("FAILED", "BLOCKED_TOOL_ACCESS", "BLOCKED_UNAUTHORIZED_COMMAND")
@@ -241,7 +267,6 @@ def collect_activity(
 
     dispatch17 = _collect_dispatch17_snapshot(sd / "studio.sqlite")
     commits = _collect_commits(repos, start_ts)
-    capabilities = _extract_capabilities(commits)
     open_issues = _collect_open_research_issues(Path(research_issues_path) if research_issues_path else None)
 
     snap = hm.collect_snapshot() if include_live_host else None
@@ -269,7 +294,10 @@ def collect_activity(
         "paused": bool(st.get("paused", False)),
         "sessions_total": len(sessions),
         "completed_sessions": len(completed_sessions),
-        "objectively_verified": len(verified_sessions),
+        "implemented_changes": len(commits),
+        "tested_capabilities": len(tested_sessions),
+        "objectively_verified": len(indep_verified_sessions),
+        "user_visible_improvements": len(user_visible_sessions),
         "receipts_recorded": receipt_count,
         "memory_recalled": memory_recalled,
         "failed_or_blocked": len(failed_or_blocked),
@@ -284,7 +312,6 @@ def collect_activity(
         "dispatch17_snapshot": dispatch17,
         "unique_commits": len(commits),
         "recent_commits": commits[:6],
-        "capabilities_improved": capabilities,
         "new_lessons": lessons_count,
         "open_research_issues": open_issues[:5],
         "pending_objectives": pending[:5],
@@ -322,8 +349,21 @@ def _truncate_discord(text, limit=1900):
     return text[: limit - 24].rstrip() + "\n…（內容過長已截斷）"
 
 
+def _save_full_report_artifact(ev_key, full_text, *, state_dir=DEFAULT_HOME):
+    reports_dir = Path(state_dir) / "activity_reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", str(ev_key or "report"))[:80]
+    out = reports_dir / f"{safe}.md"
+    out.write_text(full_text, encoding="utf-8")
+    try:
+        out.chmod(0o600)
+    except Exception:
+        pass
+    return out
+
+
 def format_report(data, *, zh=True):
-    """Render concise, hierarchical Markdown report covering all required sections."""
+    """Render concise, hierarchical Markdown report with 4-tier evidence separation."""
     hr_txt = _fmt_host_resources(data.get("host_resources"), zh=zh)
     org_str = ", ".join(
         f"{m}×{n}" + (f"({data['org_reasons'][m]})" if data.get("org_reasons", {}).get(m) else "")
@@ -334,7 +374,7 @@ def format_report(data, *, zh=True):
         lines = [
             f"📊 **DuoAI 活動報告 — {data['label_zh']}**",
             f"• 狀態：{'已暫停' if data['paused'] else '運行中'}｜主機健康：`{data['host_urgency']}`",
-            f"• 已驗證成果與產出：回合 **{data['sessions_total']}** 次（完成 {data['completed_sessions']}，**客觀驗證 {data['objectively_verified']}**，執行收據 {data.get('receipts_recorded', 0)} 份）｜不重複提交 **{data['unique_commits']}** 筆",
+            f"• 證據分層：實作變更 **{data['implemented_changes']}** 筆提交｜已測試 **{data['tested_capabilities']}**/{data['sessions_total']} 回合｜**獨立驗證 {data['objectively_verified']}**｜使用者可見改善 **{data['user_visible_improvements']}**（完成回合 {data['completed_sessions']}，執行收據 {data.get('receipts_recorded', 0)}）",
         ]
         if org_str or data.get("replans_count"):
             lines.append(f"• 自主決策與理由：{org_str or '無'}｜自動重規劃 {data.get('replans_count', 0)} 次")
@@ -352,12 +392,8 @@ def format_report(data, *, zh=True):
         if data.get("dispatch17_snapshot"):
             d17 = ", ".join(f"{k}:{v}" for k, v in sorted(data["dispatch17_snapshot"].items()))
             lines.append(f"  - Runtime 任務快照（`dispatch17`，不與回合重複計算）：{d17}")
-        if data.get("capabilities_improved"):
-            lines.append("• 能力實質改善：")
-            for cap in data["capabilities_improved"][:3]:
-                lines.append(f"  - {cap}")
-        elif data.get("recent_commits"):
-            lines.append("• 近期重點提交：")
+        if data.get("recent_commits"):
+            lines.append("• 近期實作提交（不代表已獨立驗證）：")
             for c in data["recent_commits"][:3]:
                 lines.append(f"  - `{c['sha']}` {c['subject']}")
         next_objs = data.get("pending_objectives") or data.get("active_shared_objectives") or []
@@ -369,12 +405,12 @@ def format_report(data, *, zh=True):
                 lines.append(f"  - 目標阻擋或待審：`{b}`")
             for r in data["host_reasons"]:
                 lines.append(f"  - 主機：{r}")
-        return _truncate_discord("\n".join(lines))
+        return "\n".join(lines)
 
     lines = [
         f"📊 **DuoAI Activity Report — {data['label_en']}**",
         f"• Status: {'Paused' if data['paused'] else 'Running'} | Host health: `{data['host_urgency']}`",
-        f"• Verified outcomes & output: **{data['sessions_total']}** sessions (completed {data['completed_sessions']}, **objectively verified {data['objectively_verified']}**, receipts {data.get('receipts_recorded', 0)}) | unique commits **{data['unique_commits']}**",
+        f"• Evidence tiers: implemented **{data['implemented_changes']}** commits | tested **{data['tested_capabilities']}**/{data['sessions_total']} sessions | **independently verified {data['objectively_verified']}** | user-visible **{data['user_visible_improvements']}** (completed {data['completed_sessions']}, receipts {data.get('receipts_recorded', 0)})",
     ]
     if org_str or data.get("replans_count"):
         lines.append(f"• Autonomous decisions: {org_str or 'none'} | replans {data.get('replans_count', 0)}")
@@ -392,12 +428,8 @@ def format_report(data, *, zh=True):
     if data.get("dispatch17_snapshot"):
         d17 = ", ".join(f"{k}:{v}" for k, v in sorted(data["dispatch17_snapshot"].items()))
         lines.append(f"  - Runtime task snapshot (`dispatch17`, not double-counted): {d17}")
-    if data.get("capabilities_improved"):
-        lines.append("• Capabilities improved:")
-        for cap in data["capabilities_improved"][:3]:
-            lines.append(f"  - {cap}")
-    elif data.get("recent_commits"):
-        lines.append("• Recent commits:")
+    if data.get("recent_commits"):
+        lines.append("• Recent implemented commits (not yet independently verified):")
         for c in data["recent_commits"][:3]:
             lines.append(f"  - `{c['sha']}` {c['subject']}")
     next_objs = data.get("pending_objectives") or data.get("active_shared_objectives") or []
@@ -409,7 +441,7 @@ def format_report(data, *, zh=True):
             lines.append(f"  - Objective blocked/review: `{b}`")
         for r in data["host_reasons"]:
             lines.append(f"  - Host: {r}")
-    return _truncate_discord("\n".join(lines))
+    return "\n".join(lines)
 
 
 def main():
@@ -424,22 +456,23 @@ def main():
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
         return
-    text = format_report(data, zh=not args.en)
-    print(text)
+    full_text = format_report(data, zh=not args.en)
+    print(full_text)
     if args.send_discord:
         suffix = f"-{args.event_suffix}" if args.event_suffix else ""
         ev_key = f"digest-{args.window}-{datetime.date.today().isoformat()}{suffix}"
-        subprocess.run(
-            [
-                "/home/augustine/midnight-luna/.venv/bin/python",
-                str(Path(__file__).resolve().parent / "discord_notify.py"),
-                "--level", "milestone",
-                "--event-key", ev_key,
-                "--summary", text,
-            ],
-            cwd=str(Path(__file__).resolve().parent),
-            timeout=40,
-        )
+        cmd = [
+            "/home/augustine/midnight-luna/.venv/bin/python",
+            str(Path(__file__).resolve().parent / "discord_notify.py"),
+            "--level", "milestone",
+            "--event-key", ev_key,
+        ]
+        if len(full_text) > 1900:
+            artifact = _save_full_report_artifact(ev_key, full_text)
+            cmd.extend(["--summary", _truncate_discord(full_text), "--artifact", str(artifact)])
+        else:
+            cmd.extend(["--summary", full_text])
+        subprocess.run(cmd, cwd=str(Path(__file__).resolve().parent), timeout=40)
 
 
 if __name__ == "__main__":

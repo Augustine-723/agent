@@ -17,25 +17,31 @@ class TestActivityReport(unittest.TestCase):
         self.assertEqual(ar.detect_window("What did Duo do this week?"), "week")
         self.assertEqual(ar.detect_window("過去 24 小時完成了什麼"), "24h")
 
-    def test_distinguishes_completed_from_objectively_verified(self):
+    def test_evidence_tiers_never_trust_mode_or_exit_code(self):
         now = time.time()
         with tempfile.TemporaryDirectory() as td:
             sd = Path(td)
+            r_tested = sd / "r_tested.md"
+            r_tested.write_text("Ran 5 tests in 0.01s\n\nOK\n", encoding="utf-8")
             state = {
                 "paused": False,
                 "sessions": [
                     {
                         "started_at": now - 100,
                         "outcome": "COMPLETED",
+                        "exit_code": 0,
                         "agent": "agy",
                         "duration_s": 12.0,
                         "organization": {"mode": "single", "reason": "single_agent_sufficient"},
-                        "receipt_file": "/tmp/r1.md",
+                        "receipt_file": str(r_tested),
                         "memory_recalled": True,
+                        "peer_review": {"agreed": True, "verdict": "APPROVED"},
                     },
                     {
+                        # deterministic mode + exit_code=0 WITHOUT acceptance evidence must NOT count as verified
                         "started_at": now - 50,
                         "outcome": "COMPLETED",
+                        "exit_code": 0,
                         "agent": "deterministic",
                         "duration_s": 1.0,
                         "organization": {"mode": "deterministic", "reason": "allowlisted_check"},
@@ -63,7 +69,9 @@ class TestActivityReport(unittest.TestCase):
             )
             self.assertEqual(data["sessions_total"], 2)
             self.assertEqual(data["completed_sessions"], 2)
+            self.assertEqual(data["tested_capabilities"], 1)
             self.assertEqual(data["objectively_verified"], 1)
+            self.assertEqual(data["user_visible_improvements"], 0)
             self.assertEqual(data["receipts_recorded"], 1)
             self.assertEqual(data["memory_recalled"], 1)
             self.assertEqual(data["replans_count"], 1)
@@ -71,7 +79,9 @@ class TestActivityReport(unittest.TestCase):
             self.assertEqual(data["open_research_issues"][0]["id"], "RI-004")
 
             txt = ar.format_report(data, zh=True)
-            self.assertIn("完成 2，**客觀驗證 1**", txt)
+            self.assertIn("已測試 **1**/2", txt)
+            self.assertIn("獨立驗證 1", txt)
+            self.assertIn("使用者可見改善 **0**", txt)
             self.assertIn("自主決策與理由", txt)
             self.assertIn("dispatch17", txt)
             self.assertIn("obj-next", txt)
@@ -85,6 +95,12 @@ class TestActivityReport(unittest.TestCase):
             self.assertEqual(loaded["daily_time"], "21:30")
             self.assertFalse(loaded["weekly_enabled"])
             self.assertEqual(loaded["timezone"], "Asia/Taipei")
+
+    def test_full_report_artifact_saved(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = ar._save_full_report_artifact("digest-test/1", "full content", state_dir=td)
+            self.assertTrue(out.is_file())
+            self.assertEqual(out.read_text(encoding="utf-8"), "full content")
 
 
 if __name__ == "__main__":
