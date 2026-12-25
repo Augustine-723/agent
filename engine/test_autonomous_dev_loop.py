@@ -2,10 +2,12 @@
 import fcntl
 import json
 import pathlib
+import sqlite3
 import tempfile
 import unittest
 
 import autonomous_dev_loop as adl
+import experience_memory_bridge as emb
 
 
 class TestAutonomousDevLoop(unittest.TestCase):
@@ -124,6 +126,143 @@ class TestAutonomousDevLoop(unittest.TestCase):
             self.assertEqual(r["receipt"]["outcome"], "BLOCKED_TOOL_ACCESS")
             bl = json.loads((p/"b.json").read_text())
             self.assertEqual(bl["objectives"][0]["status"], "blocked")
+
+    def _make_memory_db(self):
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        con.execute(
+            """CREATE TABLE dispatch17 (
+                task_id TEXT PRIMARY KEY,
+                project_id TEXT,
+                state TEXT,
+                agent_id TEXT,
+                exit_code INTEGER,
+                attempts INTEGER,
+                reason TEXT,
+                context TEXT,
+                result TEXT
+            )"""
+        )
+        con.execute(
+            "INSERT INTO dispatch17 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "t-alpha-1",
+                "proj-alpha",
+                "COMPLETED",
+                "agy",
+                0,
+                1,
+                "",
+                json.dumps({"execution_policy": "RESEARCH"}),
+                json.dumps({}),
+            ),
+        )
+        con.execute(
+            "INSERT INTO dispatch17 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "t-beta-1",
+                "proj-beta",
+                "FAILED",
+                "codex",
+                1,
+                2,
+                "timeout waiting for host",
+                json.dumps({"execution_policy": "EXECUTION"}),
+                json.dumps({}),
+            ),
+        )
+        emb.ingest_from_dispatch(con, now=100)
+        return con
+
+    def test_replan_prompt_omitted_memory_preserves_behavior(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            baseline = adl._build_replan_prompt(p, {"objectives": []}, p / "r")
+            with_none_db = adl._build_replan_prompt(p, {"objectives": []}, p / "r", memory_db=None, project_id="proj-alpha")
+            with_none_proj = adl._build_replan_prompt(p, {"objectives": []}, p / "r", memory_db=self._make_memory_db(), project_id=None)
+            self.assertEqual(baseline, with_none_db)
+            self.assertEqual(baseline, with_none_proj)
+            self.assertNotIn("Prior verified lessons", baseline)
+
+    def test_replan_prompt_injects_matching_project_lessons_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            db = self._make_memory_db()
+            seen_prompts = []
+
+            def fake_run(agent, prompt, root, timeout_s):
+                seen_prompts.append(prompt)
+                return 0, json.dumps({"has_work": False, "rationale": "done"}), ""
+
+            res = adl.tick(
+                repo_root=p,
+                state_path=p / "s.json",
+                backlog_path=p / "b.json",
+                lock_path=p / "l.lock",
+                receipts_dir=p / "r",
+                agent_runner=fake_run,
+                check_git=False,
+                memory_db=db,
+                project_id="proj-alpha",
+            )
+            self.assertEqual(res["status"], "dormant_no_meaningful_work")
+            self.assertEqual(len(seen_prompts), 1)
+            self.assertIn("Prior verified lessons (project-scoped):", seen_prompts[0])
+            self.assertIn("agent=agy succeeded", seen_prompts[0])
+            self.assertNotIn("agent=codex", seen_prompts[0])
+            self.assertNotIn("timeout waiting for host", seen_prompts[0])
+
+    def test_replan_prompt_non_matching_project_injects_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            db = self._make_memory_db()
+            baseline = adl._build_replan_prompt(p, {"objectives": []}, p / "r")
+            other = adl._build_replan_prompt(p, {"objectives": []}, p / "r", memory_db=db, project_id="proj-unknown")
+            self.assertEqual(baseline, other)
+            self.assertNotIn("Prior verified lessons", other)
+
+            # Error path also defaults cleanly to empty string / unchanged prompt
+            broken = adl._build_replan_prompt(p, {"objectives": []}, p / "r", memory_db=object(), project_id="proj-alpha")
+            self.assertEqual(baseline, broken)
+
+    def test_org_drives_peer_review_failover_and_persistent_memory_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            mem_db = p / "mem.sqlite"
+            calls = []
+
+            def fake_run(agent, prompt, root, timeout_s):
+                calls.append((agent, prompt))
+                if "Independently critique" in prompt:
+                    return 0, json.dumps({"agrees": False, "disagreement": "Missing edge case", "summary": "Add boundary check."}), ""
+                if agent == "codex":
+                    return 0, "I couldn't read the files: the sandbox blocked the repository command.", ""
+                return 0, "Real analysis output.", ""
+
+            (p / "b.json").write_text(json.dumps({"objectives": [
+                {"id": "obj-pr", "status": "pending", "agent": "agy", "risk": "medium", "prompt": "Analyze security boundary."},
+                {"id": "obj-fo", "status": "pending", "agent": "codex", "risk": "low", "prompt": "Inspect docs safely."},
+            ]}))
+            r1 = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=fake_run,
+                notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy", "codex"],
+            )
+            self.assertEqual(r1["status"], "completed")
+            self.assertEqual(r1["receipt"]["organization"]["mode"], "peer_review")
+            self.assertEqual(len(r1["receipt"]["leases"]), 2)
+            self.assertEqual(r1["receipt"]["peer_review"]["verdict"]["agrees"], False)
+            self.assertFalse(r1["receipt"]["memory_recalled"])
+
+            r2 = adl.tick(
+                repo_root=p, state_path=p / "s.json", backlog_path=p / "b.json", lock_path=p / "l.lock",
+                receipts_dir=p / "r", memory_db_path=mem_db, agent_runner=fake_run,
+                notify_fn=lambda *a: {"ok": True}, check_git=False, available_providers=["agy", "codex"],
+            )
+            self.assertEqual(r2["status"], "completed")
+            self.assertTrue(r2["receipt"]["memory_recalled"])
+            self.assertEqual(r2["receipt"]["failover"]["to"], "agy")
+            self.assertIn("Prior verified lessons", calls[-1][1])
 
 
 if __name__ == "__main__":

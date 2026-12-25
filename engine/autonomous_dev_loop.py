@@ -17,10 +17,15 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
 import uuid
+
+import adaptive_swarm as sw
+import experience_memory_bridge as emb
+import runtime19
 
 DEFAULT_ROOT = Path("/home/augustine/DuoAI-semantic-core")
 DEFAULT_STATE_DIR = Path.home() / ".duo-research"
@@ -28,6 +33,8 @@ DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
 DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
 DEFAULT_BACKLOG = DEFAULT_STATE_DIR / "autodev_backlog.json"
 DEFAULT_RECEIPTS = DEFAULT_STATE_DIR / "autodev_receipts"
+DEFAULT_MEMORY_DB = DEFAULT_STATE_DIR / "autodev_memory.sqlite"
+DEFAULT_PROJECT_ID = "duo-autodev"
 MAX_REPLANS_PER_DAY = 8
 _UNSAFE_OBJ_MARKERS = (
     "deploy to production",
@@ -185,7 +192,21 @@ def _is_safe_generated_objective(obj: dict, existing_ids: set):
     return True, "ok"
 
 
-def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path):
+def _load_planning_context(memory_db, project_id, *, limit=5, max_chars=600):
+    """Opt-in helper wrapping experience_memory_bridge.build_planning_context() safely.
+
+    Returns an empty string when memory_db/project_id are omitted or on any error.
+    """
+    if memory_db is None or not str(project_id or "").strip():
+        return ""
+    try:
+        import experience_memory_bridge as emb
+        return str(emb.build_planning_context(memory_db, project_id, limit=limit, max_chars=max_chars) or "").strip()
+    except Exception:
+        return ""
+
+
+def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, memory_db=None, project_id=None):
     done = [f"- {o.get('id')} ({o.get('status')})" for o in backlog.get("objectives", [])[-12:]]
     latest_receipt = ""
     if backlog.get("objectives"):
@@ -197,6 +218,8 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path):
     st_p = repo_root / "PRODUCT_STATE.md"
     if st_p.is_file():
         spec_excerpt = st_p.read_text(encoding="utf-8")[:1400]
+    memory_ctx = _load_planning_context(memory_db, project_id)
+    memory_section = f"\n{memory_ctx}\n" if memory_ctx else ""
     return (
         "You are DuoAI's goal-driven replanner on isolated branch feat/semantic-decision-core.\n"
         "Production release/duo-autonomy-rc1 @ 22685a4 is FROZEN. Do NOT propose deploys, restarts, DB mutations, or secret access.\n"
@@ -207,10 +230,21 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path):
         f"PRODUCT_STATE:\n{spec_excerpt}\n\n"
         f"COMPLETED/EXISTING OBJECTIVES:\n" + ("\n".join(done) or "(none)") + "\n\n"
         f"LATEST RECEIPT:\n{latest_receipt}\n"
+        f"{memory_section}"
     )
 
 
-def _try_replan(repo_root: Path, backlog: dict, state: dict, receipts_dir: Path, agent_runner, max_replans_per_day=MAX_REPLANS_PER_DAY):
+def _try_replan(
+    repo_root: Path,
+    backlog: dict,
+    state: dict,
+    receipts_dir: Path,
+    agent_runner,
+    max_replans_per_day=MAX_REPLANS_PER_DAY,
+    *,
+    memory_db=None,
+    project_id=None,
+):
     today = datetime.date.today().isoformat()
     replans = state.setdefault("replans", [])
     today_count = sum(1 for r in replans if r.get("day") == today)
@@ -221,7 +255,7 @@ def _try_replan(repo_root: Path, backlog: dict, state: dict, receipts_dir: Path,
     if state.get("last_no_work_fp") == fp:
         return None, "dormant_no_new_signal"
 
-    prompt = _build_replan_prompt(repo_root, backlog, receipts_dir)
+    prompt = _build_replan_prompt(repo_root, backlog, receipts_dir, memory_db=memory_db, project_id=project_id)
     rc, out, err = agent_runner("agy", prompt, repo_root, 90)
     if rc != 0 or _is_tool_blocked(out, err):
         replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "replan_failed", "rc": rc})
@@ -259,6 +293,93 @@ def _try_replan(repo_root: Path, backlog: dict, state: dict, receipts_dir: Path,
     return new_obj, "replanned"
 
 
+def _open_memory_db(db_path: Path):
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(db_path), timeout=10.0)
+    con.row_factory = sqlite3.Row
+    emb.init_schema(con)
+    return con
+
+
+def _parse_semantic_review(text: str):
+    """Parse structured peer-review verdict so semantic disagreement is distinct from wording diffs."""
+    parsed = _extract_json_obj(text)
+    if parsed and "agrees" in parsed:
+        return {
+            "agrees": bool(parsed.get("agrees")),
+            "disagreement": str(parsed.get("disagreement") or "")[:300],
+            "summary": str(parsed.get("summary") or "")[:400],
+        }
+    return {"agrees": None, "disagreement": "", "summary": str(text or "")[:400]}
+
+
+def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, available_providers):
+    """Execute an objective according to the organization chosen by adaptive_swarm.choose_organization()."""
+    org = sw.choose_organization(
+        deterministic_capable=bool(obj.get("deterministic_capable", False)),
+        complexity=int(obj.get("complexity", 2)),
+        risk=str(obj.get("risk", "low")),
+        ambiguous=bool(obj.get("ambiguous", False)),
+        disputed=bool(obj.get("disputed", False)),
+        multi_domain=bool(obj.get("multi_domain", False)),
+        available_providers=len(available_providers),
+    )
+    primary = obj.get("agent") or (available_providers[0] if available_providers else "agy")
+    alt_providers = [p for p in ("agy", "codex") if p != primary and p in available_providers]
+    timeout_s = int(obj.get("timeout_s", 120))
+    mode = org["mode"]
+    trace = {"organization": org, "leases": [], "failover": None, "peer_review": None}
+
+    if mode == "waiting_for_providers":
+        return 75, "", "no_model_providers_available", "WAITING_FOR_PROVIDERS", trace
+
+    l_primary = lease_store.spawn(role="executor", provider=primary)
+    trace["leases"].append(l_primary.agent_id)
+    try:
+        rc, out, err = agent_runner(primary, prompt, repo_root, timeout_s)
+        blocked = _is_tool_blocked(out, err)
+        if (blocked or rc != 0) and alt_providers:
+            fallback = alt_providers[0]
+            l_fb = lease_store.spawn(role="failover_executor", provider=fallback, parent_id=l_primary.agent_id)
+            trace["leases"].append(l_fb.agent_id)
+            trace["failover"] = {"from": primary, "to": fallback, "reason": "tool_blocked" if blocked else f"rc_{rc}"}
+            try:
+                rc, out, err = agent_runner(fallback, prompt, repo_root, timeout_s)
+                blocked = _is_tool_blocked(out, err)
+                primary = fallback
+            finally:
+                lease_store.retire(l_fb.agent_id)
+
+        if blocked:
+            return rc, out, err, "BLOCKED_TOOL_ACCESS", trace
+        if rc != 0 or not out:
+            return rc, out, err, "FAILED", trace
+
+        if mode in ("peer_review", "delegation", "swarm") and alt_providers:
+            reviewer = alt_providers[0]
+            l_rev = lease_store.spawn(role="independent_reviewer", provider=reviewer, parent_id=l_primary.agent_id)
+            trace["leases"].append(l_rev.agent_id)
+            try:
+                rev_prompt = (
+                    f"Independently critique this {primary} output for objective '{obj.get('id')}':\n"
+                    f"{out[:1600]}\n\n"
+                    "Return ONLY valid JSON: "
+                    '{"agrees": true|false, "disagreement": "concrete disagreement if any", "summary": "1-2 sentence critique"}'
+                )
+                r_rc, r_out, r_err = agent_runner(reviewer, rev_prompt, repo_root, min(90, timeout_s))
+                if r_rc == 0 and not _is_tool_blocked(r_out, r_err):
+                    verdict = _parse_semantic_review(r_out)
+                    trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": verdict, "raw_tail": r_out[:500]}
+                else:
+                    trace["peer_review"] = {"provider": reviewer, "rc": r_rc, "verdict": None, "error": "reviewer_unavailable"}
+            finally:
+                lease_store.retire(l_rev.agent_id)
+
+        return rc, out, err, "COMPLETED", trace
+    finally:
+        lease_store.retire(l_primary.agent_id)
+
+
 def tick(
     *,
     repo_root: Path = DEFAULT_ROOT,
@@ -266,11 +387,15 @@ def tick(
     backlog_path: Path = DEFAULT_BACKLOG,
     lock_path: Path = DEFAULT_LOCK,
     receipts_dir: Path = DEFAULT_RECEIPTS,
+    memory_db_path: Path = DEFAULT_MEMORY_DB,
     agent_runner=_run_agent,
     notify_fn=_notify_discord,
     check_git=True,
     enable_replan=True,
     max_replans_per_day=MAX_REPLANS_PER_DAY,
+    memory_db=None,
+    project_id=None,
+    available_providers=None,
 ):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
@@ -299,7 +424,14 @@ def tick(
             if not enable_replan:
                 return {"status": "dormant_no_pending_work", "llm_invoked": False}
             new_obj, rep_status = _try_replan(
-                repo_root, backlog, state, receipts_dir, agent_runner, max_replans_per_day=max_replans_per_day
+                repo_root,
+                backlog,
+                state,
+                receipts_dir,
+                agent_runner,
+                max_replans_per_day=max_replans_per_day,
+                memory_db=memory_db,
+                project_id=project_id,
             )
             _write_json(backlog_path, backlog)
             _write_json(state_path, state)
@@ -312,30 +444,50 @@ def tick(
         obj_id = obj["id"]
         agent = obj.get("agent", "agy")
         prompt = obj["prompt"]
-        # Inject previous receipt artifact if referenced for cross-session continuity
         if obj.get("depends_on"):
             dep_path = receipts_dir / f"{obj['depends_on']}.md"
             if dep_path.is_file():
                 prior_txt = dep_path.read_text(encoding="utf-8")[:1800]
                 prompt = f"Prior session receipt ({obj['depends_on']}):\n{prior_txt}\n\nTask:\n{prompt}"
 
+        proj_key = project_id or DEFAULT_PROJECT_ID
+        own_mem_db = memory_db is None
+        mem_con = _open_memory_db(memory_db_path) if own_mem_db else memory_db
+        prior_lessons = emb.build_planning_context(mem_con, proj_key, limit=4, max_chars=500)
+        if prior_lessons:
+            prompt = f"{prior_lessons}\n\n{prompt}"
+
+        if available_providers is None:
+            disc = runtime19.discover_models(False)
+            live_providers = [p for p in ("agy", "codex") if disc.get("providers", {}).get(p, {}).get("installed")]
+        else:
+            live_providers = list(available_providers)
+        lease_store = sw.SQLiteAgentLeaseStore(memory_db_path, max_concurrent=3, max_depth=1)
+        lease_store.recover_stale()
+
         session_id = f"autodev-{uuid.uuid4().hex[:12]}"
         started_at = time.time()
         head_before = _git_head(repo_root)
-        rc, out, err = agent_runner(agent, prompt, repo_root, int(obj.get("timeout_s", 120)))
+        rc, out, err, outcome, exec_trace = _execute_with_org(
+            obj, prompt, repo_root, agent_runner, lease_store, available_providers=live_providers
+        )
         finished_at = time.time()
 
-        tool_blocked = _is_tool_blocked(out, err)
-        if tool_blocked:
-            outcome = "BLOCKED_TOOL_ACCESS"
-        elif rc == 0 and out:
-            outcome = "COMPLETED"
-        else:
-            outcome = "FAILED"
         out_md = receipts_dir / f"{obj_id}.md"
         if outcome == "COMPLETED":
-            out_md.write_text(f"# {obj_id} ({session_id}, agent={agent})\n\n{out}\n", encoding="utf-8")
+            rev_section = ""
+            if exec_trace.get("peer_review"):
+                rev_section = f"\n\n## Independent Peer Review\n```json\n{json.dumps(exec_trace['peer_review'], indent=2, ensure_ascii=False)}\n```\n"
+            fo_section = ""
+            if exec_trace.get("failover"):
+                fo_section = f"\n\n> Failover: `{json.dumps(exec_trace['failover'])}`\n"
+            out_md.write_text(
+                f"# {obj_id} ({session_id}, mode={exec_trace['organization']['mode']}, agent={agent}){fo_section}\n\n{out}{rev_section}\n",
+                encoding="utf-8",
+            )
             obj["status"] = "completed"
+        elif outcome == "WAITING_FOR_PROVIDERS":
+            pass
         else:
             obj["attempts"] = int(obj.get("attempts", 0)) + 1
             if obj["attempts"] >= int(obj.get("max_attempts", 2)):
@@ -343,8 +495,39 @@ def tick(
         obj["last_session_id"] = session_id
         obj["updated_at"] = finished_at
 
+        emb.init_schema(mem_con)
+        lesson_summary = (
+            f"[{exec_trace['organization']['mode']}] {obj_id} ended {outcome} "
+            f"(agent={agent}, dur={round(finished_at - started_at, 1)}s"
+            + (f", failover={exec_trace['failover']['from']}->{exec_trace['failover']['to']}" if exec_trace.get("failover") else "")
+            + ")."
+        )
+        mem_con.execute(
+            """INSERT OR IGNORE INTO episodic_lessons
+               (project_id, source_task_id, agent_id, execution_policy, outcome_state, reward, lesson_text, provenance_json, created_at)
+               VALUES (?, ?, ?, 'RESEARCH', ?, ?, ?, ?, ?)""",
+            (
+                proj_key,
+                session_id,
+                agent,
+                outcome,
+                1.0 if outcome == "COMPLETED" else -0.5,
+                emb._redact(lesson_summary)[:300],
+                json.dumps({"objective_id": obj_id, "org": exec_trace["organization"], "failover": exec_trace.get("failover")}, sort_keys=True),
+                int(finished_at),
+            ),
+        )
+        mem_con.commit()
+        if own_mem_db:
+            mem_con.close()
+
         receipt = {
             "session_id": session_id,
+            "organization": exec_trace["organization"],
+            "leases": exec_trace["leases"],
+            "failover": exec_trace["failover"],
+            "peer_review": exec_trace["peer_review"],
+            "memory_recalled": bool(prior_lessons),
             "objective_id": obj_id,
             "agent": agent,
             "started_at": round(started_at, 2),
