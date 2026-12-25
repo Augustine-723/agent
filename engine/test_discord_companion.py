@@ -1,0 +1,131 @@
+"""Unit & real-contract tests for engine/discord_companion.py."""
+import inspect
+import unittest
+
+import discord_companion as dc
+import runtime19
+
+
+class _ContractRuntime:
+    """Enforces the exact parameter signature of runtime19.submit/control/workspace."""
+    def __init__(self):
+        self.submitted = []
+        self.controlled = []
+        self._submit_sig = inspect.signature(runtime19.submit)
+
+    def submit(self, project_id, instruction, **kw):
+        # Fail if DiscordCompanion passes any unexpected kwarg (like execution_policy=...)
+        self._submit_sig.bind(project_id, instruction, **kw)
+        if kw.get("system_inspection") and project_id not in (None, ""):
+            raise ValueError("system inspection scope must be projectless")
+        if kw.get("system_inspection") and not kw.get("allow_readonly_tools"):
+            raise PermissionError("system inspection scope requires explicit read-only tool authorization")
+        tid = f"deadbeef{len(self.submitted):024d}"
+        self.submitted.append((project_id, instruction, kw, tid))
+        return tid
+
+    def control(self, project_id, task_id, op):
+        self.controlled.append((project_id, task_id, op))
+        return {"ok": True, "op": op}
+
+    def workspace(self, project_id):
+        return {
+            "tasks": [{
+                "task_id": "deadbeef000000000000000000000000",
+                "state": "RUNNING",
+                "prompt": "TOP_SECRET_PROMPT_SHOULD_NOT_LEAK",
+            }]
+        }
+
+    @staticmethod
+    def _safe_deliverable_name(name):
+        return runtime19._safe_deliverable_name(name)
+
+
+class TestDiscordCompanion(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000.0
+        self.rt = _ContractRuntime()
+        self.cfg = dc.DiscordAuthConfig(
+            owner_user_ids=frozenset({"owner-1"}),
+            allowed_channel_ids=frozenset({"chan-priv"}),
+            approval_secret="super-secret-signing-key-32bytes",
+        )
+        self.comp = dc.DiscordCompanion(self.cfg, runtime_mod=self.rt, clock=lambda: self.now)
+
+    def test_fail_closed_auth_and_dm_disabled_by_default(self):
+        self.assertEqual(self.comp.handle_message(user_id="attacker", channel_id="chan-priv", text="check cpu")["error"], "unauthorized_user")
+        self.assertEqual(self.comp.handle_message(user_id="owner-1", channel_id="chan-public", text="check cpu")["error"], "unauthorized_channel")
+        self.assertEqual(self.comp.handle_message(user_id="owner-1", channel_id="dm-1", is_dm=True, text="check cpu")["error"], "dm_not_authorized")
+
+        empty_cfg = dc.DiscordAuthConfig(frozenset(), frozenset(), "x" * 24)
+        self.assertEqual(dc.DiscordCompanion(empty_cfg, runtime_mod=self.rt).handle_message(user_id="owner-1", channel_id="chan-priv", text="hi")["error"], "owner_allowlist_not_configured")
+
+    def test_submit_matches_real_runtime19_contract(self):
+        res = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="Check CPU and RAM usage on Ubuntu host.")
+        self.assertTrue(res["ok"], res)
+        proj, _, kw, _ = self.rt.submitted[0]
+        self.assertIsNone(proj)  # projectless required by runtime19.submit()
+        self.assertTrue(kw["system_inspection"])
+        self.assertTrue(kw["allow_readonly_tools"])
+
+    def test_status_redacts_prompt_and_keeps_full_task_id(self):
+        st = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="/status system-inspection")
+        self.assertTrue(st["ok"])
+        self.assertIn("deadbeef000000000000000000000000", st["reply"])
+        self.assertNotIn("TOP_SECRET_PROMPT_SHOULD_NOT_LEAK", str(st))
+
+        ctl = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="/cancel system-inspection deadbeef000000000000000000000000")
+        self.assertTrue(ctl["ok"])
+        self.assertEqual(self.rt.controlled[0][2], "cancel")
+
+    def test_projectless_rejects_non_readonly_and_escalation(self):
+        r1 = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="hello there")
+        self.assertFalse(r1["ok"])
+        self.assertEqual(r1["error"], "readonly_inspection_required")
+
+        r2 = self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text="Fix bug and deploy production server")
+        self.assertFalse(r2["ok"])
+        self.assertEqual(r2["error"], "readonly_inspection_required")
+
+    def test_approval_token_single_use_scoped_expiring_and_exact_context(self):
+        tok, _ = self.comp.issue_approval_token(
+            action="deploy_production", task_id="t-1234", candidate_sha="abc1234", scope="duo-engine", ttl_s=60
+        )
+        self.assertEqual(self.comp.handle_message(user_id="owner-1", channel_id="chan-priv", text=f"/approve {tok}", approval_expectation={"bad": 1})["error"], "invalid_approval_context")
+        self.assertEqual(self.comp.verify_and_consume_approval(tok, expected_action="deploy_production", expected_task_id="t-1234", expected_sha="wrong", expected_scope="duo-engine"), (False, "candidate_sha_mismatch"))
+        self.assertEqual(self.comp.verify_and_consume_approval(tok, expected_action="deploy_production", expected_task_id="t-1234", expected_sha="abc1234", expected_scope="duo-engine"), (True, "approved"))
+        self.assertEqual(self.comp.verify_and_consume_approval(tok, expected_action="deploy_production", expected_task_id="t-1234", expected_sha="abc1234", expected_scope="duo-engine"), (False, "approval_already_consumed"))
+
+        with self.assertRaises(ValueError):
+            self.comp.issue_approval_token(action="destructive_op", task_id="t-9", candidate_sha="def5678", scope="db", ttl_s=0)
+
+        tok2, _ = self.comp.issue_approval_token(action="destructive_op", task_id="t-9", candidate_sha="def5678", scope="db", ttl_s=10)
+        self.now += 10  # exact boundary must expire (>=)
+        self.assertEqual(self.comp.verify_and_consume_approval(tok2, expected_action="destructive_op", expected_task_id="t-9", expected_sha="def5678", expected_scope="db"), (False, "approval_expired"))
+
+    def test_notification_redacts_secrets_neutralizes_mentions_and_dedups(self):
+        m1 = self.comp.format_notification(
+            event_key="t1",
+            level="completed",
+            summary="Done @everyone @here token=abc123xyz",
+            task_id="deadbeef1234",
+            artifacts=[".env", "REPORT.md", "secrets.json"],
+        )
+        self.assertIn("REPORT.md", m1)
+        self.assertNotIn(".env", m1)
+        self.assertNotIn("secrets.json", m1)
+        self.assertNotIn("abc123xyz", m1)
+        self.assertIn("[REDACTED]", m1)
+        self.assertNotIn("@everyone", m1)
+        self.assertNotIn("@here", m1)
+        self.assertIsNone(self.comp.format_notification(
+            event_key="t1", level="completed", summary="Done @everyone @here token=abc123xyz",
+            task_id="deadbeef1234", artifacts=[".env", "REPORT.md", "secrets.json"],
+        ))
+        self.now += 60
+        self.assertIsNotNone(self.comp.format_notification(event_key="t1", level="completed", summary="Done", task_id="deadbeef1234", artifacts=["REPORT.md"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
