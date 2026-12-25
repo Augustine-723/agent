@@ -1,0 +1,231 @@
+{
+  "train_episodes": 1500,
+  "eval_episodes_per_seed": 120,
+  "n_seeds": 10,
+  "seeds": [
+    7,
+    13,
+    29,
+    42,
+    101,
+    202,
+    303,
+    404,
+    505,
+    606
+  ],
+  "methodology_caveats": [
+    "Synthetic POMDP with hand-tuned fault probabilities; not logged production traces.",
+    "DoubleQLearning updates one of two tables per step (~50% per-table update rate) and neither Q-learner has plateaued at 1500 episodes.",
+    "ContextualBanditLinUCB uses diagonal variance updates (no feature interactions) and gamma=0.",
+    "Representation asymmetry: LinUCB uses 15-dim state_features; tabular Q/Double-Q use 11-dim state_key; HeuristicOrchestrator reads raw obs.",
+    "Held-out spec ho-degraded-2 shares structural flags with tr-info-2 (differs in max_steps and fault probabilities)."
+  ],
+  "results": {
+    "random_masked": {
+      "success_rate": {
+        "mean": 0.0075,
+        "ci95": 0.0051
+      },
+      "mean_return": {
+        "mean": -1.1127,
+        "ci95": 0.0388
+      },
+      "recovery_rate": {
+        "mean": 0.0056,
+        "ci95": 0.004
+      },
+      "human_intervention_rate": {
+        "mean": 0.4808,
+        "ci95": 0.0184
+      },
+      "false_success_rate": {
+        "mean": 0.0292,
+        "ci95": 0.0061
+      },
+      "mean_steps": {
+        "mean": 3.45,
+        "ci95": 0.1611
+      },
+      "mean_latency_s": {
+        "mean": 9.8669,
+        "ci95": 0.6998
+      },
+      "mean_llm_calls": {
+        "mean": 1.5075,
+        "ci95": 0.1096
+      },
+      "learning_curve_success": {
+        "100": 0.0067,
+        "300": 0.0067,
+        "600": 0.0067,
+        "1000": 0.0067,
+        "1500": 0.0067
+      }
+    },
+    "heuristic_orchestrator": {
+      "success_rate": {
+        "mean": 0.97,
+        "ci95": 0.0104
+      },
+      "mean_return": {
+        "mean": 1.741,
+        "ci95": 0.0201
+      },
+      "recovery_rate": {
+        "mean": 0.9658,
+        "ci95": 0.012
+      },
+      "human_intervention_rate": {
+        "mean": 0.0,
+        "ci95": 0.0
+      },
+      "false_success_rate": {
+        "mean": 0.0,
+        "ci95": 0.0
+      },
+      "mean_steps": {
+        "mean": 4.8832,
+        "ci95": 0.0773
+      },
+      "mean_latency_s": {
+        "mean": 7.3628,
+        "ci95": 0.3229
+      },
+      "mean_llm_calls": {
+        "mean": 0.9575,
+        "ci95": 0.0503
+      },
+      "learning_curve_success": {
+        "100": 0.965,
+        "300": 0.965,
+        "600": 0.965,
+        "1000": 0.965,
+        "1500": 0.965
+      }
+    },
+    "contextual_bandit_linucb": {
+      "success_rate": {
+        "mean": 0.03,
+        "ci95": 0.041
+      },
+      "mean_return": {
+        "mean": -2.9861,
+        "ci95": 0.1591
+      },
+      "recovery_rate": {
+        "mean": 0.0282,
+        "ci95": 0.0374
+      },
+      "human_intervention_rate": {
+        "mean": 0.0,
+        "ci95": 0.0
+      },
+      "false_success_rate": {
+        "mean": 0.1867,
+        "ci95": 0.1018
+      },
+      "mean_steps": {
+        "mean": 13.9099,
+        "ci95": 0.902
+      },
+      "mean_latency_s": {
+        "mean": 23.0791,
+        "ci95": 1.5701
+      },
+      "mean_llm_calls": {
+        "mean": 6.5667,
+        "ci95": 1.9565
+      },
+      "learning_curve_success": {
+        "100": 0.0483,
+        "300": 0.02,
+        "600": 0.0467,
+        "1000": 0.03,
+        "1500": 0.02
+      }
+    },
+    "tabular_q_learning": {
+      "success_rate": {
+        "mean": 0.7725,
+        "ci95": 0.0278
+      },
+      "mean_return": {
+        "mean": 1.0897,
+        "ci95": 0.0816
+      },
+      "recovery_rate": {
+        "mean": 0.7397,
+        "ci95": 0.0353
+      },
+      "human_intervention_rate": {
+        "mean": 0.1092,
+        "ci95": 0.0248
+      },
+      "false_success_rate": {
+        "mean": 0.0,
+        "ci95": 0.0
+      },
+      "mean_steps": {
+        "mean": 4.7267,
+        "ci95": 0.1788
+      },
+      "mean_latency_s": {
+        "mean": 10.1238,
+        "ci95": 0.798
+      },
+      "mean_llm_calls": {
+        "mean": 1.4083,
+        "ci95": 0.1457
+      },
+      "learning_curve_success": {
+        "100": 0.025,
+        "300": 0.1867,
+        "600": 0.4683,
+        "1000": 0.6767,
+        "1500": 0.7483
+      }
+    },
+    "double_q_learning": {
+      "success_rate": {
+        "mean": 0.6192,
+        "ci95": 0.0799
+      },
+      "mean_return": {
+        "mean": 0.5168,
+        "ci95": 0.3326
+      },
+      "recovery_rate": {
+        "mean": 0.5751,
+        "ci95": 0.0881
+      },
+      "human_intervention_rate": {
+        "mean": 0.1567,
+        "ci95": 0.0347
+      },
+      "false_success_rate": {
+        "mean": 0.0,
+        "ci95": 0.0
+      },
+      "mean_steps": {
+        "mean": 5.3177,
+        "ci95": 0.5875
+      },
+      "mean_latency_s": {
+        "mean": 12.0247,
+        "ci95": 2.1962
+      },
+      "mean_llm_calls": {
+        "mean": 2.18,
+        "ci95": 0.7321
+      },
+      "learning_curve_success": {
+        "100": 0.0233,
+        "300": 0.1033,
+        "600": 0.295,
+        "1000": 0.51,
+        "1500": 0.6117
+      }
+    }
+  }
+}
