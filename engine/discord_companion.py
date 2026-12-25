@@ -434,8 +434,9 @@ class DiscordCompanion:
                 if op == "resume":
                     adl.set_paused(False)
                     return {"ok": True, "action": "autodev_resume", "reply": "已恢復自動開發排程。"}
-                st = adl._read_json(adl.DEFAULT_STATE, {"paused": False, "sessions": []})
-                bl = adl._read_json(adl.DEFAULT_BACKLOG, {"objectives": []})
+                with adl._ctl_lock(adl.DEFAULT_LOCK, adl.fcntl.LOCK_SH):
+                    st = adl._read_json(adl.DEFAULT_STATE, {"paused": False, "sessions": []})
+                    bl = adl._read_json(adl.DEFAULT_BACKLOG, {"objectives": []})
                 pend = sum(1 for o in bl.get("objectives", []) if o.get("status") == "pending")
                 comp_n = sum(1 for o in bl.get("objectives", []) if o.get("status") == "completed")
                 mode = "已暫停" if st.get("paused") else ("待命中" if pend == 0 else "運行中")

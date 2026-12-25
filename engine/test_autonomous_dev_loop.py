@@ -367,6 +367,157 @@ class TestAutonomousDevLoop(unittest.TestCase):
         out = adl._notify_discord("blocker", "should-not-send", "test message")
         self.assertEqual(out, {"ok": False, "suppressed": "test_env"})
 
+    def test_concurrent_pause_during_tick_preserved(self):
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            state_p, backlog_p, lock_p = p / "s.json", p / "b.json", p / "l.lock"
+            backlog_p.write_text(json.dumps({"objectives": [
+                {"id": "obj-pause-race", "status": "pending", "agent": "agy", "prompt": "do work"},
+            ]}))
+            pause_err = []
+
+            def fake_run(agent, prompt, root, timeout_s):
+                def pause_from_other_thread():
+                    try:
+                        res = adl.set_paused(True, state_path=state_p, lock_path=lock_p)
+                        self.assertTrue(res["paused"])
+                    except Exception as exc:
+                        pause_err.append(exc)
+                t = threading.Thread(target=pause_from_other_thread)
+                t.start()
+                t.join(timeout=5)
+                return 0, "work done", ""
+
+            r = adl.tick(
+                repo_root=p, state_path=state_p, backlog_path=backlog_p, lock_path=lock_p,
+                receipts_dir=p / "r", memory_db_path=p / "mem.sqlite",
+                agent_runner=fake_run, notify_fn=lambda *a: {"ok": True},
+                check_git=False, enable_replan=False, available_providers=["agy"],
+            )
+            self.assertEqual(pause_err, [])
+            self.assertEqual(r["status"], "completed")
+            final_state = json.loads(state_p.read_text())
+            self.assertTrue(final_state["paused"])
+            self.assertEqual(len(final_state["sessions"]), 1)
+
+    def test_concurrent_pause_during_replan_preserved_and_stops_execution(self):
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            state_p, backlog_p, lock_p = p / "s.json", p / "b.json", p / "l.lock"
+            calls = []
+
+            def fake_run(agent, prompt, root, timeout_s):
+                calls.append(prompt)
+                if "goal-driven replanner" in prompt:
+                    t = threading.Thread(target=lambda: adl.set_paused(True, state_path=state_p, lock_path=lock_p))
+                    t.start()
+                    t.join(timeout=5)
+                    return 0, json.dumps({
+                        "has_work": True,
+                        "id": "auto-paused-next",
+                        "agent": "agy",
+                        "rationale": "valid next step",
+                        "prompt": "Perform a safe read-only audit of unit test coverage.",
+                        "notify_on_complete": False,
+                    }), ""
+                raise AssertionError("replanned objective must NOT execute after concurrent pause")
+
+            r = adl.tick(
+                repo_root=p, state_path=state_p, backlog_path=backlog_p, lock_path=lock_p,
+                receipts_dir=p / "r", memory_db_path=p / "mem.sqlite",
+                agent_runner=fake_run, notify_fn=lambda *a: {"ok": True},
+                check_git=False, enable_replan=True, available_providers=["agy"],
+            )
+            self.assertEqual(r["status"], "dormant_paused")
+            self.assertEqual(r["replanned_objective"], "auto-paused-next")
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(json.loads(state_p.read_text())["paused"])
+            bl = json.loads(backlog_p.read_text())
+            self.assertEqual([o["id"] for o in bl["objectives"]], ["auto-paused-next"])
+
+    def test_concurrent_cancel_during_tick_preserved(self):
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            state_p, backlog_p, lock_p = p / "s.json", p / "b.json", p / "l.lock"
+            backlog_p.write_text(json.dumps({"objectives": [
+                {"id": "obj-1", "status": "pending", "agent": "agy", "prompt": "first"},
+                {"id": "obj-2", "status": "pending", "agent": "agy", "prompt": "second"},
+            ]}))
+            cancel_results = {}
+
+            def fake_run(agent, prompt, root, timeout_s):
+                def cancel_both():
+                    cancel_results["obj-2"] = adl.cancel_objective("obj-2", backlog_path=backlog_p, lock_path=lock_p)
+                    cancel_results["obj-1"] = adl.cancel_objective("obj-1", backlog_path=backlog_p, lock_path=lock_p)
+                    # Also simulate an external objective added mid-tick
+                    with adl._ctl_lock(lock_p):
+                        bl = adl._read_json(backlog_p, {"objectives": []})
+                        bl["objectives"].append({"id": "obj-3", "status": "pending", "agent": "agy", "prompt": "added externally"})
+                        adl._write_json(backlog_p, bl)
+                t = threading.Thread(target=cancel_both)
+                t.start()
+                t.join(timeout=5)
+                return 0, "done", ""
+
+            adl.tick(
+                repo_root=p, state_path=state_p, backlog_path=backlog_p, lock_path=lock_p,
+                receipts_dir=p / "r", memory_db_path=p / "mem.sqlite",
+                agent_runner=fake_run, notify_fn=lambda *a: {"ok": True},
+                check_git=False, enable_replan=False, available_providers=["agy"],
+            )
+            self.assertTrue(cancel_results["obj-2"]["ok"])
+            self.assertTrue(cancel_results["obj-1"]["ok"])
+            final_bl = json.loads(backlog_p.read_text())
+            by_id = {o["id"]: o for o in final_bl["objectives"]}
+            self.assertEqual(by_id["obj-1"]["status"], "canceled")
+            self.assertEqual(by_id["obj-2"]["status"], "canceled")
+            self.assertEqual(by_id["obj-3"]["status"], "pending")
+
+    def test_atomic_write_json_unique_temp_files_and_concurrent_writes(self):
+        import threading
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            target = p / "state.json"
+            created_tmps = []
+            tmp_lock = threading.Lock()
+            orig_mkstemp = tempfile.mkstemp
+
+            def tracking_mkstemp(*args, **kwargs):
+                fd, name = orig_mkstemp(*args, **kwargs)
+                with tmp_lock:
+                    created_tmps.append(name)
+                return fd, name
+
+            errors = []
+            barrier = threading.Barrier(8)
+
+            def writer(i):
+                try:
+                    barrier.wait()
+                    for j in range(10):
+                        adl._write_json(target, {"worker": i, "iter": j})
+                except Exception as exc:
+                    errors.append(exc)
+
+            with mock.patch("autonomous_dev_loop.tempfile.mkstemp", side_effect=tracking_mkstemp):
+                threads = [threading.Thread(target=writer, args=(i,)) for i in range(8)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join()
+
+            self.assertEqual(errors, [])
+            self.assertEqual(len(created_tmps), 80)
+            self.assertEqual(len(set(created_tmps)), 80)  # every write used a unique temp path
+            # Target file is valid JSON and no leftover .tmp files exist
+            final_data = json.loads(target.read_text(encoding="utf-8"))
+            self.assertIn("worker", final_data)
+            self.assertEqual(list(p.glob("*.tmp")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

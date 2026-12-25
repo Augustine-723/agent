@@ -9,6 +9,7 @@ Safety & efficiency invariants:
 - Sends Discord notifications via discord_notify.py only on meaningful completion/blocker.
 """
 import argparse
+import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -28,7 +29,7 @@ import adaptive_swarm as sw
 import experience_memory_bridge as emb
 import runtime19
 
-DEFAULT_ROOT = Path("/home/augustine/DuoAI-semantic-core")
+DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_ROOT", "/home/augustine/DuoAI-semantic-core"))
 DEFAULT_STATE_DIR = Path.home() / ".duo-research"
 DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
 DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
@@ -64,6 +65,8 @@ def _write_json(path: Path, obj):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps(obj, indent=2, ensure_ascii=False))
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp_name, path)
     except Exception:
         try:
@@ -349,6 +352,78 @@ def _ctl_lock_path(lock_path: Path):
     return lock_path.with_name(lock_path.stem + "_ctl.lock")
 
 
+@contextlib.contextmanager
+def _ctl_lock(lock_path: Path, mode=fcntl.LOCK_EX):
+    ctl = _ctl_lock_path(lock_path)
+    ctl.parent.mkdir(parents=True, exist_ok=True)
+    with open(ctl, "a+") as cf:
+        fcntl.flock(cf.fileno(), mode)
+        yield cf
+
+
+def _merge_backlog_with_objective(fresh_backlog: dict, obj: dict):
+    """Merge a completed/updated objective into fresh backlog without clobbering external cancels or additions."""
+    merged = dict(fresh_backlog) if isinstance(fresh_backlog, dict) else {}
+    objectives = [dict(o) for o in merged.get("objectives", []) if isinstance(o, dict)]
+    obj_id = obj.get("id")
+    found = False
+    for i, existing in enumerate(objectives):
+        if existing.get("id") == obj_id:
+            updated = dict(existing)
+            was_canceled = existing.get("status") == "canceled"
+            if not was_canceled and "status" in obj:
+                updated["status"] = obj["status"]
+            for key in ("attempts", "last_session_id", "updated_at"):
+                if key in obj:
+                    updated[key] = obj[key]
+            objectives[i] = updated
+            found = True
+            break
+    if not found:
+        objectives.append(dict(obj))
+    merged["objectives"] = objectives
+    return merged
+
+
+def _merge_state_with_receipt(fresh_state: dict, receipt: dict, head_before: str, finished_at: float):
+    """Merge tick receipt into fresh state while preserving external pause and other fields."""
+    merged = dict(fresh_state) if isinstance(fresh_state, dict) else {}
+    merged["paused"] = bool(merged.get("paused", False))
+    sessions = list(merged.get("sessions", []))
+    sessions.append(receipt)
+    merged["sessions"] = sessions
+    merged["last_head"] = head_before
+    merged["last_tick_at"] = finished_at
+    return merged
+
+
+def _merge_replan_updates(
+    fresh_state: dict,
+    fresh_backlog: dict,
+    *,
+    new_obj,
+    new_replans: list,
+    no_work_fp,
+):
+    """Merge replanner outputs into fresh state/backlog without clobbering external pause/cancel mutations."""
+    merged_state = dict(fresh_state) if isinstance(fresh_state, dict) else {}
+    merged_state["paused"] = bool(merged_state.get("paused", False))
+    replans = list(merged_state.get("replans", []))
+    replans.extend(new_replans)
+    merged_state["replans"] = replans
+    if new_obj is not None:
+        merged_state.pop("last_no_work_fp", None)
+    elif no_work_fp is not None:
+        merged_state["last_no_work_fp"] = no_work_fp
+
+    merged_backlog = dict(fresh_backlog) if isinstance(fresh_backlog, dict) else {}
+    objectives = list(merged_backlog.get("objectives", []))
+    if new_obj is not None and not any(o.get("id") == new_obj.get("id") for o in objectives):
+        objectives.append(dict(new_obj))
+    merged_backlog["objectives"] = objectives
+    return merged_state, merged_backlog
+
+
 def _parse_semantic_review(text: str):
     """Strictly validate structured peer-review JSON (exact bool agrees, non-empty summary/disagreement)."""
     parsed = _extract_json_obj(text)
@@ -366,8 +441,8 @@ def _parse_semantic_review(text: str):
     return {"agrees": agrees, "disagreement": disagreement, "summary": summary, "valid": True}
 
 
-def _check_interrupted(state_path: Path, backlog_path: Path, obj_id: str, ctl_lock: Path):
-    with open(ctl_lock, "a+") as cf:
+def _check_interrupted(state_path: Path, backlog_path: Path, obj_id: str, ctl_lock_or_lock_path: Path):
+    with open(ctl_lock_or_lock_path, "a+") as cf:
         fcntl.flock(cf.fileno(), fcntl.LOCK_SH)
         st = _read_json(state_path, {"paused": False})
         if st.get("paused"):
@@ -539,11 +614,12 @@ def tick(
         except BlockingIOError:
             return {"status": "skipped_locked", "llm_invoked": False}
 
-        state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
+        with _ctl_lock(lock_path, fcntl.LOCK_SH):
+            state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
+            backlog = _read_json(backlog_path, {"objectives": []})
         if state.get("paused"):
             return {"status": "dormant_paused", "llm_invoked": False}
 
-        backlog = _read_json(backlog_path, {"objectives": []})
         pending = [o for o in backlog.get("objectives", []) if o.get("status") == "pending"]
 
         ok_res, res_reason = _check_host_headroom()
@@ -569,6 +645,8 @@ def tick(
                 if own_mem_db:
                     mem_con.close()
                 return {"status": "dormant_no_pending_work", "llm_invoked": False}
+            replan_count_before = len(state.get("replans", []))
+            no_work_fp_before = state.get("last_no_work_fp")
             new_obj, rep_status = _try_replan(
                 repo_root,
                 backlog,
@@ -580,12 +658,29 @@ def tick(
                 project_id=proj_key,
                 available_providers=live_providers,
             )
-            _write_json(backlog_path, backlog)
-            _write_json(state_path, state)
+            new_replans = list(state.get("replans", []))[replan_count_before:]
+            new_no_work_fp = state.get("last_no_work_fp") if state.get("last_no_work_fp") != no_work_fp_before else None
+            with _ctl_lock(lock_path, fcntl.LOCK_EX):
+                fresh_state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
+                fresh_backlog = _read_json(backlog_path, {"objectives": []})
+                merged_state, merged_backlog = _merge_replan_updates(
+                    fresh_state,
+                    fresh_backlog,
+                    new_obj=new_obj,
+                    new_replans=new_replans,
+                    no_work_fp=new_no_work_fp,
+                )
+                _write_json(backlog_path, merged_backlog)
+                _write_json(state_path, merged_state)
+            state, backlog = merged_state, merged_backlog
             if new_obj is None:
                 if own_mem_db:
                     mem_con.close()
                 return {"status": rep_status, "llm_invoked": rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached")}
+            if state.get("paused"):
+                if own_mem_db:
+                    mem_con.close()
+                return {"status": "dormant_paused", "llm_invoked": True, "replanned_objective": new_obj["id"]}
             pending = [new_obj]
             replanned_info = new_obj["id"]
 
@@ -708,14 +803,15 @@ def tick(
             "stdout_preview": out[:400],
             "stderr_tail": err[-240:] if rc != 0 else "",
         }
-        # Preserve concurrent external pause / cancel mutations made while tick() ran
-        fresh_state = _read_json(state_path, state)
-        state["paused"] = bool(fresh_state.get("paused", False))
-        state.setdefault("sessions", []).append(receipt)
-        state["last_head"] = head_before
-        state["last_tick_at"] = finished_at
-        _write_json(backlog_path, backlog)
-        _write_json(state_path, state)
+        # Re-read and merge under exclusive control lock so external pause/cancel updates are never clobbered
+        with _ctl_lock(lock_path, fcntl.LOCK_EX):
+            fresh_backlog = _read_json(backlog_path, {"objectives": []})
+            fresh_state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
+            merged_backlog = _merge_backlog_with_objective(fresh_backlog, obj)
+            merged_state = _merge_state_with_receipt(fresh_state, receipt, head_before, finished_at)
+            _write_json(backlog_path, merged_backlog)
+            _write_json(state_path, merged_state)
+        backlog, state = merged_backlog, merged_state
 
         if outcome == "COMPLETED" and obj.get("notify_on_complete", False):
             receipt["discord_notify"] = notify_fn(
@@ -735,10 +831,7 @@ def tick(
 
 def set_paused(paused: bool, state_path: Path = DEFAULT_STATE, lock_path: Path = DEFAULT_LOCK):
     """Non-blocking control update using a separate short-lived control lock (responsive even mid-tick)."""
-    ctl = _ctl_lock_path(lock_path)
-    ctl.parent.mkdir(parents=True, exist_ok=True)
-    with open(ctl, "a+") as cf:
-        fcntl.flock(cf.fileno(), fcntl.LOCK_EX)
+    with _ctl_lock(lock_path, fcntl.LOCK_EX):
         state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
         state["paused"] = bool(paused)
         _write_json(state_path, state)
@@ -747,10 +840,7 @@ def set_paused(paused: bool, state_path: Path = DEFAULT_STATE, lock_path: Path =
 
 def cancel_objective(obj_id: str, backlog_path: Path = DEFAULT_BACKLOG, lock_path: Path = DEFAULT_LOCK):
     """Non-blocking cancellation update using a separate short-lived control lock."""
-    ctl = _ctl_lock_path(lock_path)
-    ctl.parent.mkdir(parents=True, exist_ok=True)
-    with open(ctl, "a+") as cf:
-        fcntl.flock(cf.fileno(), fcntl.LOCK_EX)
+    with _ctl_lock(lock_path, fcntl.LOCK_EX):
         backlog = _read_json(backlog_path, {"objectives": []})
         for o in backlog.get("objectives", []):
             if o.get("id") == obj_id and o.get("status") == "pending":
