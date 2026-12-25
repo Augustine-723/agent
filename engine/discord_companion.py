@@ -67,6 +67,23 @@ def friendly_state(state, zh=False):
     return table.get(key, key.title())
 
 
+def prepare_report_summary_and_attachment(finding_text, *, inline_limit=950, preview_limit=720):
+    """Return (summary_text, full_report_bytes_or_None) so long reports are never silently truncated."""
+    safe = _SECRET_REDACT.sub("[REDACTED]", str(finding_text or "")).strip()
+    if len(safe) <= inline_limit:
+        return safe, None
+    # Break cleanly at a paragraph, newline, or sentence boundary
+    head = safe[:preview_limit]
+    for sep in ("\n\n", "\n", "。", ". "):
+        idx = head.rfind(sep)
+        if idx >= preview_limit // 2:
+            head = head[:idx + (1 if sep in ("。", ".") else 0)].strip()
+            break
+    zh = _is_zh(safe)
+    suffix = "\n\n（完整內容已整理為下方可下載報告。）" if zh else "\n\n(Full report attached below.)"
+    return head + suffix, safe.encode("utf-8")
+
+
 class SQLiteApprovalStore:
     """Restart-safe, cross-process atomic single-use approval token store backed by SQLite."""
 

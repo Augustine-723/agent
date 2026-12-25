@@ -201,6 +201,50 @@ class TestDiscordCompanion(unittest.TestCase):
             w3 = dc.SQLiteWatchedTasks(db_path)
             self.assertEqual(w3.list_pending(), [])
 
+    def test_long_report_attaches_full_content_without_silent_truncation(self):
+        long_zh = "已完成檢查。\n\n" + ("第一段內容非常重要。" * 150) + "\ntoken=leak123"
+        summary, blob = dc.prepare_report_summary_and_attachment(long_zh)
+        self.assertIsNotNone(blob)
+        self.assertIn("完整內容", summary)
+        self.assertNotIn("leak123", blob.decode("utf-8"))
+        self.assertIn("[REDACTED]", blob.decode("utf-8"))
+        self.assertGreater(len(blob.decode("utf-8")), 1000)
+
+        short_en = "All systems healthy."
+        s2, b2 = dc.prepare_report_summary_and_attachment(short_en)
+        self.assertEqual(s2, short_en)
+        self.assertIsNone(b2)
+
+    def test_sqlite_approval_concurrent_replay_exactly_one_wins(self):
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = pathlib.Path(tmp) / "race.sqlite"
+            store = dc.SQLiteApprovalStore(db_path)
+            comp = dc.DiscordCompanion(self.cfg, runtime_mod=self.rt, clock=lambda: self.now, approval_store=store)
+            tok, _ = comp.issue_approval_token(
+                action="deploy_production", task_id="t-race", candidate_sha="cafebabe", scope="duo-engine", ttl_s=120
+            )
+            barrier = threading.Barrier(6)
+            wins = []
+            wlock = threading.Lock()
+
+            def worker():
+                local_store = dc.SQLiteApprovalStore(db_path)
+                local_comp = dc.DiscordCompanion(self.cfg, runtime_mod=self.rt, clock=lambda: self.now, approval_store=local_store)
+                barrier.wait()
+                ok, _ = local_comp.verify_and_consume_approval(
+                    tok, expected_action="deploy_production", expected_task_id="t-race", expected_sha="cafebabe", expected_scope="duo-engine"
+                )
+                with wlock:
+                    wins.append(ok)
+
+            threads = [threading.Thread(target=worker) for _ in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(sum(1 for w in wins if w), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

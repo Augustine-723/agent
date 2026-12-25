@@ -18,7 +18,11 @@
 - **Multi-Model Collaborative Intelligence** (`peer181.py`, `director18.py`, `arena14.py`):
   - Existing suites: **31/31 passed** in `4.253s`.
   - Live CLI probes: `codex` (GPT, read-only) **LIVE (`4.27s`)**, `agy` (Gemini, `-p`) **LIVE (`3.57s`)**, `claude` **MISSING on `PATH`** (tracked discrepancy: `runtime19.discover_models()` reports `claude.installed=true`).
-  - Live GPT→Gemini peer-review exchange verified (`codex` `6.15s` → `agy` `8.83s`): Gemini refined GPT's local DB assumption and proposed a barrier-synchronized SQLite concurrency test.
+  - Live GPT→Gemini peer-review exchange verified (`codex` `6.15s` → `agy` `8.83s`): Gemini refined GPT's local DB assumption and proposed a barrier-synchronized SQLite concurrency test (now added & passing: 6 concurrent threads, exactly 1 wins).
+- **Dual-Host Orchestration & Real Discord Task `98a28451` Evaluation**:
+  - `test_dual_host15`: **8/8 passed** (GPU lock conflict, cross-process kernel lock, disconnect recovery, workload placement, wake ack).
+  - Live state (from read-only task `98a28451`): Host A `online`; Host B (`rtx4060-worker`) offline >4 days in `standby` backoff mode — no workloads forced onto Host B.
+  - Truncation fix: `98a28451` produced a `2,633`-char finding (no file artifact), previously cut off at `[:700]`. Replaced with `prepare_report_summary_and_attachment()` — clean boundary preview + full redacted `report.md` attachment whenever finding exceeds `950` chars.
 
 ## Open Research Issues (`RESEARCH_ISSUES.md`)
 - **RI-001 (Dot):** Shared RNG evaluation confound (`s + 999`) across E008–E017 conditions.

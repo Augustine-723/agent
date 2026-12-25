@@ -207,18 +207,19 @@ async def run_listener(base_url: str, db_path: Path):
                                     res_obj = json.loads(res_obj)
                                 except Exception:
                                     res_obj = {"finding": res_obj}
-                            finding = str(res_obj.get("finding") or match.get("reason") or "")[:700]
+                            full_finding = str(res_obj.get("finding") or match.get("reason") or "")
+                            summary_body, full_report_bytes = dc.prepare_report_summary_and_attachment(full_finding)
                             raw_arts = res_obj.get("artifacts") if isinstance(res_obj, dict) else []
                             art_names = [
                                 (a.get("name") if isinstance(a, dict) else str(a))
                                 for a in (raw_arts or [])
                             ]
                             level = "completed" if state == "COMPLETED" else "blocker"
-                            zh = dc._is_zh(finding or match.get("prompt", ""))
+                            zh = dc._is_zh(full_finding or match.get("prompt", ""))
                             state_label = dc.friendly_state(state, zh=zh)
                             summary = (
                                 (f"{state_label}。" if zh else f"{state_label}.")
-                                + (f"\n{finding}" if finding else "")
+                                + (f"\n{summary_body}" if summary_body else "")
                             )
                             note = comp.format_notification(
                                 event_key=f"done-{tid}",
@@ -231,7 +232,9 @@ async def run_listener(base_url: str, db_path: Path):
                             if note:
                                 ch = self.get_channel(int(item["channel_id"])) or await self.fetch_channel(int(item["channel_id"]))
                                 files = []
-                                for aname in art_names[:3]:
+                                if full_report_bytes is not None:
+                                    files.append(discord.File(io.BytesIO(full_report_bytes), filename="report.md"))
+                                for aname in art_names[:2]:
                                     if not rt._safe_deliverable_name(aname):
                                         continue
                                     blob = await asyncio.to_thread(rt.fetch_artifact_bytes, proj, aname)
