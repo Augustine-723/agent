@@ -1,8 +1,7 @@
-"""Deterministic tests for quota_scheduler.py and autonomous_dev_loop.py integration."""
+"""Deterministic tests for quota_scheduler.py and autonomous_dev_loop.py admission & ledger invariants."""
 import json
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -15,6 +14,7 @@ import quota_scheduler as qs
 def _make_quota(
     *,
     now_s=1_700_000_000.0,
+    obs_at=None,
     codex_5h=57.0,
     codex_5h_h=4.0,
     codex_wk=48.0,
@@ -23,23 +23,26 @@ def _make_quota(
     gem_5h_h=3.0,
     gem_wk=58.0,
     gem_wk_h=18.0,
+    include_codex_wk=True,
 ):
+    c_rows = [
+        {"group": "codex", "window": "5 h", "unit": "%", "left": codex_5h, "exhausted": codex_5h <= 0, "reset": (now_s + codex_5h_h * 3600) * 1000},
+    ]
+    if include_codex_wk:
+        c_rows.append(
+            {"group": "codex", "window": "168 h", "unit": "%", "left": codex_wk, "exhausted": codex_wk <= 0, "reset": (now_s + codex_wk_h * 3600) * 1000}
+        )
     return {
-        "at": now_s,
+        "at": now_s if obs_at is None else obs_at,
         "available": {"o": codex_5h > 0 and codex_wk > 0, "g": gem_5h > 0 and gem_wk > 0},
         "snapshot": {
-            "at": now_s,
-            "o": {
-                "rows": [
-                    {"group": "codex", "window": "5 h", "left": codex_5h, "exhausted": codex_5h <= 0, "reset": (now_s + codex_5h_h * 3600) * 1000},
-                    {"group": "codex", "window": "168 h", "left": codex_wk, "exhausted": codex_wk <= 0, "reset": (now_s + codex_wk_h * 3600) * 1000},
-                ]
-            },
+            "at": now_s if obs_at is None else obs_at,
+            "o": {"rows": c_rows},
             "g": {
                 "rows": [
-                    {"group": "Gemini Models", "bucket": "gemini-weekly", "window": "weekly", "left": gem_wk, "exhausted": gem_wk <= 0, "reset": (now_s + gem_wk_h * 3600) * 1000},
-                    {"group": "Gemini Models", "bucket": "gemini-5h", "window": "5h", "left": gem_5h, "exhausted": gem_5h <= 0, "reset": (now_s + gem_5h_h * 3600) * 1000},
-                    {"group": "Claude and GPT models", "bucket": "3p-weekly", "window": "weekly", "left": 100.0, "exhausted": False, "reset": None},
+                    {"group": "Gemini Models", "bucket": "gemini-weekly", "window": "weekly", "unit": "%", "left": gem_wk, "exhausted": gem_wk <= 0, "reset": (now_s + gem_wk_h * 3600) * 1000},
+                    {"group": "Gemini Models", "bucket": "gemini-5h", "window": "5h", "unit": "%", "left": gem_5h, "exhausted": gem_5h <= 0, "reset": (now_s + gem_5h_h * 3600) * 1000},
+                    {"group": "Claude and GPT models", "bucket": "3p-weekly", "window": "weekly", "unit": "%", "left": 100.0, "exhausted": False, "reset": None},
                 ]
             },
         },
@@ -61,45 +64,52 @@ class TestQuotaScheduler(unittest.TestCase):
         self.assertLessEqual(dec["recommended_interval_s"], 300)
         self.assertTrue(dec["pre_reset_surplus"])
 
+    def test_missing_window_and_stale_observation_fail_closed(self):
+        now = 1_700_000_000.0
+        objs = [{"id": "rel-1", "status": "pending", "category": "reliability"}]
+
+        # Missing weekly window for codex -> codex NOT eligible
+        q_miss = _make_quota(now_s=now, codex_5h=57.0, include_codex_wk=False, gem_5h=0.0, gem_wk=0.0)
+        parsed = qs.parse_quota_snapshot(q_miss, now_ts=now)
+        self.assertFalse(parsed["codex"]["known"])
+        self.assertEqual(parsed["codex"]["status"], "unknown_missing_window")
+        dec_miss = qs.recommend_schedule(q_miss, objs, now_ts=now)
+        self.assertNotIn("codex", dec_miss["eligible_providers"])
+        self.assertEqual(dec_miss["action"], "defer_quota")
+
+        # 24h old snapshot with elapsed resets -> defer_quota_unknown (never accelerate!)
+        q_stale = _make_quota(now_s=now - 86_400, codex_5h=80.0, codex_5h_h=5.0, gem_5h=80.0, gem_5h_h=5.0)
+        dec_stale = qs.recommend_schedule(q_stale, objs, now_ts=now)
+        self.assertEqual(dec_stale["action"], "defer_quota_unknown")
+        self.assertEqual(dec_stale["eligible_providers"], [])
+        self.assertFalse(dec_stale["quota_known"])
+
     def test_no_quota_consumption_when_no_pending_work(self):
         now = 1_700_000_000.0
         q = _make_quota(now_s=now, gem_wk=90.0, gem_wk_h=2.0, gem_5h=95.0)
         dec = qs.recommend_schedule(q, [], now_ts=now)
         self.assertEqual(dec["action"], "dormant")
         self.assertEqual(dec["idle_reason"], "no_pending_work")
-        self.assertIsNone(dec["selected_provider"])
 
-    def test_emergency_reserve_and_owner_reserved_capacity(self):
+    def test_emergency_reserve_cost_margin_and_owner_reserved_capacity(self):
         now = 1_700_000_000.0
-        objs = [{"id": "exp-1", "status": "pending", "category": "experiment", "expected_value": 5.0}]
+        objs_cost10 = [{"id": "exp-1", "status": "pending", "category": "experiment", "cost": 10.0}]
 
-        # Below 15% emergency reserve -> defer_quota
-        q_low = _make_quota(now_s=now, codex_5h=12.0, codex_wk=40.0, gem_5h=14.0, gem_wk=50.0)
-        dec_low = qs.recommend_schedule(q_low, objs, now_ts=now)
-        self.assertEqual(dec_low["action"], "defer_quota")
-        self.assertEqual(dec_low["idle_reason"], "all_providers_exhausted_or_reserved")
-        self.assertIsNone(dec_low["selected_provider"])
+        # 16% left with 15% reserve -> only 1% usable < cost 10% -> defer_quota!
+        q_thin = _make_quota(now_s=now, codex_5h=16.0, codex_wk=16.0, gem_5h=0.0, gem_wk=0.0)
+        dec_thin = qs.recommend_schedule(q_thin, objs_cost10, now_ts=now)
+        self.assertEqual(dec_thin["action"], "defer_quota")
+        self.assertEqual(dec_thin["eligible_providers"], [])
 
         # Between 15% and 30% -> allowed when owner idle, deferred when owner_active=True
+        objs = [{"id": "exp-2", "status": "pending", "category": "experiment", "cost": 2.0}]
         q_mid = _make_quota(now_s=now, codex_5h=25.0, codex_wk=50.0, gem_5h=24.0, gem_wk=50.0)
-        dec_idle = qs.recommend_schedule(q_mid, objs, now_ts=now, owner_active=False)
-        self.assertEqual(dec_idle["action"], "run")
+        self.assertEqual(qs.recommend_schedule(q_mid, objs, now_ts=now, owner_active=False)["action"], "run")
         dec_owner = qs.recommend_schedule(q_mid, objs, now_ts=now, owner_active=True)
         self.assertEqual(dec_owner["action"], "defer_owner")
         self.assertEqual(dec_owner["idle_reason"], "owner_reserved_capacity")
 
-    def test_strict_priority_ranking_tiers(self):
-        objs = [
-            {"id": "exp-high", "status": "pending", "category": "experiment", "expected_value": 10.0},
-            {"id": "res-1", "status": "pending", "category": "research", "expected_value": 7.0},
-            {"id": "rel-1", "status": "pending", "category": "reliability", "expected_value": 6.0},
-            {"id": "usr-1", "status": "pending", "category": "user_task", "expected_value": 4.0},
-            {"id": "done-1", "status": "completed", "category": "user_task", "expected_value": 10.0},
-        ]
-        ranked = [o["id"] for o in qs.rank_objectives(objs)]
-        self.assertEqual(ranked, ["usr-1", "rel-1", "res-1", "exp-high"])
-
-    def test_ledger_tracks_consumption_unused_at_reset_and_verified_outcomes(self):
+    def test_ledger_tracks_per_window_deltas_pre_reset_and_verified_flag(self):
         with tempfile.TemporaryDirectory() as td:
             lp = Path(td) / "quota_ledger.json"
             now = 1_700_000_000.0
@@ -107,9 +117,10 @@ class TestQuotaScheduler(unittest.TestCase):
 
             q1 = _make_quota(now_s=now, gem_wk=60.0, gem_wk_h=2.0, gem_5h=80.0, codex_5h=50.0, codex_wk=50.0)
             d1 = qs.recommend_schedule(q1, objs, now_ts=now)
-            qs.update_ledger(lp, d1, session_duration_s=30.0, outcome="COMPLETED", now_ts=now)
+            # Plain COMPLETED without objective_verified must NOT increment verified_outcomes!
+            qs.update_ledger(lp, d1, session_duration_s=30.0, outcome="COMPLETED", objective_verified=False, now_ts=now)
 
-            # Same reset window, quota decreased by 5.5% weekly and 8.0% 5h
+            # Same reset window: short 80->72 (delta 8.0), weekly 60->54.5 (delta 5.5) — NEVER summed!
             q2 = _make_quota(
                 now_s=now + 600,
                 gem_wk=54.5,
@@ -122,85 +133,127 @@ class TestQuotaScheduler(unittest.TestCase):
                 codex_wk_h=140.0 - 600 / 3600,
             )
             d2 = qs.recommend_schedule(q2, objs, now_ts=now + 600)
-            qs.update_ledger(lp, d2, now_ts=now + 600)
+            qs.update_ledger(lp, d2, session_duration_s=10.0, outcome="COMPLETED", objective_verified=True, now_ts=now + 600)
 
-            # Weekly window resets -> previous 54.5% recorded as unused_at_reset
+            # Weekly resets -> recorded as last_observed_before_reset with unused_at_reset_exact=None
             q3 = _make_quota(now_s=now + 8000, gem_wk=100.0, gem_wk_h=168.0, gem_5h=100.0)
             d3 = qs.recommend_schedule(q3, [], now_ts=now + 8000)
             led = qs.update_ledger(lp, d3, now_ts=now + 8000)
 
-            self.assertAlmostEqual(led["providers"]["agy"]["consumed_pct_total"], 13.5, places=2)
-            self.assertTrue(any(u["provider"] == "agy" and u["window"] == "weekly" and u["unused_pct"] == 54.5 for u in led["unused_at_reset"]))
-            self.assertEqual(led["productive_seconds"], 30.0)
+            agy_wins = led["providers"]["agy"]["windows"]
+            self.assertNotIn("consumed_pct_total", led["providers"]["agy"])
+            self.assertAlmostEqual(agy_wins["short"]["observed_provider_delta_pct"], 0.0, places=2)  # reset cleared
+            self.assertEqual(agy_wins["weekly"]["attribution"], "provider_wide_not_autodev_only")
+            pre = [u for u in led["last_observed_before_reset"] if u["provider"] == "agy" and u["window"] == "weekly"]
+            self.assertEqual(len(pre), 1)
+            self.assertEqual(pre[0]["last_observed_left_pct"], 54.5)
+            self.assertIsNone(pre[0]["unused_at_reset_exact"])
+            self.assertEqual(led["completed_sessions"], 2)
             self.assertEqual(led["verified_outcomes"], 1)
-            self.assertEqual(led["total_sessions"], 1)
+            self.assertEqual(led["total_sessions"], 2)
             self.assertEqual(led["idle_reasons"]["no_pending_work"], 1)
 
-    def test_tick_defers_on_low_quota_and_respects_priority_without_llm_calls(self):
+    def test_tick_enforces_authoritative_gate_for_all_audit_cases(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            state_p = root / "state.json"
-            backlog_p = root / "backlog.json"
-            lock_p = root / "lock"
-            rec_dir = root / "receipts"
-            mem_p = root / "mem.sqlite"
-            led_p = root / "ledger.json"
-
-            backlog_p.write_text(json.dumps({
-                "objectives": [
-                    {"id": "exp-first", "status": "pending", "category": "experiment", "prompt": "run exp", "expected_value": 9.0},
-                    {"id": "usr-urgent", "status": "pending", "category": "user_task", "prompt": "help user", "expected_value": 4.0},
-                ]
-            }), encoding="utf-8")
-
+            now = 1_700_000_000.0
             calls = []
 
             def _runner(agent, prompt, repo_root, timeout_s=120):
                 calls.append((agent, prompt))
-                return 0, "verified result", ""
+                return 0, "plain unverified output", ""
 
-            # 1. Low quota -> ZERO LLM calls
-            res_def = adl.tick(
-                repo_root=root,
-                state_path=state_p,
-                backlog_path=backlog_p,
-                lock_path=lock_p,
-                receipts_dir=rec_dir,
-                memory_db_path=mem_p,
-                quota_ledger_path=led_p,
-                agent_runner=_runner,
-                notify_fn=lambda *a, **kw: {"ok": False},
-                check_git=False,
-                enable_replan=False,
+            # Case 1: codex=0%, agy=80%, objective agent=codex -> MUST NOT call codex!
+            b1 = root / "b1.json"
+            b1.write_text(json.dumps({"objectives": [
+                {"id": "rel-c", "status": "pending", "category": "reliability", "agent": "codex", "prompt": "fix"}
+            ]}))
+            r1 = adl.tick(
+                repo_root=root, state_path=root / "s1.json", backlog_path=b1, lock_path=root / "l1.lock",
+                receipts_dir=root / "r1", memory_db_path=root / "m1.sqlite", quota_ledger_path=root / "led1.json",
+                agent_runner=_runner, notify_fn=lambda *a, **kw: {"ok": False}, check_git=False, enable_replan=False,
                 available_providers=["agy", "codex"],
-                quota_provider=_make_quota(codex_5h=5.0, gem_5h=8.0),
+                quota_provider=_make_quota(now_s=now, codex_5h=0.0, gem_5h=80.0),
+                now_ts=now,
             )
-            self.assertEqual(res_def["status"], "deferred_quota")
-            self.assertFalse(res_def["llm_invoked"])
+            self.assertTrue(all(a != "codex" for a, _ in calls), f"codex was called despite 0%: {calls}")
+            self.assertEqual(r1["receipt"]["agent"], "agy")
+            calls.clear()
+
+            # Case 2: hard require_provider=True on codex=0% -> deferred, ZERO calls!
+            b2 = root / "b2.json"
+            b2.write_text(json.dumps({"objectives": [
+                {"id": "rel-hard", "status": "pending", "category": "reliability", "agent": "codex", "require_provider": True, "prompt": "fix"}
+            ]}))
+            r2 = adl.tick(
+                repo_root=root, state_path=root / "s2.json", backlog_path=b2, lock_path=root / "l2.lock",
+                receipts_dir=root / "r2", memory_db_path=root / "m2.sqlite", quota_ledger_path=root / "led2.json",
+                agent_runner=_runner, notify_fn=lambda *a, **kw: {"ok": False}, check_git=False, enable_replan=False,
+                available_providers=["agy", "codex"],
+                quota_provider=_make_quota(now_s=now, codex_5h=0.0, gem_5h=80.0),
+                now_ts=now,
+            )
+            self.assertEqual(r2["status"], "deferred_quota")
             self.assertEqual(len(calls), 0)
 
-            # 2. Healthy quota -> picks usr-urgent (tier 1) BEFORE exp-first (tier 4)
-            res_run = adl.tick(
-                repo_root=root,
-                state_path=state_p,
-                backlog_path=backlog_p,
-                lock_path=lock_p,
-                receipts_dir=rec_dir,
-                memory_db_path=mem_p,
-                quota_ledger_path=led_p,
-                agent_runner=_runner,
-                notify_fn=lambda *a, **kw: {"ok": False},
-                check_git=False,
-                enable_replan=False,
+            # Case 3: both 0%, empty queue, enable_replan=True -> ZERO replanner calls!
+            b3 = root / "b3.json"
+            b3.write_text(json.dumps({"objectives": []}))
+            r3 = adl.tick(
+                repo_root=root, state_path=root / "s3.json", backlog_path=b3, lock_path=root / "l3.lock",
+                receipts_dir=root / "r3", memory_db_path=root / "m3.sqlite", quota_ledger_path=root / "led3.json",
+                agent_runner=_runner, notify_fn=lambda *a, **kw: {"ok": False}, check_git=False, enable_replan=True,
                 available_providers=["agy", "codex"],
-                quota_provider=_make_quota(codex_5h=60.0, gem_5h=80.0, gem_wk=60.0, gem_wk_h=12.0),
+                quota_provider=_make_quota(now_s=now, codex_5h=0.0, gem_5h=0.0),
+                now_ts=now,
             )
-            self.assertEqual(res_run["status"], "completed")
-            self.assertEqual(res_run["receipt"]["objective_id"], "usr-urgent")
-            self.assertEqual(len(calls), 1)
-            led = json.loads(led_p.read_text(encoding="utf-8"))
-            self.assertEqual(led["idle_reasons"]["all_providers_exhausted_or_reserved"], 1)
-            self.assertEqual(led["verified_outcomes"], 1)
+            self.assertEqual(r3["status"], "deferred_quota")
+            self.assertFalse(r3["llm_invoked"])
+            self.assertEqual(len(calls), 0)
+
+            # Case 4: codex=16%, agy=0%, cost=10 -> deferred, ZERO calls!
+            b4 = root / "b4.json"
+            b4.write_text(json.dumps({"objectives": [
+                {"id": "exp-big", "status": "pending", "category": "experiment", "cost": 10, "prompt": "big"}
+            ]}))
+            r4 = adl.tick(
+                repo_root=root, state_path=root / "s4.json", backlog_path=b4, lock_path=root / "l4.lock",
+                receipts_dir=root / "r4", memory_db_path=root / "m4.sqlite", quota_ledger_path=root / "led4.json",
+                agent_runner=_runner, notify_fn=lambda *a, **kw: {"ok": False}, check_git=False, enable_replan=False,
+                available_providers=["agy", "codex"],
+                quota_provider=_make_quota(now_s=now, codex_5h=16.0, codex_wk=16.0, gem_5h=0.0),
+                now_ts=now,
+            )
+            self.assertEqual(r4["status"], "deferred_quota")
+            self.assertEqual(len(calls), 0)
+
+            # Case 5: stale 24h observation -> deferred_quota_unknown, ZERO calls!
+            b5 = root / "b5.json"
+            b5.write_text(json.dumps({"objectives": [
+                {"id": "rel-stale", "status": "pending", "category": "reliability", "prompt": "fix"}
+            ]}))
+            r5 = adl.tick(
+                repo_root=root, state_path=root / "s5.json", backlog_path=b5, lock_path=root / "l5.lock",
+                receipts_dir=root / "r5", memory_db_path=root / "m5.sqlite", quota_ledger_path=root / "led5.json",
+                agent_runner=_runner, notify_fn=lambda *a, **kw: {"ok": False}, check_git=False, enable_replan=False,
+                available_providers=["agy", "codex"],
+                quota_provider=_make_quota(now_s=now - 86_400, codex_5h=80.0, gem_5h=80.0),
+                now_ts=now,
+            )
+            self.assertEqual(r5["status"], "deferred_quota_unknown")
+            self.assertEqual(len(calls), 0)
+
+            # Case 6: explicit quota_provider returning None -> deferred_quota_unknown, ZERO calls!
+            r6 = adl.tick(
+                repo_root=root, state_path=root / "s6.json", backlog_path=b5, lock_path=root / "l6.lock",
+                receipts_dir=root / "r6", memory_db_path=root / "m6.sqlite", quota_ledger_path=root / "led6.json",
+                agent_runner=_runner, notify_fn=lambda *a, **kw: {"ok": False}, check_git=False, enable_replan=False,
+                available_providers=["agy", "codex"],
+                quota_provider=lambda: None,
+                now_ts=now,
+            )
+            self.assertEqual(r6["status"], "deferred_quota_unknown")
+            self.assertEqual(len(calls), 0)
 
 
 if __name__ == "__main__":

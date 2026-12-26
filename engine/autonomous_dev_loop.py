@@ -657,9 +657,15 @@ def tick(
         if not ok_res:
             return {"status": "paused_resource_limit", "reason": res_reason, "llm_invoked": False, "schedule": decision}
 
-        if pending and decision["action"] in ("defer_quota", "defer_owner"):
+        enforce_quota = (quota_provider is not None) or (available_providers is None)
+        if enforce_quota and pending and decision["action"] in ("defer_quota", "defer_quota_unknown", "defer_owner"):
+            st_map = {
+                "defer_quota": "deferred_quota",
+                "defer_quota_unknown": "deferred_quota_unknown",
+                "defer_owner": "deferred_owner_reserve",
+            }
             return {
-                "status": "deferred_quota" if decision["action"] == "defer_quota" else "deferred_owner_reserve",
+                "status": st_map[decision["action"]],
                 "reason": decision["idle_reason"],
                 "llm_invoked": False,
                 "schedule": decision,
@@ -675,19 +681,30 @@ def tick(
         if available_providers is None:
             disc = runtime19.discover_models(False)
             live_providers = [p for p in ("agy", "codex") if disc.get("providers", {}).get(p, {}).get("installed")]
-            # Restrict live providers to those with usable quota above emergency reserve when known.
-            if decision.get("quota_known"):
-                eligible_names = {p for p, info in (decision.get("providers") or {}).items() if info.get("eligible")}
-                live_providers = [p for p in live_providers if p in eligible_names]
         else:
             live_providers = list(available_providers)
+
+        # Authoritative admission gate: whenever quota enforcement is active (live mode or
+        # explicit quota_provider), ALWAYS intersect with quota-eligible providers!
+        if enforce_quota:
+            eligible_set = set(decision.get("eligible_providers") or [])
+            live_providers = [p for p in live_providers if p in eligible_set]
 
         replanned_info = None
         if not pending:
             if not enable_replan:
                 if own_mem_db:
                     mem_con.close()
-                return {"status": "dormant_no_pending_work", "llm_invoked": False}
+                return {"status": "dormant_no_pending_work", "llm_invoked": False, "schedule": decision}
+            if enforce_quota and not live_providers:
+                if own_mem_db:
+                    mem_con.close()
+                return {
+                    "status": "deferred_quota" if decision.get("quota_known") else "deferred_quota_unknown",
+                    "reason": decision.get("idle_reason") or "no_eligible_providers_for_replan",
+                    "llm_invoked": False,
+                    "schedule": decision,
+                }
             replan_count_before = len(state.get("replans", []))
             no_work_fp_before = state.get("last_no_work_fp")
             new_obj, rep_status = _try_replan(
@@ -727,15 +744,25 @@ def tick(
             pending = [new_obj]
             replanned_info = new_obj["id"]
 
-        # When quota telemetry is known, prioritize strictly by owner-approved tiers:
-        # user_task > reliability > research > experiment. Otherwise preserve backlog order.
-        if decision.get("quota_known"):
+        # When quota telemetry is enforced, prioritize strictly by owner-approved tiers
+        # and ensure the selected primary provider is ALWAYS eligible (never run an ineligible provider!).
+        if enforce_quota and decision.get("quota_known"):
             ranked_pending = qs.rank_objectives(pending)
-            obj = dict(ranked_pending[0]) if ranked_pending else pending[0]
-            if decision.get("selected_provider") and not obj.get("agent"):
+            obj = dict(ranked_pending[0]) if ranked_pending else dict(pending[0])
+            pref = str(obj.get("agent") or "").strip().lower()
+            if pref and pref not in live_providers:
+                if obj.get("require_provider") is True or not live_providers:
+                    if own_mem_db:
+                        mem_con.close()
+                    return {
+                        "status": "deferred_quota",
+                        "reason": f"preferred_provider_ineligible:{pref}",
+                        "llm_invoked": False,
+                        "schedule": decision,
+                    }
+                obj["agent"] = decision.get("selected_provider") or live_providers[0]
+            elif not pref and decision.get("selected_provider") in live_providers:
                 obj["agent"] = decision["selected_provider"]
-            if decision.get("organization_hint") and not obj.get("org_mode"):
-                obj["org_mode"] = decision["organization_hint"]
         else:
             obj = pending[0]
         obj_id = obj["id"]
@@ -858,6 +885,7 @@ def tick(
         receipt = {
             "session_id": session_id,
             "organization": exec_trace["organization"],
+            "schedule_org_hint": decision.get("organization_hint"),
             "leases": exec_trace["leases"],
             "failover": exec_trace["failover"],
             "peer_review": exec_trace["peer_review"],
@@ -897,11 +925,26 @@ def tick(
                 f"Autonomous objective `{obj_id}` blocked after {obj.get('attempts', 1)} attempts.",
             )
 
+        # Refresh quota snapshot post-session when callable (bounded read-only observation)
+        post_decision = decision
+        if callable(quota_provider):
+            try:
+                post_raw = quota_provider()
+                post_decision = qs.recommend_schedule(
+                    post_raw,
+                    backlog.get("objectives", []),
+                    now_ts=finished_at,
+                    host_ok=True,
+                    owner_active=bool(owner_active),
+                )
+            except Exception:
+                post_decision = decision
         qs.update_ledger(
             quota_ledger_path,
-            decision,
+            post_decision,
             session_duration_s=round(finished_at - started_at, 2),
             outcome=outcome,
+            objective_verified=bool(exec_trace.get("objective_verified")),
             now_ts=finished_at,
         )
         return {
