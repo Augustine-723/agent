@@ -216,6 +216,7 @@ _WATCHED_MIGRATION_COLUMNS = (
     ("last_error", "TEXT"),
     ("payload_hash", "TEXT"),
     ("artifact_manifest", "TEXT"),
+    ("send_attempt_at", "INTEGER"),
 )
 
 
@@ -254,7 +255,8 @@ class SQLiteWatchedTasks:
                     lease_expires_at INTEGER,
                     last_error TEXT,
                     payload_hash TEXT,
-                    artifact_manifest TEXT
+                    artifact_manifest TEXT,
+                    send_attempt_at INTEGER
                 )"""
             )
             cols = {row[1] for row in con.execute("PRAGMA table_info(discord_watched_tasks)").fetchall()}
@@ -394,7 +396,7 @@ class SQLiteWatchedTasks:
                 """SELECT task_id, project_id, channel_id, reply_message_id, last_state,
                           delivered, created_at, updated_at, delivery_state, message_id,
                           idempotency_key, attempt_count, lease_owner, lease_token, lease_expires_at,
-                          last_error, payload_hash, artifact_manifest
+                          last_error, payload_hash, artifact_manifest, send_attempt_at
                    FROM discord_watched_tasks
                    WHERE task_id=?""",
                 (str(task_id),),
@@ -410,7 +412,7 @@ class SQLiteWatchedTasks:
                 """SELECT task_id, project_id, channel_id, reply_message_id, last_state,
                           delivered, created_at, updated_at, delivery_state, message_id, idempotency_key,
                           attempt_count, lease_owner, lease_token, lease_expires_at, last_error,
-                          payload_hash, artifact_manifest
+                          payload_hash, artifact_manifest, send_attempt_at
                    FROM discord_watched_tasks
                    WHERE delivered=0 OR delivery_state IN (?, ?, ?, ?, ?)
                    ORDER BY created_at ASC""",
@@ -433,7 +435,7 @@ class SQLiteWatchedTasks:
             rows = con.execute(
                 """SELECT task_id, project_id, channel_id, reply_message_id, last_state,
                           delivered, delivery_state, message_id, idempotency_key,
-                          attempt_count, last_error, payload_hash, artifact_manifest
+                          attempt_count, last_error, payload_hash, artifact_manifest, send_attempt_at
                    FROM discord_watched_tasks
                    WHERE delivery_state=?
                    ORDER BY created_at ASC""",
@@ -515,6 +517,7 @@ class SQLiteWatchedTasks:
                        payload_hash=COALESCE(?, payload_hash),
                        artifact_manifest=COALESCE(?, artifact_manifest),
                        attempt_count=attempt_count+1,
+                       send_attempt_at=?,
                        last_error=NULL,
                        updated_at=?
                    WHERE task_id=? AND delivered=0 AND delivery_state IN (?, ?, ?)""",
@@ -526,6 +529,7 @@ class SQLiteWatchedTasks:
                     idempotency_key,
                     payload_hash,
                     manifest_json,
+                    ts,
                     ts,
                     str(task_id),
                     DELIVERY_PENDING,
