@@ -649,11 +649,14 @@ class SQLiteWatchedTasks:
         lease_token=None,
         expected_state=None,
         expected_idempotency_key=None,
+        expected_attempt_count=None,
+        expected_send_attempt_at=None,
     ):
         """Return task to PENDING after a definitive non-delivery failure or confirmed-absent reconciliation.
 
         When lease_token is provided, requires the matching unexpired IN_FLIGHT lease.
-        When expected_state / expected_idempotency_key are provided, binds atomically to that exact attempt.
+        When expected_* fields are provided, binds atomically to that exact attempt/generation
+        so stale strong-absence proofs can never reset a newer attempt (ABA prevention).
         """
         ts = int(time.time() if now_ts is None else now_ts)
         con = self._connect(isolation_level=None)
@@ -676,7 +679,7 @@ class SQLiteWatchedTasks:
                         ts,
                     ),
                 )
-            elif expected_state is not None or expected_idempotency_key is not None:
+            elif any(v is not None for v in (expected_state, expected_idempotency_key, expected_attempt_count, expected_send_attempt_at)):
                 clauses = ["task_id=?", "delivery_state NOT IN (?, ?)"]
                 params = [DELIVERY_PENDING, str(reason)[:240], ts, str(task_id), DELIVERY_DELIVERED, DELIVERY_IN_FLIGHT]
                 if expected_state is not None:
@@ -685,6 +688,12 @@ class SQLiteWatchedTasks:
                 if expected_idempotency_key is not None:
                     clauses.append("idempotency_key=?")
                     params.append(str(expected_idempotency_key))
+                if expected_attempt_count is not None:
+                    clauses.append("attempt_count=?")
+                    params.append(int(expected_attempt_count))
+                if expected_send_attempt_at is not None:
+                    clauses.append("send_attempt_at=?")
+                    params.append(float(expected_send_attempt_at))
                 cur = con.execute(
                     f"""UPDATE discord_watched_tasks
                         SET delivered=0, delivery_state=?, lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL,

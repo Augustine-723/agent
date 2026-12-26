@@ -667,6 +667,8 @@ async def process_pending_deliveries(
                         stats["pending_verify"] += 1
                         stats["skipped"] += 1
                 elif status == "absent":
+                    # Bind atomically to captured attempt_count & send_attempt_at (ABA fence).
+                    # Fail closed (never fall back to unguarded reset) if adapter rejects fenced kwargs.
                     try:
                         reset_ok = watcher.mark_pending_retry(
                             tid,
@@ -674,9 +676,11 @@ async def process_pending_deliveries(
                             now_ts=now_ts,
                             expected_state=dc.DELIVERY_PENDING_VERIFY,
                             expected_idempotency_key=item.get("idempotency_key"),
+                            expected_attempt_count=item.get("attempt_count"),
+                            expected_send_attempt_at=item.get("send_attempt_at"),
                         )
                     except TypeError:
-                        reset_ok = watcher.mark_pending_retry(tid, reason="reconciled_absent", now_ts=now_ts)
+                        reset_ok = False
                     if reset_ok:
                         comp.forget_notification(event_key)
                     stats["skipped"] += 1
