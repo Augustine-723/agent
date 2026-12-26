@@ -362,6 +362,25 @@ class TestRC3ContractFidelity(unittest.TestCase):
                 pid, "report.md", task_id="task-A", version=reg_a["version"], expected_sha256="0" * 64
             )
             self.assertIsNone(bad)
+
+            # 4. Automatic Discord delivery _resolve_artifacts() preserves task_id, version, sha256!
+            import asyncio
+            files_a, man_a, blk_a = asyncio.run(
+                dlb._resolve_artifacts(
+                    client, pid,
+                    [{"name": "report.md", "task_id": "task-A", "version": reg_a["version"], "sha256": reg_a["sha256"]}],
+                    lambda blob, name: (name, blob),
+                )
+            )
+            self.assertIsNone(blk_a, f"unexpected block: {blk_a} / {man_a}")
+            self.assertEqual(files_a, [("report.md", b"CONTENT-A")])
+
+            # 5. Filename-only entry with task_id="task-A" MUST still fetch Task A, NOT LEGACY-DATA!
+            files_fn, man_fn, blk_fn = asyncio.run(
+                dlb._resolve_artifacts(client, pid, ["report.md"], lambda blob, name: (name, blob), task_id="task-A")
+            )
+            self.assertIsNone(blk_fn, f"unexpected block: {blk_fn} / {man_fn}")
+            self.assertEqual(files_fn, [("report.md", b"CONTENT-A")])
         finally:
             proc.terminate()
             try:
@@ -373,6 +392,31 @@ class TestRC3ContractFidelity(unittest.TestCase):
                 proc.stdout.close()
             if proc.stderr:
                 proc.stderr.close()
+
+    def test_p0_2_multi_version_artifact_delivers_latest_once_and_allows_historical(self):
+        cfg = dc.DiscordAuthConfig(
+            owner_user_ids=frozenset({"owner-1"}),
+            allowed_channel_ids=frozenset({"chan-1"}),
+            approval_secret="test-secret-key",
+            allow_dm=False,
+            default_project_id="system-inspection",
+        )
+        comp = dc.DiscordCompanion(cfg)
+        task_a = {"task_id": "task-A", "expected_artifacts": '["report.md"]', "result": {}}
+        delivs = [
+            {"name": "report.md", "task_id": "task-A", "version": 1, "sha256": "aaa"},
+            {"name": "report.md", "task_id": "task-A", "version": 2, "sha256": "bbb"},
+        ]
+        # Default: returns SINGLE latest version (v2) once — NEVER duplicate [v2, v2]!
+        latest = comp._select_task_artifacts(task_a, delivs)
+        self.assertEqual(len(latest), 1)
+        self.assertEqual(latest[0]["version"], 2)
+        self.assertEqual(latest[0]["sha256"], "bbb")
+        # Explicit historical retrieval: version=1
+        hist = comp._select_task_artifacts(task_a, delivs, version=1)
+        self.assertEqual(len(hist), 1)
+        self.assertEqual(hist[0]["version"], 1)
+        self.assertEqual(hist[0]["sha256"], "aaa")
 
 
 if __name__ == "__main__":

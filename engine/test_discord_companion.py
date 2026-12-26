@@ -274,7 +274,7 @@ class TestDiscordCompanion(unittest.TestCase):
                     ]
                 }
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return None
 
             @staticmethod
@@ -379,7 +379,7 @@ class TestDiscordCompanion(unittest.TestCase):
                     ]
                 }
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return None
 
             @staticmethod
@@ -446,7 +446,7 @@ class TestDiscordCompanion(unittest.TestCase):
                     ]
                 }
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return None
 
             @staticmethod
@@ -514,7 +514,7 @@ class TestDiscordCompanion(unittest.TestCase):
             def workspace(self, project_id):
                 return {"tasks": [{"task_id": "task-R", "state": "COMPLETED", "result": {"finding": "Report R.", "artifacts": []}}]}
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return None
 
             @staticmethod
@@ -588,7 +588,7 @@ class TestDiscordCompanion(unittest.TestCase):
                     }
                 return None
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return None
 
             @staticmethod
@@ -639,7 +639,7 @@ class TestDiscordCompanion(unittest.TestCase):
                     ]
                 }
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return self.blobs.get(name)
 
             @staticmethod
@@ -845,7 +845,7 @@ class TestDiscordCompanion(unittest.TestCase):
                     ]
                 }
 
-            def fetch_artifact_bytes(self, project_id, name):
+            def fetch_artifact_bytes(self, project_id, name, **kwargs):
                 return self.blobs.get(name)
 
             @staticmethod

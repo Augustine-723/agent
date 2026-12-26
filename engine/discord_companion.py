@@ -1011,11 +1011,13 @@ class DiscordCompanion:
         s = s.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere").strip()
         return (s[: max_len - 3] + "...") if len(s) > max_len else s
 
-    def _task_scoped_artifacts(self, task_row, project_delivs):
-        """Return only deliverables demonstrably belonging to this exact task.
+    def _select_task_artifacts(self, task_row, project_delivs, *, version=None):
+        """Return deduplicated task-scoped deliverable metadata with explicit version semantics.
 
-        Rejects any deliverable carrying a conflicting task_id and never matches
-        filenames by substring (preventing cross-task leakage like `t-1` in `t-10_summary.md`).
+        - Default (`version=None`): selects the SINGLE latest verified version per `(task_id, name)`.
+        - Explicit (`version=k`): selects only version `k` (historical retrieval).
+        - Legacy entries without `task_id` are included only when exact name is in `expected_artifacts`
+          or `result.artifacts`, and never override a task-bound entry with the same name.
         """
         import json as _json
         tid = str(task_row.get("task_id") or task_row.get("id") or "").strip()
@@ -1036,7 +1038,9 @@ class DiscordCompanion:
                 vals = res.get(k)
                 if isinstance(vals, list):
                     allowed.update(str(x) for x in vals if x)
-        scoped = []
+
+        by_name_bound = {}
+        legacy_by_name = {}
         for d in (project_delivs or []):
             if not isinstance(d, dict):
                 continue
@@ -1044,15 +1048,29 @@ class DiscordCompanion:
             if not name or not self.rt._safe_deliverable_name(name):
                 continue
             d_tid = str(d.get("task_id") or "").strip()
-            # Hard ownership check: if deliverable records a task_id, it MUST match exactly
             if d_tid:
-                if tid and d_tid == tid:
-                    scoped.append(name)
-                continue
-            # Only when deliverable has no task_id metadata, allow exact listed expected/result artifact name
-            if name in allowed:
-                scoped.append(name)
-        return scoped
+                if not tid or d_tid != tid:
+                    continue
+                d_ver = int(d.get("version") or 0)
+                if version is not None and d_ver != int(version):
+                    continue
+                by_name_bound.setdefault(name, []).append(d)
+            elif version is None and name in allowed:
+                legacy_by_name.setdefault(name, d)
+
+        selected = []
+        for name in sorted(by_name_bound.keys()):
+            cands = by_name_bound[name]
+            latest = max(cands, key=lambda e: int(e.get("version") or 0))
+            selected.append(latest)
+        for name in sorted(legacy_by_name.keys()):
+            if name not in by_name_bound:
+                selected.append(legacy_by_name[name])
+        return selected
+
+    def _task_scoped_artifacts(self, task_row, project_delivs, *, version=None):
+        """Return deduplicated task-scoped deliverable filenames (latest version once by default)."""
+        return [str(d["name"]) for d in self._select_task_artifacts(task_row, project_delivs, version=version)]
 
     def _contextual_intent(self, msg):
         """Strict, fail-safe contextual intent detection.
@@ -1315,12 +1333,8 @@ class DiscordCompanion:
                         delivs = self.rt.deliverables(pid) or []
                     except Exception:
                         delivs = []
-                names = self._task_scoped_artifacts(t_row, delivs)
-                art_meta = [
-                    d for d in delivs
-                    if isinstance(d, dict) and str(d.get("name") or "") in names
-                    and (not d.get("task_id") or str(d.get("task_id")) == str(tid))
-                ]
+                art_meta = self._select_task_artifacts(t_row, delivs)
+                names = [str(d["name"]) for d in art_meta]
                 reply = (
                     ("這項工作的完整報告檔案：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無屬於此任務的報告附件。")
                     if zh_ctx

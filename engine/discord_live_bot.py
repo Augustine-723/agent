@@ -332,11 +332,12 @@ async def _lookup_task_with_reason(rt, project_id, task_id, ws_cache):
     return None, "task_not_found_in_workspace_or_direct_lookup"
 
 
-async def _resolve_artifacts(rt, proj, raw_arts, file_factory):
-    """Fetch and verify all declared deliverables.
+async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
+    """Fetch and verify all declared deliverables, preserving task/version/SHA-256 identity.
 
     Returns (files, manifest, blocked_reason). Never silently skips a required
-    artifact that is missing, empty, malformed, unsafe, or fails integrity checks.
+    artifact that is missing, empty, malformed, unsafe, or fails integrity checks,
+    and never substitutes an unbound legacy file when task_id is specified.
     """
     files = []
     manifest = []
@@ -344,15 +345,25 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory):
         if isinstance(entry, dict):
             aname = str(entry.get("name") or "").strip()
             required = bool(entry.get("required", True))
-            expected_sha = str(entry.get("sha256") or "").strip().lower() or None
+            expected_sha = str(entry.get("sha256") or entry.get("expected_sha256") or "").strip().lower() or None
             expected_size = entry.get("size")
             allow_empty = bool(entry.get("allow_empty", False))
+            entry_tid = str(entry.get("task_id") or task_id or "").strip() or None
+            entry_ver = entry.get("version")
+            if entry_ver is not None:
+                try:
+                    entry_ver = int(entry_ver)
+                except Exception:
+                    manifest.append({"name": aname, "status": "invalid_version", "required": True})
+                    return [], manifest, f"invalid_artifact_version:{aname}"
         elif isinstance(entry, str):
             aname = entry.strip()
             required = True
             expected_sha = None
             expected_size = None
             allow_empty = False
+            entry_tid = str(task_id or "").strip() or None
+            entry_ver = None
         else:
             manifest.append({"name": "", "status": "malformed_entry", "required": True})
             return [], manifest, "malformed_artifact_entry"
@@ -367,7 +378,26 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory):
             if required:
                 return [], manifest, f"unsafe_artifact_name:{aname}"
             continue
-        blob = await asyncio.to_thread(rt.fetch_artifact_bytes, proj, aname)
+        if entry_tid is not None or entry_ver is not None or expected_sha is not None:
+            try:
+                blob = await asyncio.to_thread(
+                    rt.fetch_artifact_bytes,
+                    proj,
+                    aname,
+                    task_id=entry_tid,
+                    version=entry_ver,
+                    expected_sha256=expected_sha,
+                )
+            except TypeError:
+                # Strict fail-closed: legacy client cannot prove task-bound identity
+                if entry_tid is not None:
+                    manifest.append({"name": aname, "status": "identity_unsupported", "required": required})
+                    if required:
+                        return [], manifest, f"artifact_identity_unsupported:{aname}"
+                    continue
+                blob = await asyncio.to_thread(rt.fetch_artifact_bytes, proj, aname)
+        else:
+            blob = await asyncio.to_thread(rt.fetch_artifact_bytes, proj, aname)
         if blob is None:
             manifest.append({"name": aname, "status": "missing", "required": required})
             if required:
@@ -535,7 +565,7 @@ async def process_pending_deliveries(
             ]
             art_names = [n for n in art_names if n]
             # Validate & fetch all declared artifacts before formatting/sending
-            art_files, art_manifest, blocked_reason = await _resolve_artifacts(rt, proj, raw_arts, file_factory)
+            art_files, art_manifest, blocked_reason = await _resolve_artifacts(rt, proj, raw_arts, file_factory, task_id=tid)
             if blocked_reason is not None:
                 watcher.mark_blocked_artifact(
                     tid,
