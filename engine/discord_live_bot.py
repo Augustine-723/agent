@@ -746,10 +746,12 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
     return _reconcile
 
 
-def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-inspection",), now_ts=None):
+def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-inspection",), now_ts=None, overlap_s=60.0):
     """Auto-register NEW Web-originated tasks into SQLiteWatchedTasks for Discord delivery.
 
-    Uses a durable watermark so enabling sync never replays historical completed tasks.
+    Uses a durable watermark with a bounded overlap window so same-second ties and
+    late-visible tasks are reconciled idempotently via INSERT OR IGNORE without
+    replaying historical tasks created before initial enablement.
     """
     now = int(time.time() if now_ts is None else now_ts)
     wm_key = f"web_sync_watermark:{channel_id}"
@@ -758,6 +760,7 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
         watcher.set_meta(wm_key, str(now))
         return 0
     watermark = float(raw_wm)
+    cutoff = max(0.0, watermark - float(overlap_s))
     added = 0
     seen_projects = list(project_ids)
     try:
@@ -779,12 +782,13 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
             if not tid:
                 continue
             created = float(t.get("created_at") or t.get("updated_at") or 0)
-            if created <= watermark:
+            if created < cutoff:
                 continue
-            watcher.watch(tid, pid, channel_id, reply_message_id="", now_ts=int(created))
+            if watcher.get_task(tid) is None:
+                watcher.watch(tid, pid, channel_id, reply_message_id="", now_ts=int(created))
+                added += 1
             if created > max_ts:
                 max_ts = created
-            added += 1
     if max_ts > watermark:
         watcher.set_meta(wm_key, str(max_ts))
     return added

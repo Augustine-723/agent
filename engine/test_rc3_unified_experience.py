@@ -70,6 +70,13 @@ class TestRC3UnifiedExperience(unittest.TestCase):
         # Re-sync does not duplicate
         added2 = dlb.sync_web_tasks_to_watcher(watcher, rt, "chan-1", now_ts=270)
         self.assertEqual(added2, 0)
+        # Same-second tie & late-visible task within overlap window IS captured idempotently (Codex fix)
+        rt.tasks.append({"task_id": "new-web-3-tie", "project_id": "system-inspection", "created_at": 250})
+        rt.tasks.append({"task_id": "new-web-4-late", "project_id": "system-inspection", "created_at": 220})
+        added3 = dlb.sync_web_tasks_to_watcher(watcher, rt, "chan-1", now_ts=280)
+        self.assertEqual(added3, 2)
+        self.assertIsNotNone(watcher.get_task("new-web-3-tie"))
+        self.assertIsNotNone(watcher.get_task("new-web-4-late"))
 
     def test_p0_2_run_listener_passes_classifier_and_on_message_forwards_reference(self):
         src = (Path(__file__).resolve().parent / "discord_live_bot.py").read_text(encoding="utf-8")
