@@ -155,9 +155,63 @@ def _take(available, project_filter=None, quota_status=None):
     now = time.time()
     with store.transaction() as db:
         init(db)
-        # If the controller vanished, external execution is uncertain. Never replay that turn.
-        db.execute("""UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
-                      WHERE state IN ('DISPATCHED','RUNNING') AND expires<?""", (now,))
+        # If the controller vanished, external execution is uncertain.
+        # Only rows that explicitly opt into recovery metadata invoke recover_task();
+        # unopted or unfenced rows stay fail-closed.
+        expired = db.execute(
+            "SELECT * FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING') AND expires<?",
+            (now,),
+        ).fetchall()
+        for stale in expired:
+            try:
+                stale_ctx = json.loads(stale["context"]) if stale["context"] else {}
+            except Exception:
+                stale_ctx = {}
+            rec_cfg = stale_ctx.get("recovery") if isinstance(stale_ctx, dict) else None
+            has_rec_cfg = isinstance(rec_cfg, dict)
+            ckpt_path = (
+                stale_ctx.get("checkpoint_path")
+                if isinstance(stale_ctx, dict) and stale_ctx.get("checkpoint_path")
+                else (rec_cfg.get("checkpoint_path") if has_rec_cfg else None)
+            )
+            if ckpt_path or has_rec_cfg:
+                cfg = rec_cfg if has_rec_cfg else {}
+                # Fail closed: require explicit boolean fenced=True and idempotent=True
+                # (never default incomplete/untrusted recovery metadata to safe-to-replay).
+                explicitly_fenced = cfg.get("fenced") is True
+                explicitly_idempotent = cfg.get("idempotent") is True
+                if not explicitly_fenced:
+                    db.execute(
+                        """UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
+                           WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
+                        (stale["project_id"], stale["task_id"], stale["run_token"]),
+                    )
+                    continue
+                try:
+                    recover_task(
+                        db,
+                        stale,
+                        failure_kind=cfg.get("failure_kind", "crash"),
+                        checkpoint_path=ckpt_path,
+                        input_version=cfg.get("input_version", "v1"),
+                        idempotent=explicitly_idempotent,
+                        host_available=bool(cfg.get("host_available", True)),
+                        alt_host_ready=bool(cfg.get("alt_host_ready", False)),
+                        fenced=True,
+                        now=now,
+                    )
+                except Exception as exc:
+                    db.execute(
+                        """UPDATE dispatch17 SET state='FAILED',reason=?
+                           WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
+                        (f"recovery error: {type(exc).__name__}", stale["project_id"], stale["task_id"], stale["run_token"]),
+                    )
+            else:
+                db.execute(
+                    """UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
+                       WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
+                    (stale["project_id"], stale["task_id"], stale["run_token"]),
+                )
         active = db.execute("SELECT project_id,agent_id FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING')").fetchall()
         busy_agents = {row["agent_id"] for row in active}
         busy_projects = {row["project_id"] for row in active}

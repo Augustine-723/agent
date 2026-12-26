@@ -1,9 +1,11 @@
 """Isolated unit tests for RI-004 dispatch17.recover_task() wiring."""
+import contextlib
 import json
 import pathlib
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 
 import dispatch17
 import recovery_contract as rc
@@ -172,6 +174,165 @@ class TestDispatch17Recovery(unittest.TestCase):
             self.assertEqual(out_stale["state"], "STALE")
             self.assertFalse(out_stale["requeued"])
             self.assertEqual(db.execute("SELECT run_token FROM dispatch17 WHERE task_id='task-stale'").fetchone()["run_token"], "tok-new")
+
+
+class TestDispatch17TakeReaper(unittest.TestCase):
+    def _run_take(self, db):
+        @contextlib.contextmanager
+        def _fake_tx(write=True):
+            yield db
+
+        with mock.patch.object(dispatch17.store, "transaction", _fake_tx), \
+             mock.patch.object(dispatch17, "init", lambda conn: None):
+            return dispatch17._take({"agy": True, "codex": True})
+
+    def test_take_reaps_expired_valid_checkpoint_requeues_with_resume_from(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            art = p / "part.bin"
+            art.write_text("checkpoint-payload", encoding="utf-8")
+            ckpt = p / "ckpt.json"
+            ctx = {
+                "goal": "ri-004 take resume",
+                "model": "agy",
+                "checkpoint_path": str(ckpt),
+                "recovery": {"input_version": "v3", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+            }
+            rc.seal_checkpoint(
+                ckpt,
+                task_id="take-resume",
+                input_version="v3",
+                context_obj=ctx,
+                step=4,
+                state_obj={"offset": 12},
+                artifact_path=art,
+            )
+
+            db = _make_db()
+            _insert_row(db, task_id="take-resume", state="RUNNING", context=ctx, attempts=1, retry_limit=3, run_token="tok-r1", expires=1.0)
+            self._run_take(db)
+
+            stored = db.execute("SELECT * FROM dispatch17 WHERE task_id='take-resume'").fetchone()
+            self.assertEqual(stored["state"], "QUEUED")
+            self.assertIsNone(stored["run_token"])
+            self.assertIsNone(stored["expires"])
+            self.assertGreater(stored["retry_at"], 0)
+            stored_ctx = json.loads(stored["context"])
+            self.assertIn("resume_from", stored_ctx)
+            self.assertEqual(stored_ctx["resume_from"]["task_id"], "take-resume")
+            self.assertEqual(stored_ctx["resume_from"]["input_version"], "v3")
+            self.assertEqual(stored_ctx["resume_from"]["last_step"], 4)
+            self.assertEqual(stored_ctx["resume_from"]["state"], {"offset": 12})
+
+    def test_take_reaps_expired_corrupt_or_mismatched_checkpoint_quarantined_not_resumed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            db = _make_db()
+
+            # Corrupt checkpoint
+            corrupt_ckpt = p / "corrupt.json"
+            corrupt_ckpt.write_text("{bad-json", encoding="utf-8")
+            ctx_corrupt = {
+                "goal": "ri-004 take corrupt",
+                "checkpoint_path": str(corrupt_ckpt),
+                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+            }
+            _insert_row(db, task_id="take-corrupt", state="RUNNING", context=ctx_corrupt, attempts=1, retry_limit=3, run_token="tok-c1", expires=1.0)
+
+            # Mismatched task_id checkpoint with non-idempotent task -> FAILED without resume
+            wrong_ckpt = p / "wrong.json"
+            ctx_mismatch = {
+                "goal": "ri-004 take mismatch",
+                "checkpoint_path": str(wrong_ckpt),
+                "recovery": {"input_version": "v1", "idempotent": False, "fenced": True, "failure_kind": "disconnect"},
+            }
+            rc.seal_checkpoint(wrong_ckpt, task_id="someone-else", input_version="v1", context_obj=ctx_mismatch, step=2, state_obj={"k": "v"})
+            _insert_row(db, task_id="take-mismatch", state="DISPATCHED", context=ctx_mismatch, attempts=1, retry_limit=3, run_token="tok-m1", expires=1.0)
+
+            self._run_take(db)
+
+            self.assertFalse(corrupt_ckpt.exists())
+            self.assertTrue((p / "corrupt.json.quarantined").exists())
+            corrupt_row = db.execute("SELECT * FROM dispatch17 WHERE task_id='take-corrupt'").fetchone()
+            self.assertEqual(corrupt_row["state"], "QUEUED")
+            self.assertNotIn("resume_from", json.loads(corrupt_row["context"]))
+
+            self.assertFalse(wrong_ckpt.exists())
+            self.assertTrue((p / "wrong.json.quarantined").exists())
+            mismatch_row = db.execute("SELECT * FROM dispatch17 WHERE task_id='take-mismatch'").fetchone()
+            self.assertEqual(mismatch_row["state"], "FAILED")
+            self.assertNotIn("resume_from", json.loads(mismatch_row["context"]))
+
+    def test_take_reaps_expired_unopted_and_unfenced_rows_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            db = _make_db()
+
+            # Unopted row (no checkpoint_path, no recovery dict)
+            _insert_row(
+                db, task_id="take-unopted", state="RUNNING",
+                context={"goal": "plain task"}, attempts=1, retry_limit=3, run_token="tok-u1", expires=1.0,
+            )
+
+            # Opted-in with checkpoint_path, but explicitly unfenced -> fail closed, checkpoint untouched
+            ckpt = p / "unfenced.json"
+            ctx_unfenced = {
+                "goal": "unfenced task",
+                "checkpoint_path": str(ckpt),
+                "recovery": {"input_version": "v1", "idempotent": False, "fenced": False, "failure_kind": "disconnect"},
+            }
+            rc.seal_checkpoint(ckpt, task_id="take-unfenced", input_version="v1", context_obj=ctx_unfenced, step=1, state_obj={"s": 1})
+            _insert_row(
+                db, task_id="take-unfenced", state="DISPATCHED",
+                context=ctx_unfenced, attempts=1, retry_limit=3, run_token="tok-uf1", expires=1.0,
+            )
+
+            self._run_take(db)
+
+            for tid in ("take-unopted", "take-unfenced"):
+                row = db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone()
+                self.assertEqual(row["state"], "FAILED")
+                self.assertEqual(row["reason"], "dispatch outcome unknown after timeout")
+                self.assertNotIn("resume_from", json.loads(row["context"]))
+            self.assertTrue(ckpt.exists())
+
+    def test_take_reaps_expired_opted_in_at_retry_limit_fails_without_requeue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            db = _make_db()
+
+            ckpt = p / "limit.json"
+            ctx_limit = {
+                "goal": "at retry limit",
+                "checkpoint_path": str(ckpt),
+                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+            }
+            rc.seal_checkpoint(ckpt, task_id="take-limit", input_version="v1", context_obj=ctx_limit, step=5, state_obj={"done": False})
+            _insert_row(
+                db, task_id="take-limit", state="RUNNING",
+                context=ctx_limit, attempts=3, retry_limit=3, run_token="tok-l1", expires=1.0,
+            )
+
+            # Also verify retry_limit=0 with attempts=0 fails without requeue
+            ctx_zero = {
+                "goal": "zero retry limit",
+                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+            }
+            _insert_row(
+                db, task_id="take-zero", state="RUNNING",
+                context=ctx_zero, attempts=0, retry_limit=0, run_token="tok-z1", expires=1.0,
+            )
+
+            self._run_take(db)
+
+            limit_row = db.execute("SELECT * FROM dispatch17 WHERE task_id='take-limit'").fetchone()
+            self.assertEqual(limit_row["state"], "FAILED")
+            self.assertEqual(limit_row["reason"], "retry_limit_exhausted")
+            self.assertNotIn("resume_from", json.loads(limit_row["context"]))
+
+            zero_row = db.execute("SELECT * FROM dispatch17 WHERE task_id='take-zero'").fetchone()
+            self.assertEqual(zero_row["state"], "FAILED")
+            self.assertEqual(zero_row["reason"], "retry_limit_exhausted")
 
 
 if __name__ == "__main__":
