@@ -212,6 +212,13 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
             context["authorized_workspace"] = str(ws)
             context["allowed_root"] = str(allowed_root)
             meta["cli_restricted191"] = False
+        elif system_inspection is True and inspection_scope is not None and resolved_policy == "RESEARCH":
+            context["recovery"] = {
+                "input_version": "v1",
+                "idempotent": True,
+                "failure_kind": "disconnect",
+                "trusted_source": "runtime19_server_policy",
+            }
         for item in context["project_notes"]:
             item[1] = item[1][:800]
         task = dispatch17.insert(db, project_id, key, instruction, context, 1, priority, policy)
