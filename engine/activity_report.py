@@ -37,6 +37,9 @@ DEFAULT_CONFIG = {
 DEFAULT_REPOS = (
     Path("/home/augustine/DuoAI-semantic-core"),
     Path("/home/augustine/DuoAI-autodev-worker"),
+    Path("/home/augustine/DuoAI-rc3"),
+    Path("/home/augustine/DuoAI-rc2"),
+    Path("/home/augustine/DuoAI-maturity-bench"),
 )
 DEFAULT_RESEARCH_ISSUES = Path("/home/augustine/DuoAI-semantic-core/RESEARCH_ISSUES.md")
 
@@ -156,6 +159,33 @@ def _collect_commits(repos, start_ts):
     return sorted(seen.values(), key=lambda x: x["ts"], reverse=True)
 
 
+def _collect_research_receipts(state_dir: Path, start_ts: float):
+    """Discover sprint research/swarm/review receipt files under state_dir (deduplicated)."""
+    out = []
+    seen = set()
+    base = Path(state_dir)
+    if not base.is_dir():
+        return out
+    for p in sorted(base.glob("sprint_*")):
+        candidates = [p] if p.is_file() else list(p.rglob("receipt*.json")) + list(p.rglob("*codex*review*.txt")) + list(p.rglob("initial_patch.diff"))
+        for c in candidates:
+            if not c.is_file():
+                continue
+            rp = str(c.resolve())
+            if rp in seen:
+                continue
+            try:
+                mt = c.stat().st_mtime
+            except OSError:
+                continue
+            if mt < start_ts:
+                continue
+            seen.add(rp)
+            kind = "patch" if c.name.endswith(".diff") else ("review" if "review" in c.name.lower() else "receipt")
+            out.append({"name": c.name, "kind": kind, "mtime": mt, "path": rp})
+    return sorted(out, key=lambda x: x["mtime"], reverse=True)
+
+
 def _collect_open_research_issues(path: Path):
     if not path or not Path(path).is_file():
         return []
@@ -271,6 +301,7 @@ def collect_activity(
 
     dispatch17 = _collect_dispatch17_snapshot(sd / "studio.sqlite")
     commits = _collect_commits(repos, start_ts)
+    research_receipts = _collect_research_receipts(sd, start_ts)
     open_issues = _collect_open_research_issues(Path(research_issues_path) if research_issues_path else None)
 
     snap = hm.collect_snapshot() if include_live_host else None
@@ -304,7 +335,13 @@ def collect_activity(
         "tested_capabilities": len(tested_sessions),
         "objectively_verified": len(indep_verified_sessions),
         "user_visible_improvements": len(user_visible_sessions),
-        "receipts_recorded": receipt_count,
+        "receipts_recorded": receipt_count + len(research_receipts),
+        "sprint_artifacts_count": len(research_receipts),
+        "sprint_artifact_kinds": {
+            k: sum(1 for r in research_receipts if r["kind"] == k)
+            for k in ("receipt", "review", "patch")
+            if any(r["kind"] == k for r in research_receipts)
+        },
         "memory_recalled": memory_recalled,
         "failed_or_blocked": len(failed_or_blocked),
         "disputed": len(disputed),
