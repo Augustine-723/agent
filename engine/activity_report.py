@@ -202,10 +202,25 @@ def _collect_research_receipts(state_dir: Path, start_ts: float, end_ts: float |
                     continue
             elif kind == "review":
                 txt = blob.decode("utf-8", errors="ignore")
-                for v in ("READY_FOR_OWNER_RELEASE_APPROVAL", "READY_FOR_STAGING_ACCEPTANCE", "NEEDS_FIX"):
-                    if v in txt:
-                        verdict = v
-                        break
+                import re as _re
+                verdict_re = _re.compile(
+                    r"^\s*(?:final\s+)?verdict\s*:\s*\*{0,2}`?"
+                    r"(READY_FOR_OWNER_RELEASE_APPROVAL|READY_FOR_STAGING_ACCEPTANCE|NEEDS_FIX)"
+                    r"`?\*{0,2}\b",
+                    _re.IGNORECASE,
+                )
+                matched = set()
+                for line in txt.splitlines():
+                    stripped = line.lstrip()
+                    if stripped.startswith(">"):
+                        continue
+                    m = verdict_re.match(line)
+                    if m:
+                        matched.add(m.group(1).upper())
+                if len(matched) == 1:
+                    verdict = next(iter(matched))
+                elif len(matched) > 1:
+                    verdict = "UNRESOLVED_CONFLICT"
             seen_sha.add(sha)
             out.append({"name": c.name, "kind": kind, "mtime": mt, "sha256": sha[:12], "verdict": verdict})
     return sorted(out, key=lambda x: x["mtime"], reverse=True)

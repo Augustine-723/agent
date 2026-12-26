@@ -126,7 +126,7 @@ class TestRC399EAuditAcceptance(unittest.TestCase):
             ("other_bot_mentions_task", [_Msg("9911", _Author("other-bot"), "task-1 done:task-1:COMPLETED:abcd", 1960)], "inconclusive"),
             ("running_status_same_bot", [_Msg("9912", _Author("my-bot"), "Running task-1...", 1960)], "inconclusive"),
             ("older_report_before_attempt", [_Msg("9913", _Author("my-bot"), "done:task-1:COMPLETED:abcd", 1920)], "inconclusive"),
-            ("exact_bot_fresh_idem", [_Msg("9914", _Author("my-bot"), "[Done] done:task-1:COMPLETED:abcd", 1960)], "found"),
+            ("exact_bot_fresh_idem", [_Msg("9914", _Author("my-bot"), "[Done] Completed.\nref: `done:task-1:COMPLETED:abcd`", 1960)], "found"),
         ]:
             with self.subTest(label=label):
                 async def _fetch(cid, _m=msgs):

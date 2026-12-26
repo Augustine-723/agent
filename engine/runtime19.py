@@ -715,7 +715,7 @@ def _save_artifact_manifest(dst_dir, entries):
     os.replace(tmp, mp)
 
 
-def register_deliverable(project_id, src_path, *, task_id=None, version=None):
+def register_deliverable(project_id, src_path, *, task_id=None, version=None, idempotent=False):
     """Safely copy an authorized artifact into project deliverables and return its SHA-256 manifest.
 
     When `task_id` is provided, stores immutably under `_tasks/<task_id>/v<version>/<name>`
@@ -748,6 +748,23 @@ def register_deliverable(project_id, src_path, *, task_id=None, version=None):
             try:
                 manifest = _load_artifact_manifest(dst_dir, check_disk_consistency=False, allow_missing_manifest=True)
                 _resolve_stale_publishing_markers(dst_dir, manifest, tid, name=src.name)
+                if idempotent and version is None:
+                    src_sha = _sha256_file(src.resolve())
+                    matching = [
+                        e for e in manifest
+                        if isinstance(e, dict)
+                        and e.get("task_id") == tid
+                        and e.get("name") == src.name
+                        and str(e.get("sha256") or "") == src_sha
+                    ]
+                    if matching:
+                        matching.sort(key=lambda e: int(e.get("version") or 0), reverse=True)
+                        for m_entry in matching:
+                            rel_m = str(m_entry.get("relpath") or "")
+                            if rel_m:
+                                cand_m = (dst_dir / rel_m).resolve()
+                                if cand_m.is_relative_to(dst_dir) and cand_m.is_file() and _sha256_file(cand_m) == src_sha:
+                                    return dict(m_entry)
                 existing_versions = [
                     int(e.get("version") or 0)
                     for e in manifest
@@ -1006,7 +1023,7 @@ def register_deliverable_bytes(project_id, task_id, name, content_b64):
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / str(name)
         p.write_bytes(raw)
-        return register_deliverable(project_id, str(p), task_id=task_id)
+        return register_deliverable(project_id, str(p), task_id=task_id, idempotent=True)
 
 
 def api(payload):

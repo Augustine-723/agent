@@ -721,13 +721,91 @@ async def process_pending_deliveries(
                         if isinstance(d, dict) and str(d.get("task_id") or "").strip() == str(tid)
                     ]
                     raw_arts.extend(registered_for_task)
+            # Compute current known artifact names before deciding whether to publish a generated report.
             art_names = [
                 str(a.get("name") or "").strip() if isinstance(a, dict) else str(a).strip()
                 for a in (raw_arts or [])
                 if isinstance(a, (dict, str))
             ]
             art_names = list(dict.fromkeys(n for n in art_names if n))
-            # Validate & fetch all declared artifacts before formatting/sending
+
+            # P0-1 & P0-2: Persist generated long-finding reports idempotently BEFORE computing
+            # final payload_hash / artifact_manifest / idempotency_key or calling send_fn().
+            auto_in_memory_file = None
+            if full_report_bytes is not None:
+                auto_sha = hashlib.sha256(full_report_bytes).hexdigest()
+                # Check if this exact generated report is already durably registered for the task
+                existing_auto = None
+                for d in raw_arts:
+                    if (
+                        isinstance(d, dict)
+                        and str(d.get("task_id") or "").strip() == str(tid)
+                        and str(d.get("name") or "").strip() in ("report.md", "finding_report.md")
+                        and str(d.get("sha256") or "").strip() == auto_sha
+                        and not d.get("missing")
+                    ):
+                        existing_auto = d
+                        break
+                if existing_auto is not None:
+                    # Already persisted from a prior attempt (e.g. ACK loss or pre-accept retry):
+                    # reuse exact entry without republishing or duplicating attachments.
+                    pass
+                elif callable(getattr(rt, "register_deliverable_bytes", None)):
+                    auto_name = "finding_report.md" if "report.md" in art_names else "report.md"
+                    pub_entry = None
+                    pub_exc = None
+                    try:
+                        pub_entry = await asyncio.to_thread(rt.register_deliverable_bytes, proj, tid, auto_name, full_report_bytes)
+                    except Exception as exc:
+                        pub_exc = exc
+                        # ACK-loss safety: check whether publication actually committed with exact SHA.
+                        if hasattr(rt, "deliverables"):
+                            try:
+                                try:
+                                    recheck = await asyncio.to_thread(rt.deliverables, proj, task_id=tid)
+                                except TypeError:
+                                    recheck = await asyncio.to_thread(rt.deliverables, proj)
+                                if isinstance(recheck, list):
+                                    for d in recheck:
+                                        if (
+                                            isinstance(d, dict)
+                                            and str(d.get("task_id") or "").strip() == str(tid)
+                                            and str(d.get("name") or "").strip() == auto_name
+                                            and str(d.get("sha256") or "").strip() == auto_sha
+                                            and not d.get("missing")
+                                        ):
+                                            pub_entry = d
+                                            break
+                            except Exception:
+                                pass
+                    if not isinstance(pub_entry, dict) or not pub_entry.get("name") or not pub_entry.get("sha256"):
+                        reason = (
+                            f"report_publish_failed:{type(pub_exc).__name__}"
+                            if pub_exc is not None
+                            else "report_publish_failed:malformed_response"
+                        )
+                        print(f"watch_loop persist_report error task={tid}: {reason}", flush=True)
+                        watcher.mark_blocked_lookup(tid, reason=reason, now_ts=now_ts)
+                        stats["blocked"] += 1
+                        stats["skipped"] += 1
+                        continue
+                    raw_arts.append(pub_entry)
+                else:
+                    # Legacy runtime client without register_deliverable_bytes: attach in memory once.
+                    auto_name = "finding_report.md" if "report.md" in art_names else "report.md"
+                    auto_in_memory_file = file_factory(full_report_bytes, auto_name) if file_factory else (full_report_bytes, auto_name)
+                    art_names.append(auto_name)
+
+            art_names = [
+                str(a.get("name") or "").strip() if isinstance(a, dict) else str(a).strip()
+                for a in (raw_arts or [])
+                if isinstance(a, (dict, str))
+            ]
+            if auto_in_memory_file is not None:
+                art_names.append("finding_report.md" if "report.md" in art_names else "report.md")
+            art_names = list(dict.fromkeys(n for n in art_names if n))
+
+            # Validate & fetch all declared artifacts (including persisted generated report)
             art_files, art_manifest, blocked_reason = await _resolve_artifacts(rt, proj, raw_arts, file_factory, task_id=tid)
             if blocked_reason is not None:
                 watcher.mark_blocked_artifact(
@@ -761,21 +839,19 @@ async def process_pending_deliveries(
                 continue
             formatted = True
             files = []
-            if full_report_bytes is not None:
-                auto_name = "finding_report.md" if "report.md" in art_names else "report.md"
-                if hasattr(rt, "register_deliverable_bytes"):
-                    try:
-                        await asyncio.to_thread(rt.register_deliverable_bytes, proj, tid, auto_name, full_report_bytes)
-                    except Exception as exc:
-                        print(f"watch_loop persist_report error task={tid}: {type(exc).__name__}: {exc}", flush=True)
-                files.append(file_factory(full_report_bytes, auto_name) if file_factory else (full_report_bytes, auto_name))
+            if auto_in_memory_file is not None:
+                files.append(auto_in_memory_file)
             files.extend(art_files)
 
             payload_hash = hashlib.sha256(
                 f"{tid}|{state}|{note}|{json.dumps(art_manifest, sort_keys=True)}".encode("utf-8")
             ).hexdigest()
             idempotency_key = f"done:{tid}:{state}:{payload_hash[:16]}"
-            outbound_note = f"{note}\nref: `{idempotency_key}`" if "ref:" not in note else note
+            # P0-3: ALWAYS append the reserved structured correlation footer regardless of prose.
+            footer = f"\nref: `{idempotency_key}`"
+            max_body = max(0, 2000 - len(footer))
+            body = note if len(note) <= max_body else note[: max(0, max_body - 1)] + "…"
+            outbound_note = f"{body}{footer}"
             lease_token = f"{lease_owner}:{secrets.token_hex(8)}"
             won = watcher.claim_for_delivery(
                 tid,
@@ -949,10 +1025,11 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
                     if float(msg_dt.timestamp()) < attempt_ts:
                         continue
                 content = str(getattr(msg, "content", "") or "")
-                # Require exact per-delivery idempotency_key correlation (never bare task_id substring,
-                # which falsely matches running-status texts or unrelated prior reports).
-                if idem and idem in content:
-                    return {"found": True, "status": "found", "message_id": str(msg.id)}
+                # Require exact reserved structured footer token (never bare substring or prose echo).
+                if idem:
+                    import re as _re
+                    if _re.search(rf"(?:^|\n)ref:\s*`{_re.escape(idem)}`\s*(?:$|\n)", content):
+                        return {"found": True, "status": "found", "message_id": str(msg.id)}
             if len(messages) >= int(scan_limit):
                 return {"found": False, "status": "incomplete_visibility", "authoritative": False, "incomplete": True}
             return {
