@@ -90,12 +90,17 @@ class HttpRuntimeClient:
             "operation": operation,
         })
 
-    def deliverables(self, project_id):
-        try:
-            res = self._call({"action": "deliverables", "project_id": project_id})
-            return res if isinstance(res, list) else (res.get("deliverables", []) if isinstance(res, dict) else [])
-        except Exception:
-            return []
+    def deliverables(self, project_id, *, task_id=None):
+        """List deliverables for a project; propagates HTTP/transport errors (never masks 503 as [])."""
+        payload = {"action": "deliverables", "project_id": project_id}
+        if task_id is not None:
+            payload["task_id"] = str(task_id)
+        res = self._call(payload)
+        if isinstance(res, list):
+            return res
+        if isinstance(res, dict) and isinstance(res.get("deliverables"), list):
+            return res["deliverables"]
+        raise RuntimeError(f"invalid deliverables response type: {type(res).__name__}")
 
     def fetch_artifact_bytes(self, project_id, name, *, task_id=None, version=None, expected_sha256=None, max_bytes=8 * 1024 * 1024):
         """Fetch a SHA-256-verified deliverable over localhost HTTP preserving task/version identity."""

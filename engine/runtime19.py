@@ -663,6 +663,21 @@ def deliverables(project_id, *, task_id=None):
             continue
         p = (root / rel).resolve()
         if not p.is_relative_to(root) or p.is_symlink() or not p.is_file():
+            # Preserve vanished manifest entries so callers block instead of silently
+            # dropping required files or falling back from missing v2 to older v1.
+            import os as _os
+            out.append({
+                "name": name,
+                "task_id": e.get("task_id"),
+                "version": e.get("version"),
+                "bytes": e.get("bytes"),
+                "sha256": e.get("sha256"),
+                "expected_sha256": e.get("sha256"),
+                "missing": True,
+                "kind": "text" if _os.path.splitext(name)[1].lower() in TEXT_EXTS else "binary",
+                "previewable": False,
+                "download_url": e.get("download_url"),
+            })
             continue
         size = p.stat().st_size
         if size > DOWNLOAD_LIMIT:
