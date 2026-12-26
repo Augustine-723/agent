@@ -556,6 +556,25 @@ def _validate_manifest_entry(entry, idx):
         raise RuntimeError(f"artifact manifest entry[{idx}] invalid version: {ver!r}")
 
 
+def _find_publishing_markers(dst_dir, *, filter_task_id=None):
+    """Return sorted list of unresolved `.publishing` marker Paths under `_tasks/` (excluding `_abandoned/`)."""
+    tasks_dir = dst_dir / "_tasks"
+    if not tasks_dir.is_dir():
+        return []
+    root = tasks_dir / str(filter_task_id) if filter_task_id is not None else tasks_dir
+    if not root.is_dir():
+        return []
+    markers = []
+    for p in root.rglob("*.publishing"):
+        if not p.is_file():
+            continue
+        rel_parts = p.relative_to(tasks_dir).parts
+        if len(rel_parts) >= 2 and rel_parts[1] == "_abandoned":
+            continue
+        markers.append(p)
+    return sorted(markers)
+
+
 def _scan_task_artifact_files(dst_dir, *, filter_task_id=None):
     """Return set of relative paths of real files under `_tasks/` (optionally scoped to one task)."""
     tasks_dir = dst_dir / "_tasks"
@@ -568,16 +587,49 @@ def _scan_task_artifact_files(dst_dir, *, filter_task_id=None):
     for p in root.rglob("*"):
         if not p.is_file():
             continue
-        if p.name.endswith(".tmp") or p.name.endswith(".publishing"):
+        rel_parts = p.relative_to(tasks_dir).parts
+        if len(rel_parts) >= 2 and rel_parts[1] == "_abandoned":
             continue
-        if p.with_name(f"{p.name}.publishing").is_file():
+        if p.name.endswith(".tmp") or p.name.endswith(".publishing"):
             continue
         found.add(str(p.relative_to(dst_dir)))
     return found
 
 
+def _resolve_stale_publishing_markers(dst_dir, manifest, tid):
+    """Under exclusive `_manifest.lock`, resolve stale `.publishing` markers for `tid`.
+
+    - If the artifact path is already recorded in `_manifest.json`, unlink its stale marker.
+    - If uncommitted (not in `_manifest.json`), move both orphan artifact (if present) and
+      marker into `_tasks/<tid>/_abandoned/<ver>_<ns>/` so active scans see only committed files.
+    """
+    import os
+    manifest_rels = {
+        str(e["relpath"])
+        for e in manifest
+        if isinstance(e, dict) and isinstance(e.get("relpath"), str) and e.get("relpath").strip()
+    }
+    task_root = dst_dir / "_tasks" / str(tid)
+    for marker in _find_publishing_markers(dst_dir, filter_task_id=tid):
+        artifact_name = marker.name[: -len(".publishing")]
+        artifact_path = marker.with_name(artifact_name)
+        rel_artifact = str(artifact_path.relative_to(dst_dir))
+        if rel_artifact in manifest_rels:
+            try:
+                marker.unlink(missing_ok=True)
+            except OSError:
+                pass
+            continue
+        parent_rel = artifact_path.parent.relative_to(task_root).as_posix().replace("/", "_")
+        abandoned_dir = task_root / "_abandoned" / f"{parent_rel}_{time.time_ns()}"
+        abandoned_dir.mkdir(parents=True, exist_ok=True)
+        if artifact_path.exists() or artifact_path.is_symlink():
+            os.replace(artifact_path, abandoned_dir / artifact_path.name)
+        os.replace(marker, abandoned_dir / marker.name)
+
+
 def _max_on_disk_version(dst_dir, tid, name):
-    """Return highest integer version folder containing `name` on disk under `_tasks/<tid>/v*`."""
+    """Return highest integer version folder containing `name` under `_tasks/<tid>/v*` or `_abandoned/v*_*`."""
     import re
     tdir = dst_dir / "_tasks" / str(tid)
     if not tdir.is_dir():
@@ -587,10 +639,19 @@ def _max_on_disk_version(dst_dir, tid, name):
         m = re.fullmatch(r"v(\d+)", child.name)
         if m and child.is_dir() and (child / name).exists():
             best = max(best, int(m.group(1)))
+    abandoned = tdir / "_abandoned"
+    if abandoned.is_dir():
+        for child in abandoned.iterdir():
+            m = re.match(r"v(\d+)_", child.name)
+            if m and child.is_dir() and (child / name).exists():
+                best = max(best, int(m.group(1)))
     return best
 
 
 def _load_artifact_manifest(dst_dir, *, filter_task_id=None, check_disk_consistency=True, allow_missing_manifest=False):
+    if check_disk_consistency or not allow_missing_manifest:
+        if _find_publishing_markers(dst_dir, filter_task_id=filter_task_id):
+            raise RuntimeError("artifact publication in progress or interrupted")
     mp = dst_dir / "_manifest.json"
     if not mp.is_file():
         if not allow_missing_manifest:
@@ -670,6 +731,7 @@ def register_deliverable(project_id, src_path, *, task_id=None, version=None):
             fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
             try:
                 manifest = _load_artifact_manifest(dst_dir, check_disk_consistency=False, allow_missing_manifest=True)
+                _resolve_stale_publishing_markers(dst_dir, manifest, tid)
                 existing_versions = [
                     int(e.get("version") or 0)
                     for e in manifest
