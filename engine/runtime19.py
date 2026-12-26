@@ -360,7 +360,7 @@ def step(project_id=None):
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
             return {"skills": advanced, "dispatch": {}}
     # Deterministic maintenance ALWAYS runs for all projects regardless of skill tag or quota.
-    reaped = dispatch17.reap_expired_leases(fence_verifier=None)
+    reaped = dispatch17.reap_expired_leases()
     with store.transaction(write=False) as db:
         projects = db.execute(
             """SELECT DISTINCT project_id FROM dispatch17

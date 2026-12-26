@@ -571,9 +571,11 @@ async def process_pending_deliveries(
                     stats["pending_verify"] += 1
                     stats["skipped"] += 1
                     continue
-                min_checked_at = item.get("updated_at")
+                # Use created_at as a stable lower bound that survives post-crash lease claims
+                # (Codex review finding: updated_at advances on lease retry and could reject valid scans).
+                min_checked_at = item.get("created_at")
                 if min_checked_at is None:
-                    min_checked_at = item.get("created_at")
+                    min_checked_at = item.get("updated_at")
                 status, mid = _parse_reconcile_outcome(
                     outcome,
                     expected_channel_id=item.get("channel_id"),
