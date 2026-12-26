@@ -1073,10 +1073,12 @@ class DiscordCompanion:
         return [str(d["name"]) for d in self._select_task_artifacts(task_row, project_delivs, version=version)]
 
     def _extract_requested_version(self, msg):
-        """Parse an explicit artifact version number (e.g. '第 1 版', 'v1', 'version 1'), or None."""
-        m = re.search(r"第\s*(\d+)\s*版", str(msg or ""))
+        """Parse an explicit artifact version number (incl. mixed CJK-English like '把完整報告v1給我')."""
+        s = str(msg or "")
+        m = re.search(r"第\s*(\d+)\s*版", s)
         if not m:
-            m = re.search(r"\b(?:v|version\s*)(\d+)\b", str(msg or ""), re.I)
+            # ASCII boundary (not Unicode \b, since CJK chars are \w in Python regex!)
+            m = re.search(r"(?<![A-Za-z0-9_])(?:v|version\s*)(\d+)(?![A-Za-z0-9_])", s, re.I)
         return int(m.group(1)) if m else None
 
     def _contextual_intent(self, msg):

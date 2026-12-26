@@ -345,9 +345,11 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
     manifest = []
     expected_tid = str(task_id or "").strip() or None
 
-    # Pre-validate entries and deduplicate multi-version dicts to single latest version per name
+    # Pre-validate entries, detect order-independent digest conflicts (A4),
+    # and deduplicate multi-version dicts to single latest version per name (A2).
     normalized = []
     latest_ver_by_name = {}
+    sha_by_key = {}
     for entry in (raw_arts or []):
         if isinstance(entry, dict):
             aname = str(entry.get("name") or "").strip()
@@ -368,6 +370,14 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
                 except Exception:
                     manifest.append({"name": aname, "status": "invalid_version", "required": True})
                     return [], manifest, f"invalid_artifact_version:{aname}"
+            # A4: Order-independent conflicting SHA-256 rejection for same (task_id, name, version)
+            if aname and expected_sha:
+                dkey = (entry_tid, aname, entry_ver)
+                prev_sha = sha_by_key.get(dkey)
+                if prev_sha is not None and prev_sha != expected_sha:
+                    manifest.append({"name": aname, "status": "digest_conflict", "required": True, "task_id": entry_tid, "version": entry_ver})
+                    return [], manifest, f"artifact_digest_conflict:{aname}"
+                sha_by_key[dkey] = expected_sha
             item = {
                 "aname": aname, "required": required, "expected_sha": expected_sha,
                 "expected_size": expected_size, "allow_empty": allow_empty,
@@ -605,20 +615,26 @@ async def process_pending_deliveries(
             full_finding = str(res_obj.get("finding") or match.get("reason") or "")
             summary_body, full_report_bytes = dc.prepare_report_summary_and_attachment(full_finding)
             raw_arts = list(res_obj.get("artifacts") or []) if isinstance(res_obj, dict) else []
-            # A4: Also discover task-bound deliverables registered via runtime19.register_deliverable()
-            # even when dispatch17's default structured result omitted `result.artifacts`.
-            if not raw_arts and hasattr(rt, "deliverables"):
+            # A1 & A2: Always query registered task-bound deliverables so partial `result.artifacts`
+            # cannot hide missing files, and NEVER treat a deliverables() HTTP error/503 as empty!
+            if hasattr(rt, "deliverables"):
                 try:
                     try:
                         delivs = await asyncio.to_thread(rt.deliverables, proj, task_id=tid)
                     except TypeError:
                         delivs = await asyncio.to_thread(rt.deliverables, proj)
-                    raw_arts = [
-                        d for d in (delivs or [])
+                except Exception as exc:
+                    print(f"watch_loop deliverables lookup error task={tid}: {type(exc).__name__}: {exc}", flush=True)
+                    watcher.mark_blocked_lookup(tid, reason=f"deliverables_lookup_failed:{type(exc).__name__}", now_ts=now_ts)
+                    stats["blocked"] += 1
+                    stats["skipped"] += 1
+                    continue
+                if isinstance(delivs, list):
+                    registered_for_task = [
+                        d for d in delivs
                         if isinstance(d, dict) and str(d.get("task_id") or "").strip() == str(tid)
                     ]
-                except Exception:
-                    pass
+                    raw_arts.extend(registered_for_task)
             art_names = [
                 str(a.get("name") or "").strip() if isinstance(a, dict) else str(a).strip()
                 for a in (raw_arts or [])
