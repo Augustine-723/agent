@@ -191,24 +191,81 @@ def wake_pending(topic):
                       (view['id'],run_id,state))
 
 
+def choose_host_recovery(
+    spec,
+    *,
+    failure_kind='disconnect',
+    attempts=0,
+    retry_limit=1,
+    checkpoint_verified=False,
+    idempotent=None,
+    host_available=False,
+    alt_host_ready=False,
+    fenced=False,
+):
+    """Fail-closed host recovery planning helper wrapping recovery_contract."""
+    import recovery_contract
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 0:
+        raise ValueError(f"invalid attempts: {attempts!r}")
+    if isinstance(retry_limit, bool) or not isinstance(retry_limit, int) or retry_limit < 0:
+        raise ValueError(f"invalid retry_limit: {retry_limit!r}")
+    meta = spec if isinstance(spec, dict) else {}
+    if idempotent is None:
+        idempotent = meta.get('idempotent') is True
+    plan = recovery_contract.choose_recovery_strategy(
+        failure_kind=failure_kind,
+        attempts=attempts,
+        retry_limit=retry_limit,
+        checkpoint_verified=bool(checkpoint_verified),
+        idempotent=idempotent is True,
+        host_available=bool(host_available),
+        alt_host_ready=bool(alt_host_ready),
+        fenced=fenced is True,
+    )
+    return {
+        **plan,
+        'fenced': bool(fenced),
+        'host_available': bool(host_available),
+        'alt_host_ready': bool(alt_host_ready),
+        'checkpoint_verified': bool(checkpoint_verified),
+        'idempotent': bool(idempotent),
+    }
+
+
 def reconcile(run_id):
     """Reconcile controller state against the worker without re-launching."""
     with studio.db() as c:
         init(c)
-        row = c.execute('SELECT spec,state,snapshot FROM dual_runs15 WHERE id=?', (run_id,)).fetchone()
+        row = c.execute('SELECT spec,state,snapshot,misses FROM dual_runs15 WHERE id=?', (run_id,)).fetchone()
     if not row:
         raise ValueError('unknown run ID')
-    spec, prev_state, prev_snap = json.loads(row[0]), row[1], json.loads(row[2])
+    spec, prev_state, prev_snap, misses = json.loads(row[0]), row[1], json.loads(row[2]), row[3]
     if prev_state in TERMINAL:
         return {'id': run_id, 'action': 'already_terminal', 'state': prev_state}
     try:
         evidence = call(spec['host_config'], 'status', spec)
     except (OSError, subprocess.SubprocessError):
         mark_unknown(run_id, offline=True)
-        return {'id': run_id, 'action': 'still_offline', 'state': 'HOST_OFFLINE'}
+        recovery = choose_host_recovery(
+            spec,
+            failure_kind='disconnect',
+            attempts=misses,
+            host_available=False,
+            alt_host_ready=False,
+            fenced=False,
+        )
+        return {'id': run_id, 'action': 'still_offline', 'state': 'HOST_OFFLINE', 'recovery': recovery}
     except (ValueError, KeyError):
         mark_unknown(run_id)
-        return {'id': run_id, 'action': 'still_unknown', 'state': 'UNKNOWN'}
+        recovery = choose_host_recovery(
+            spec,
+            failure_kind='disconnect',
+            attempts=misses,
+            host_available=False,
+            alt_host_ready=False,
+            fenced=False,
+        )
+        return {'id': run_id, 'action': 'still_unknown', 'state': 'UNKNOWN', 'recovery': recovery}
     prev_token = prev_snap.get('lease_token')
     new_token = evidence.get('lease_token')
     if prev_token and new_token and prev_token != new_token:
