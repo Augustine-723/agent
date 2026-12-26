@@ -151,6 +151,72 @@ def cancel(project, task):
         store.event(db, "cancelled", {}, project, task)
 
 
+def _read_proc_starttime(pid):
+    """Read Linux /proc/<pid>/stat start_time (field 22) to defeat PID reuse.
+
+    Returns int start_time_ticks if process exists, None if definitively gone,
+    or 'UNKNOWN' if unreadable/non-Linux (callers MUST fail closed on 'UNKNOWN').
+    """
+    try:
+        pid_int = int(pid)
+        if pid_int <= 0:
+            return "UNKNOWN"
+    except (TypeError, ValueError):
+        return "UNKNOWN"
+    stat_path = Path(f"/proc/{pid_int}/stat")
+    try:
+        raw = stat_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "UNKNOWN"
+    # Field 2 (comm) may contain spaces/parens; split on the last ')'
+    rp = raw.rfind(")")
+    if rp == -1:
+        return "UNKNOWN"
+    rest = raw[rp + 2:].split()
+    if len(rest) < 20:
+        return "UNKNOWN"
+    try:
+        return int(rest[19])
+    except ValueError:
+        return "UNKNOWN"
+
+
+def capture_worker_identity(pid):
+    """Capture tamper-evident (pid, start_time_ticks) for a spawned local worker."""
+    st = _read_proc_starttime(pid)
+    if not isinstance(st, int):
+        return None
+    return {"pid": int(pid), "start_time_ticks": st}
+
+
+def verify_local_worker_exited(stale_row, now=None):
+    """Trusted OS-level fence verifier checking whether the recorded worker PID actually exited.
+
+    Defeats PID reuse by comparing Linux /proc/<pid>/stat start_time_ticks.
+    Fails closed (returns False) on missing metadata, unreadable /proc, or live matching worker.
+    """
+    try:
+        ctx = json.loads(stale_row["context"]) if stale_row["context"] else {}
+    except Exception:
+        return False
+    wi = ctx.get("worker_identity") if isinstance(ctx, dict) else None
+    if not isinstance(wi, dict):
+        return False
+    pid = wi.get("pid")
+    expected_st = wi.get("start_time_ticks")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return False
+    if isinstance(expected_st, bool) or not isinstance(expected_st, int):
+        return False
+    current_st = _read_proc_starttime(pid)
+    if current_st == "UNKNOWN":
+        return False
+    # Definitively gone OR OS reused the PID with a different start_time
+    return current_st is None or current_st != expected_st
+
+
 def _reap_expired_leases(db, now, *, fence_verifier=None):
     """Deterministically reap expired DISPATCHED/RUNNING leases (zero model calls required).
 
