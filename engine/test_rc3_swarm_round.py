@@ -61,6 +61,7 @@ class TestRC3SwarmRound(unittest.TestCase):
         raw_arts = [
             {"name": "report.md", "task_id": "task-A", "version": 1},
             {"name": "report.md", "task_id": "task-A", "version": 2},
+            "report.md",
         ]
         files, manifest, blocked = asyncio.run(
             dlb._resolve_artifacts(_RT(), "proj-a", raw_arts, lambda b, n: (n, b), task_id="task-A")

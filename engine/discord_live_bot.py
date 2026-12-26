@@ -389,16 +389,21 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
             manifest.append({"name": "", "status": "malformed_entry", "required": True})
             return [], manifest, "malformed_artifact_entry"
 
-    # Keep only the latest version for each name when versions are declared
+    # Keep only the single latest versioned entry per name; drop unversioned duplicates of the same name
     deduped = []
     seen_versioned = set()
+    seen_unversioned = set()
     for item in normalized:
         aname = item["aname"]
         ver = item["entry_ver"]
-        if aname and ver is not None and aname in latest_ver_by_name:
-            if ver != latest_ver_by_name[aname] or aname in seen_versioned:
+        if aname and aname in latest_ver_by_name:
+            if ver is None or ver != latest_ver_by_name[aname] or aname in seen_versioned:
                 continue
             seen_versioned.add(aname)
+        elif aname:
+            if aname in seen_unversioned:
+                continue
+            seen_unversioned.add(aname)
         deduped.append(item)
 
     for item in deduped:
