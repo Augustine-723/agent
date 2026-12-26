@@ -27,6 +27,7 @@ import uuid
 
 import adaptive_swarm as sw
 import experience_memory_bridge as emb
+import quota_scheduler as qs
 import runtime19
 import swarm_coord as sc
 
@@ -37,6 +38,7 @@ DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
 DEFAULT_BACKLOG = DEFAULT_STATE_DIR / "autodev_backlog.json"
 DEFAULT_RECEIPTS = DEFAULT_STATE_DIR / "autodev_receipts"
 DEFAULT_MEMORY_DB = DEFAULT_STATE_DIR / "autodev_memory.sqlite"
+DEFAULT_QUOTA_LEDGER = DEFAULT_STATE_DIR / "autodev_quota_ledger.json"
 DEFAULT_PROJECT_ID = "duo-autodev"
 MAX_REPLANS_PER_DAY = 8
 _UNSAFE_OBJ_MARKERS = (
@@ -590,6 +592,14 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
         lease_store.retire(l_primary.agent_id)
 
 
+def _default_quota_provider():
+    try:
+        import orchestrator16 as orch
+        return orch.quota_status()
+    except Exception:
+        return None
+
+
 def tick(
     *,
     repo_root: Path = DEFAULT_ROOT,
@@ -598,6 +608,7 @@ def tick(
     lock_path: Path = DEFAULT_LOCK,
     receipts_dir: Path = DEFAULT_RECEIPTS,
     memory_db_path: Path = DEFAULT_MEMORY_DB,
+    quota_ledger_path: Path = DEFAULT_QUOTA_LEDGER,
     agent_runner=_run_agent,
     notify_fn=_notify_discord,
     check_git=True,
@@ -606,6 +617,9 @@ def tick(
     memory_db=None,
     project_id=None,
     available_providers=None,
+    quota_provider=None,
+    owner_active=False,
+    now_ts=None,
 ):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
@@ -624,8 +638,32 @@ def tick(
         pending = [o for o in backlog.get("objectives", []) if o.get("status") == "pending"]
 
         ok_res, res_reason = _check_host_headroom()
+        q_raw = None
+        if quota_provider is not None:
+            q_raw = quota_provider() if callable(quota_provider) else quota_provider
+        elif available_providers is None:
+            q_raw = _default_quota_provider()
+
+        decision = qs.recommend_schedule(
+            q_raw,
+            backlog.get("objectives", []),
+            now_ts=now_ts,
+            host_ok=ok_res,
+            host_reason=res_reason,
+            owner_active=bool(owner_active),
+        )
+        qs.update_ledger(quota_ledger_path, decision, now_ts=now_ts)
+
         if not ok_res:
-            return {"status": "paused_resource_limit", "reason": res_reason, "llm_invoked": False}
+            return {"status": "paused_resource_limit", "reason": res_reason, "llm_invoked": False, "schedule": decision}
+
+        if pending and decision["action"] in ("defer_quota", "defer_owner"):
+            return {
+                "status": "deferred_quota" if decision["action"] == "defer_quota" else "deferred_owner_reserve",
+                "reason": decision["idle_reason"],
+                "llm_invoked": False,
+                "schedule": decision,
+            }
 
         if check_git:
             _fetch_origin(repo_root)
@@ -637,6 +675,10 @@ def tick(
         if available_providers is None:
             disc = runtime19.discover_models(False)
             live_providers = [p for p in ("agy", "codex") if disc.get("providers", {}).get(p, {}).get("installed")]
+            # Restrict live providers to those with usable quota above emergency reserve when known.
+            if decision.get("quota_known"):
+                eligible_names = {p for p, info in (decision.get("providers") or {}).items() if info.get("eligible")}
+                live_providers = [p for p in live_providers if p in eligible_names]
         else:
             live_providers = list(available_providers)
 
@@ -685,7 +727,17 @@ def tick(
             pending = [new_obj]
             replanned_info = new_obj["id"]
 
-        obj = pending[0]
+        # When quota telemetry is known, prioritize strictly by owner-approved tiers:
+        # user_task > reliability > research > experiment. Otherwise preserve backlog order.
+        if decision.get("quota_known"):
+            ranked_pending = qs.rank_objectives(pending)
+            obj = dict(ranked_pending[0]) if ranked_pending else pending[0]
+            if decision.get("selected_provider") and not obj.get("agent"):
+                obj["agent"] = decision["selected_provider"]
+            if decision.get("organization_hint") and not obj.get("org_mode"):
+                obj["org_mode"] = decision["organization_hint"]
+        else:
+            obj = pending[0]
         obj_id = obj["id"]
         agent = obj.get("agent", "agy")
         prompt = obj["prompt"]
@@ -845,7 +897,20 @@ def tick(
                 f"Autonomous objective `{obj_id}` blocked after {obj.get('attempts', 1)} attempts.",
             )
 
-        return {"status": outcome.lower(), "llm_invoked": exec_trace["organization"]["mode"] != "deterministic", "replanned_objective": replanned_info, "receipt": receipt}
+        qs.update_ledger(
+            quota_ledger_path,
+            decision,
+            session_duration_s=round(finished_at - started_at, 2),
+            outcome=outcome,
+            now_ts=finished_at,
+        )
+        return {
+            "status": outcome.lower(),
+            "llm_invoked": exec_trace["organization"]["mode"] != "deterministic",
+            "replanned_objective": replanned_info,
+            "schedule": decision,
+            "receipt": receipt,
+        }
 
 
 def set_paused(paused: bool, state_path: Path = DEFAULT_STATE, lock_path: Path = DEFAULT_LOCK):
