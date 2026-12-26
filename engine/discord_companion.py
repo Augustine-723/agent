@@ -1316,12 +1316,17 @@ class DiscordCompanion:
                     except Exception:
                         delivs = []
                 names = self._task_scoped_artifacts(t_row, delivs)
+                art_meta = [
+                    d for d in delivs
+                    if isinstance(d, dict) and str(d.get("name") or "") in names
+                    and (not d.get("task_id") or str(d.get("task_id")) == str(tid))
+                ]
                 reply = (
                     ("這項工作的完整報告檔案：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無屬於此任務的報告附件。")
                     if zh_ctx
                     else ("Full report files for this task: " + ", ".join(names) if names else f"That task is {state_txt} with no report attachment scoped to this task yet.")
                 )
-                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "artifacts": names, "deliver_attachments": bool(names), "reply": reply}
+                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "artifacts": names, "artifact_meta": art_meta, "deliver_attachments": bool(names), "reply": reply}
             except Exception:
                 return {"ok": False, "error": "context_lookup_failed", "reply": "暫時無法讀取該任務資訊。" if zh_ctx else "I couldn't retrieve details for that task right now."}
 

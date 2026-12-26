@@ -3802,8 +3802,12 @@ class Handler(BaseHTTPRequestHandler):
             qs=urllib.parse.parse_qs(self.path.partition('?')[2])
             proj=(qs.get('project') or [''])[0]
             name=(qs.get('name') or [''])[0]
+            task_id=(qs.get('task') or [None])[0] or None
+            raw_ver=(qs.get('version') or [None])[0] or None
+            exp_sha=(qs.get('sha256') or [None])[0] or None
             try:
-                path,size,sha,ctype=runtime19.open_deliverable(proj,name)
+                ver=int(raw_ver) if raw_ver is not None else None
+                path,size,sha,ctype=runtime19.open_deliverable(proj,name,task_id=task_id,version=ver,expected_sha256=exp_sha)
             except ValueError:
                 return self.send(404,dict(error='artifact not available'))
             self.send_response(200)

@@ -586,44 +586,51 @@ def register_deliverable(project_id, src_path, *, task_id=None, version=None):
     dst_dir.mkdir(parents=True, exist_ok=True)
 
     if task_id is not None:
+        import fcntl
         tid = str(task_id).strip()
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", tid):
             raise ValueError("invalid task identifier")
-        manifest = _load_artifact_manifest(dst_dir)
-        existing_versions = [
-            int(e.get("version") or 0)
-            for e in manifest
-            if isinstance(e, dict) and e.get("task_id") == tid and e.get("name") == src.name
-        ]
-        ver = int(version) if version is not None else (max(existing_versions, default=0) + 1)
-        if ver < 1:
-            raise ValueError("invalid artifact version")
-        task_dir = (dst_dir / "_tasks" / tid / f"v{ver}").resolve()
-        if not task_dir.is_relative_to(dst_dir):
-            raise ValueError("destination escapes deliverables directory")
-        task_dir.mkdir(parents=True, exist_ok=True)
-        dst = (task_dir / src.name).resolve()
-        if dst.parent != task_dir:
-            raise ValueError("destination escapes task artifact directory")
-        if dst.exists():
-            raise ValueError("immutable artifact version already exists")
-        shutil.copy2(src.resolve(), dst)
-        sha = _sha256_file(dst)
-        rel = str(dst.relative_to(dst_dir))
-        q = urllib.parse.urlencode({"project": project_id, "task": tid, "version": str(ver), "name": src.name})
-        entry = {
-            "project_id": project_id,
-            "task_id": tid,
-            "version": ver,
-            "name": src.name,
-            "bytes": dst.stat().st_size,
-            "sha256": sha,
-            "relpath": rel,
-            "download_url": f"/artifact?{q}",
-        }
-        manifest.append(entry)
-        _save_artifact_manifest(dst_dir, manifest)
-        return dict(entry)
+        lock_path = dst_dir / "_manifest.lock"
+        with open(lock_path, "a+") as lf:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            try:
+                manifest = _load_artifact_manifest(dst_dir)
+                existing_versions = [
+                    int(e.get("version") or 0)
+                    for e in manifest
+                    if isinstance(e, dict) and e.get("task_id") == tid and e.get("name") == src.name
+                ]
+                ver = int(version) if version is not None else (max(existing_versions, default=0) + 1)
+                if ver < 1:
+                    raise ValueError("invalid artifact version")
+                task_dir = (dst_dir / "_tasks" / tid / f"v{ver}").resolve()
+                if not task_dir.is_relative_to(dst_dir):
+                    raise ValueError("destination escapes deliverables directory")
+                task_dir.mkdir(parents=True, exist_ok=True)
+                dst = (task_dir / src.name).resolve()
+                if dst.parent != task_dir:
+                    raise ValueError("destination escapes task artifact directory")
+                if dst.exists():
+                    raise ValueError("immutable artifact version already exists")
+                shutil.copy2(src.resolve(), dst)
+                sha = _sha256_file(dst)
+                rel = str(dst.relative_to(dst_dir))
+                q = urllib.parse.urlencode({"project": project_id, "task": tid, "version": str(ver), "name": src.name, "sha256": sha})
+                entry = {
+                    "project_id": project_id,
+                    "task_id": tid,
+                    "version": ver,
+                    "name": src.name,
+                    "bytes": dst.stat().st_size,
+                    "sha256": sha,
+                    "relpath": rel,
+                    "download_url": f"/artifact?{q}",
+                }
+                manifest.append(entry)
+                _save_artifact_manifest(dst_dir, manifest)
+                return dict(entry)
+            finally:
+                fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
 
     # Legacy project-scoped flat registration (no provable task_id ownership)
     dst = (dst_dir / src.name).resolve()

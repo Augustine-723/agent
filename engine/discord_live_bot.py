@@ -97,18 +97,32 @@ class HttpRuntimeClient:
         except Exception:
             return []
 
-    def fetch_artifact_bytes(self, project_id, name, *, max_bytes=8 * 1024 * 1024):
-        """Fetch a verified safe deliverable over localhost HTTP with strict name & size caps."""
+    def fetch_artifact_bytes(self, project_id, name, *, task_id=None, version=None, expected_sha256=None, max_bytes=8 * 1024 * 1024):
+        """Fetch a SHA-256-verified deliverable over localhost HTTP preserving task/version identity."""
+        import hashlib
         safe = str(name or "").strip()
         if not self._safe_deliverable_name(safe):
             return None
-        qs = urllib.parse.urlencode({"project": str(project_id), "name": safe})
+        q = {"project": str(project_id), "name": safe}
+        if task_id is not None:
+            q["task"] = str(task_id)
+        if version is not None:
+            q["version"] = str(version)
+        if expected_sha256:
+            q["sha256"] = str(expected_sha256)
+        qs = urllib.parse.urlencode(q)
         url = f"{self.base_url}/artifact?{qs}"
         req = urllib.request.Request(url, headers={"Origin": self.base_url}, method="GET")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                hdr_sha = resp.headers.get("X-Artifact-SHA256")
                 data = resp.read(max_bytes + 1)
             if len(data) > max_bytes:
+                return None
+            actual_sha = hashlib.sha256(data).hexdigest()
+            if expected_sha256 and actual_sha != str(expected_sha256):
+                return None
+            if hdr_sha and actual_sha != hdr_sha:
                 return None
             return data
         except Exception:
@@ -945,11 +959,25 @@ async def run_listener(base_url: str, db_path: Path):
             reply_text = res["reply"]
             if res.get("ok") and res.get("deliver_attachments") and res.get("artifacts"):
                 pid = res.get("project_id", "system-inspection")
+                tid_ctx = res.get("task_id")
+                meta_by_name = {
+                    str(m.get("name")): m
+                    for m in (res.get("artifact_meta") or [])
+                    if isinstance(m, dict) and m.get("name")
+                }
                 failed_files = []
                 for fname in res["artifacts"]:
+                    meta = meta_by_name.get(str(fname), {})
                     try:
                         if hasattr(rt, "fetch_artifact_bytes"):
-                            blob = await asyncio.to_thread(rt.fetch_artifact_bytes, pid, fname)
+                            blob = await asyncio.to_thread(
+                                rt.fetch_artifact_bytes,
+                                pid,
+                                fname,
+                                task_id=meta.get("task_id") or tid_ctx,
+                                version=meta.get("version"),
+                                expected_sha256=meta.get("expected_sha256") or meta.get("sha256"),
+                            )
                         else:
                             blob = await asyncio.to_thread(rt.artifact, pid, fname)
                         if isinstance(blob, (bytes, bytearray)) and blob:
@@ -957,7 +985,7 @@ async def run_listener(base_url: str, db_path: Path):
                         else:
                             failed_files.append(str(fname))
                     except Exception as exc:
-                        print(f"attachment_fetch_error project={pid} file={fname}: {type(exc).__name__}: {exc}", flush=True)
+                        print(f"attachment_fetch_error project={pid} task={tid_ctx} file={fname}: {type(exc).__name__}: {exc}", flush=True)
                         failed_files.append(str(fname))
                 if failed_files:
                     reply_text += "\n(注意：無法附上部分檔案：" + ", ".join(failed_files) + ")"

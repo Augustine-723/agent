@@ -254,6 +254,126 @@ class TestRC3ContractFidelity(unittest.TestCase):
         self.assertNotIn("取消", r_pause["reply"])
         self.assertNotIn("cancel", r_pause["reply"].lower())
 
+    def test_p0_2_concurrent_manifest_registration_no_lost_updates(self):
+        pid = self.rt_mod.project("cf-conc", "Concurrent Manifest", "Flock protection")
+        n = 6
+        bar = threading.Barrier(n)
+        results = []
+        errors = []
+
+        def worker(i):
+            try:
+                p = self.tmp / f"w-{i}" / "report.md"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(f"CONTENT-{i}", encoding="utf-8")
+                tid = "same-task" if i < 2 else f"task-{i}"
+                bar.wait()
+                reg = self.rt_mod.register_deliverable(pid, str(p), task_id=tid)
+                results.append(reg)
+            except Exception as exc:
+                errors.append(exc)
+
+        ts = [threading.Thread(target=worker, args=(i,)) for i in range(n)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+
+        self.assertEqual(errors, [], f"concurrent registration errors: {errors}")
+        self.assertEqual(len(results), n)
+        listed = self.rt_mod.deliverables(pid)
+        task_bound = [d for d in listed if d.get("task_id") is not None]
+        self.assertEqual(len(task_bound), n, f"lost manifest updates: expected {n}, got {len(task_bound)}")
+        same_vers = sorted(d["version"] for d in task_bound if d["task_id"] == "same-task")
+        self.assertEqual(same_vers, [1, 2], f"same-task version allocation race: {same_vers}")
+
+    def test_p0_1_real_duo_py_staging_http_artifact_identity_with_legacy_collision(self):
+        import socket, subprocess, time, urllib.request
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        stage_dir = self.tmp / "duo_stage"
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        duo_py = Path(__file__).resolve().parent / "Duo.py"
+        proc = subprocess.Popen(
+            [sys.executable, str(duo_py), "--dev-state", str(stage_dir), "--port", str(port)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            base = f"http://127.0.0.1:{port}"
+            client = dlb.HttpRuntimeClient(base_url=base, timeout_s=5.0)
+            # Bounded readiness poll against actual Duo.py HTTP server
+            ready = False
+            deadline = time.time() + 15.0
+            while time.time() < deadline:
+                if proc.poll() is not None:
+                    break
+                try:
+                    with urllib.request.urlopen(f"{base}/", timeout=2.0) as resp:
+                        if resp.status == 200:
+                            ready = True
+                            break
+                except Exception:
+                    time.sleep(0.2)
+            self.assertTrue(ready, f"isolated Duo.py failed to start on port {port}")
+
+            # Configure isolated project via real HTTP POST /runtime19
+            pid = client._call({"action": "project", "project_id": "stage-art", "title": "Stage Art", "goal": "E2E artifact check"})
+            # Register Task A, Task B, and a legacy project-level report.md inside staging state
+            import studio
+            prev_root = studio.ROOT
+            studio.ROOT = stage_dir
+            try:
+                sa = self.tmp / "sa" / "report.md"
+                sb = self.tmp / "sb" / "report.md"
+                sl = self.tmp / "sl" / "report.md"
+                for p, txt in ((sa, "CONTENT-A"), (sb, "CONTENT-B"), (sl, "LEGACY-DATA")):
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text(txt, encoding="utf-8")
+                reg_a = self.rt_mod.register_deliverable(pid, str(sa), task_id="task-A")
+                reg_b = self.rt_mod.register_deliverable(pid, str(sb), task_id="task-B")
+                self.rt_mod.register_deliverable(pid, str(sl))  # legacy flat report.md
+            finally:
+                studio.ROOT = prev_root
+
+            # 1. Generated HTTP download URLs return EXACT task-specific bytes (NOT 404, NOT LEGACY!)
+            with urllib.request.urlopen(f"{base}{reg_a['download_url']}", timeout=5.0) as ra:
+                self.assertEqual(ra.status, 200)
+                self.assertEqual(ra.read(), b"CONTENT-A")
+                self.assertEqual(ra.headers.get("X-Artifact-SHA256"), reg_a["sha256"])
+            with urllib.request.urlopen(f"{base}{reg_b['download_url']}", timeout=5.0) as rb:
+                self.assertEqual(rb.status, 200)
+                self.assertEqual(rb.read(), b"CONTENT-B")
+                self.assertEqual(rb.headers.get("X-Artifact-SHA256"), reg_b["sha256"])
+
+            # 2. HttpRuntimeClient.fetch_artifact_bytes preserves identity and verifies SHA-256
+            got_a = client.fetch_artifact_bytes(
+                pid, "report.md", task_id="task-A", version=reg_a["version"], expected_sha256=reg_a["sha256"]
+            )
+            got_b = client.fetch_artifact_bytes(
+                pid, "report.md", task_id="task-B", version=reg_b["version"], expected_sha256=reg_b["sha256"]
+            )
+            self.assertEqual(got_a, b"CONTENT-A")
+            self.assertEqual(got_b, b"CONTENT-B")
+            # 3. Mismatched SHA-256 fails closed
+            bad = client.fetch_artifact_bytes(
+                pid, "report.md", task_id="task-A", version=reg_a["version"], expected_sha256="0" * 64
+            )
+            self.assertIsNone(bad)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+                proc.wait(timeout=5)
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
+
 
 if __name__ == "__main__":
     unittest.main()
