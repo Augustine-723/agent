@@ -994,11 +994,27 @@ def get_task(project_id, task_id):
         return item
 
 
+def register_deliverable_bytes(project_id, task_id, name, content_b64):
+    """Persist verified deliverable bytes (base64) immutably for a task without overwriting."""
+    import base64, tempfile
+    from pathlib import Path
+    if not _safe_deliverable_name(str(name or "")):
+        raise ValueError("artifact filename rejected by safety policy")
+    raw = base64.b64decode(str(content_b64 or "").encode("ascii"), validate=True)
+    if len(raw) > DOWNLOAD_LIMIT:
+        raise ValueError("artifact exceeds download limit")
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / str(name)
+        p.write_bytes(raw)
+        return register_deliverable(project_id, str(p), task_id=task_id)
+
+
 def api(payload):
     action = payload.get("action", "workspace")
     operations = {"workspace": workspace, "get_task": get_task, "project": project, "submit": submit, "control": control,
                   "submit-tool": submit_tool, "artifact": artifact,
                   "deliverables": deliverables, "deliverable": deliverable,
+                  "register_deliverable_bytes": register_deliverable_bytes,
                   "configure-models": configure_models, "models": discover_models}
     if action not in operations:
         raise ValueError("unsupported Runtime action")

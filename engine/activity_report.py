@@ -159,30 +159,55 @@ def _collect_commits(repos, start_ts):
     return sorted(seen.values(), key=lambda x: x["ts"], reverse=True)
 
 
-def _collect_research_receipts(state_dir: Path, start_ts: float):
-    """Discover sprint research/swarm/review receipt files under state_dir (deduplicated)."""
+def _collect_research_receipts(state_dir: Path, start_ts: float, end_ts: float | None = None):
+    """Discover sprint research/swarm/review artifacts within [start_ts, end_ts].
+
+    Deduplicates by SHA-256 content hash so byte-identical copies are counted once,
+    ignores malformed JSON receipts, and parses explicit review verdicts.
+    """
+    import hashlib
     out = []
-    seen = set()
+    seen_sha = set()
     base = Path(state_dir)
     if not base.is_dir():
         return out
+    upper = float(time.time() if end_ts is None else end_ts)
     for p in sorted(base.glob("sprint_*")):
-        candidates = [p] if p.is_file() else list(p.rglob("receipt*.json")) + list(p.rglob("*codex*review*.txt")) + list(p.rglob("initial_patch.diff"))
+        candidates = (
+            [p]
+            if p.is_file()
+            else list(p.rglob("receipt*.json")) + list(p.rglob("*codex*review*.txt")) + list(p.rglob("initial_patch.diff"))
+        )
         for c in candidates:
             if not c.is_file():
                 continue
-            rp = str(c.resolve())
-            if rp in seen:
-                continue
             try:
                 mt = c.stat().st_mtime
+                if mt < start_ts or mt > upper:
+                    continue
+                blob = c.read_bytes()
             except OSError:
                 continue
-            if mt < start_ts:
+            sha = hashlib.sha256(blob).hexdigest()
+            if sha in seen_sha:
                 continue
-            seen.add(rp)
             kind = "patch" if c.name.endswith(".diff") else ("review" if "review" in c.name.lower() else "receipt")
-            out.append({"name": c.name, "kind": kind, "mtime": mt, "path": rp})
+            verdict = None
+            if kind == "receipt":
+                try:
+                    parsed = json.loads(blob.decode("utf-8"))
+                    if not isinstance(parsed, dict):
+                        continue
+                except Exception:
+                    continue
+            elif kind == "review":
+                txt = blob.decode("utf-8", errors="ignore")
+                for v in ("READY_FOR_OWNER_RELEASE_APPROVAL", "READY_FOR_STAGING_ACCEPTANCE", "NEEDS_FIX"):
+                    if v in txt:
+                        verdict = v
+                        break
+            seen_sha.add(sha)
+            out.append({"name": c.name, "kind": kind, "mtime": mt, "sha256": sha[:12], "verdict": verdict})
     return sorted(out, key=lambda x: x["mtime"], reverse=True)
 
 
@@ -301,7 +326,7 @@ def collect_activity(
 
     dispatch17 = _collect_dispatch17_snapshot(sd / "studio.sqlite")
     commits = _collect_commits(repos, start_ts)
-    research_receipts = _collect_research_receipts(sd, start_ts)
+    research_receipts = _collect_research_receipts(sd, start_ts, end_ts)
     open_issues = _collect_open_research_issues(Path(research_issues_path) if research_issues_path else None)
 
     snap = hm.collect_snapshot() if include_live_host else None
@@ -335,13 +360,14 @@ def collect_activity(
         "tested_capabilities": len(tested_sessions),
         "objectively_verified": len(indep_verified_sessions),
         "user_visible_improvements": len(user_visible_sessions),
-        "receipts_recorded": receipt_count + len(research_receipts),
+        "receipts_recorded": receipt_count,
         "sprint_artifacts_count": len(research_receipts),
         "sprint_artifact_kinds": {
             k: sum(1 for r in research_receipts if r["kind"] == k)
             for k in ("receipt", "review", "patch")
             if any(r["kind"] == k for r in research_receipts)
         },
+        "sprint_review_verdicts": [r["verdict"] for r in research_receipts if r.get("verdict")],
         "memory_recalled": memory_recalled,
         "failed_or_blocked": len(failed_or_blocked),
         "disputed": len(disputed),
@@ -451,6 +477,10 @@ def format_report(data, *, zh=True):
         if hr_txt:
             cost_line += f"｜{hr_txt}"
         lines.append(cost_line)
+        if data.get("sprint_artifacts_count"):
+            kinds = ", ".join(f"{k}:{v}" for k, v in (data.get("sprint_artifact_kinds") or {}).items())
+            v_txt = f"｜審查結論 {', '.join(data['sprint_review_verdicts'][:3])}" if data.get("sprint_review_verdicts") else ""
+            lines.append(f"  - 研究/審查產物（SHA 去重，不計入執行回合）：{data['sprint_artifacts_count']} 份（{kinds}）{v_txt}")
         if data.get("dispatch17_snapshot"):
             d17 = ", ".join(f"{k}:{v}" for k, v in sorted(data["dispatch17_snapshot"].items()))
             lines.append(f"  - Runtime 任務快照（`dispatch17`，不與回合重複計算）：{d17}")

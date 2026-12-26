@@ -103,6 +103,17 @@ class HttpRuntimeClient:
             return res["deliverables"]
         raise RuntimeError(f"invalid deliverables response type: {type(res).__name__}")
 
+    def register_deliverable_bytes(self, project_id, task_id, name, blob):
+        import base64
+        b64 = base64.b64encode(bytes(blob)).decode("ascii")
+        return self._call({
+            "action": "register_deliverable_bytes",
+            "project_id": project_id,
+            "task_id": task_id,
+            "name": name,
+            "content_b64": b64,
+        })
+
     def fetch_artifact_bytes(self, project_id, name, *, task_id=None, version=None, expected_sha256=None, max_bytes=8 * 1024 * 1024):
         """Fetch a SHA-256-verified deliverable over localhost HTTP preserving task/version identity."""
         import hashlib
@@ -751,13 +762,20 @@ async def process_pending_deliveries(
             formatted = True
             files = []
             if full_report_bytes is not None:
-                files.append(file_factory(full_report_bytes, "report.md") if file_factory else (full_report_bytes, "report.md"))
+                auto_name = "finding_report.md" if "report.md" in art_names else "report.md"
+                if hasattr(rt, "register_deliverable_bytes"):
+                    try:
+                        await asyncio.to_thread(rt.register_deliverable_bytes, proj, tid, auto_name, full_report_bytes)
+                    except Exception as exc:
+                        print(f"watch_loop persist_report error task={tid}: {type(exc).__name__}: {exc}", flush=True)
+                files.append(file_factory(full_report_bytes, auto_name) if file_factory else (full_report_bytes, auto_name))
             files.extend(art_files)
 
             payload_hash = hashlib.sha256(
                 f"{tid}|{state}|{note}|{json.dumps(art_manifest, sort_keys=True)}".encode("utf-8")
             ).hexdigest()
             idempotency_key = f"done:{tid}:{state}:{payload_hash[:16]}"
+            outbound_note = f"{note}\nref: `{idempotency_key}`" if "ref:" not in note else note
             lease_token = f"{lease_owner}:{secrets.token_hex(8)}"
             won = watcher.claim_for_delivery(
                 tid,
@@ -776,7 +794,7 @@ async def process_pending_deliveries(
             claimed = True
 
             stats["attempted"] += 1
-            send_res = await send_fn(item["channel_id"], note, files)
+            send_res = await send_fn(item["channel_id"], outbound_note, files)
             sent = True
             msg_id = _extract_message_id(send_res)
             if not msg_id:
@@ -908,7 +926,9 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
         if not ch_id or not tid:
             return {"found": False, "status": "inconclusive", "authoritative": False}
         now = float(_clock())
-        attempt_ts = float(item.get("send_attempt_at") or item.get("updated_at") or item.get("created_at") or 0)
+        # Use send_started_at for positive matching so messages accepted BEFORE a lost-ack
+        # timeout are still reconciled as `found` without resending.
+        attempt_ts = float(item.get("send_started_at") or item.get("send_attempt_at") or item.get("updated_at") or item.get("created_at") or 0)
         if attempt_ts <= 0 or (now - attempt_ts) < float(min_settle_s):
             return {"found": False, "status": "delayed_consistency", "authoritative": False}
         try:
@@ -1101,7 +1121,12 @@ async def run_listener(base_url: str, db_path: Path):
                     async def _fetch_ch(cid):
                         return self.get_channel(int(cid)) or await self.fetch_channel(int(cid))
 
-                    _reconciler = make_discord_history_reconciler(_fetch_ch, scan_limit=100, min_settle_s=15.0)
+                    _reconciler = make_discord_history_reconciler(
+                        _fetch_ch,
+                        scan_limit=100,
+                        min_settle_s=15.0,
+                        expected_bot_id=getattr(self.user, "id", None),
+                    )
                     await process_pending_deliveries(
                         watcher=watcher,
                         rt=rt,
