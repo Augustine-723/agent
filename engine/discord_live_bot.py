@@ -16,6 +16,7 @@ import inspect
 import io
 import json
 from pathlib import Path
+import re
 import secrets
 import time
 import urllib.error
@@ -198,10 +199,55 @@ def _extract_message_id(send_result):
     return None
 
 
-def _has_verifiable_absence_provenance(outcome, *, expected_channel_id=None, min_checked_at=None):
+def _parse_absence_scope(scope):
+    """Extract exact channel and task tokens from a scan provenance scope string.
+
+    Supports formats like:
+      - 'ch:123/task:task-1'
+      - 'channel:123/task:task-1'
+      - 'channel:123'
+      - 'chan-priv/done-task-A'
+    Never falls back to substring matching.
+    """
+    channel_tokens = set()
+    task_tokens = set()
+    for part in re.split(r"[/,;\s]+", scope):
+        token = part.strip()
+        if not token:
+            continue
+        low = token.lower()
+        if low.startswith("channel:"):
+            val = token[len("channel:"):].strip()
+            if val:
+                channel_tokens.add(val)
+        elif low.startswith("ch:"):
+            val = token[len("ch:"):].strip()
+            if val:
+                channel_tokens.add(val)
+        elif low.startswith("task:"):
+            val = token[len("task:"):].strip()
+            if val:
+                task_tokens.add(val)
+        elif low.startswith("done-"):
+            val = token[len("done-"):].strip()
+            if val:
+                task_tokens.add(val)
+        elif ":" not in token:
+            channel_tokens.add(token)
+            task_tokens.add(token)
+    return channel_tokens, task_tokens
+
+
+def _has_verifiable_absence_provenance(
+    outcome,
+    *,
+    expected_channel_id=None,
+    expected_task_id=None,
+    min_checked_at=None,
+):
     """Require structured, fresh, scope-matched scan provenance before treating not-found as authoritative.
 
-    A bare authoritative=True boolean, stale scan, or wrong-channel scope is NOT sufficient proof of non-delivery.
+    A bare authoritative=True boolean, stale scan, or wrong-channel/wrong-task scope is NOT sufficient proof of non-delivery.
     """
     prov = outcome.get("scan_provenance")
     if not isinstance(prov, dict):
@@ -214,7 +260,10 @@ def _has_verifiable_absence_provenance(outcome, *, expected_channel_id=None, min
     scope = str(prov.get("scope") or "").strip()
     if not scope:
         return False
-    if expected_channel_id is not None and str(expected_channel_id) not in scope:
+    channel_tokens, task_tokens = _parse_absence_scope(scope)
+    if expected_channel_id is not None and str(expected_channel_id).strip() not in channel_tokens:
+        return False
+    if expected_task_id is not None and str(expected_task_id).strip() not in task_tokens:
         return False
     return (
         prov.get("complete_scan") is True
@@ -223,7 +272,13 @@ def _has_verifiable_absence_provenance(outcome, *, expected_channel_id=None, min
     )
 
 
-def _parse_reconcile_outcome(outcome, *, expected_channel_id=None, min_checked_at=None):
+def _parse_reconcile_outcome(
+    outcome,
+    *,
+    expected_channel_id=None,
+    expected_task_id=None,
+    min_checked_at=None,
+):
     """Normalize reconcile_fn return value into ('found'|'absent'|'unknown', message_id_or_None).
 
     Safety invariant: NEVER treat an arbitrary False, 'not_found', bare
@@ -258,6 +313,7 @@ def _parse_reconcile_outcome(outcome, *, expected_channel_id=None, min_checked_a
                 and _has_verifiable_absence_provenance(
                     outcome,
                     expected_channel_id=expected_channel_id,
+                    expected_task_id=expected_task_id,
                     min_checked_at=min_checked_at,
                 )
             ):
@@ -571,14 +627,17 @@ async def process_pending_deliveries(
                     stats["pending_verify"] += 1
                     stats["skipped"] += 1
                     continue
-                # Use created_at as a stable lower bound that survives post-crash lease claims
-                # (Codex review finding: updated_at advances on lease retry and could reject valid scans).
-                min_checked_at = item.get("created_at")
+                # Prefer the persisted send_attempt_at timestamp so scans taken before
+                # the actual send attempt cannot be accepted as authoritative absence.
+                min_checked_at = item.get("send_attempt_at")
+                if min_checked_at is None:
+                    min_checked_at = item.get("created_at")
                 if min_checked_at is None:
                     min_checked_at = item.get("updated_at")
                 status, mid = _parse_reconcile_outcome(
                     outcome,
                     expected_channel_id=item.get("channel_id"),
+                    expected_task_id=tid,
                     min_checked_at=min_checked_at,
                 )
                 if status == "found":
@@ -844,7 +903,7 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
         if not ch_id or not tid:
             return {"found": False, "status": "inconclusive", "authoritative": False}
         now = float(_clock())
-        attempt_ts = float(item.get("updated_at") or item.get("created_at") or 0)
+        attempt_ts = float(item.get("send_attempt_at") or item.get("updated_at") or item.get("created_at") or 0)
         if attempt_ts <= 0 or (now - attempt_ts) < float(min_settle_s):
             return {"found": False, "status": "delayed_consistency", "authoritative": False}
         try:
