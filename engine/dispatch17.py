@@ -183,19 +183,56 @@ def _read_proc_starttime(pid):
         return "UNKNOWN"
 
 
-def capture_worker_identity(pid):
-    """Capture tamper-evident (pid, start_time_ticks) for a spawned local worker."""
+def _read_boot_id():
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _pgid_has_survivors(pgid):
+    """Return True if any process remains in pgid, False if gone, None if uncertain."""
+    try:
+        pg = int(pgid)
+        if pg <= 0:
+            return None
+        os.killpg(pg, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+
+
+def capture_worker_identity(pid, *, pgid=None):
+    """Capture tamper-evident (host, boot_id, pid, pgid, start_time_ticks) for a local worker."""
     st = _read_proc_starttime(pid)
     if not isinstance(st, int):
         return None
-    return {"pid": int(pid), "start_time_ticks": st}
+    import socket
+    rec_pgid = pgid
+    if rec_pgid is None and hasattr(os, "getpgid"):
+        try:
+            rec_pgid = os.getpgid(int(pid))
+        except OSError:
+            rec_pgid = None
+    return {
+        "host": socket.gethostname(),
+        "boot_id": _read_boot_id(),
+        "pid": int(pid),
+        "pgid": int(rec_pgid) if isinstance(rec_pgid, int) and rec_pgid > 0 else None,
+        "start_time_ticks": st,
+    }
 
 
 def verify_local_worker_exited(stale_row, now=None):
-    """Trusted OS-level fence verifier checking whether the recorded worker PID actually exited.
+    """Trusted OS-level fence verifier checking host, boot_id, PID+start_time, AND process group.
 
-    Defeats PID reuse by comparing Linux /proc/<pid>/stat start_time_ticks.
-    Fails closed (returns False) on missing metadata, unreadable /proc, or live matching worker.
+    Defeats PID reuse via /proc/<pid>/stat start_time_ticks, detects host reboots
+    via boot_id, refuses to guess across different hosts, and checks pgid so
+    surviving descendant processes block unsafe replay (fail-closed).
     """
     try:
         raw_ctx = stale_row["context"]
@@ -205,6 +242,14 @@ def verify_local_worker_exited(stale_row, now=None):
     wi = ctx.get("worker_identity") if isinstance(ctx, dict) else None
     if not isinstance(wi, dict):
         return False
+    import socket
+    rec_host = wi.get("host")
+    if rec_host is not None and str(rec_host) != socket.gethostname():
+        return False
+    rec_boot = wi.get("boot_id")
+    cur_boot = _read_boot_id()
+    if rec_boot and cur_boot and str(rec_boot) != str(cur_boot):
+        return True  # Host definitively rebooted; prior-boot worker processes cannot survive.
     pid = wi.get("pid")
     expected_st = wi.get("start_time_ticks")
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
@@ -214,8 +259,17 @@ def verify_local_worker_exited(stale_row, now=None):
     current_st = _read_proc_starttime(pid)
     if current_st == "UNKNOWN":
         return False
-    # Definitively gone OR OS reused the PID with a different start_time
-    return current_st is None or current_st != expected_st
+    if current_st is not None and current_st == expected_st:
+        return False  # Original worker process is still alive.
+    # Parent is gone (or PID reused); verify no descendant survives in its process group.
+    rec_pgid = wi.get("pgid")
+    if rec_pgid is not None:
+        # Only check pgid if distinct from controller's own process group
+        if hasattr(os, "getpgrp") and int(rec_pgid) != os.getpgrp():
+            surv = _pgid_has_survivors(rec_pgid)
+            if surv is not False:
+                return False
+    return True
 
 
 def _reap_expired_leases(db, now, *, fence_verifier=None):
