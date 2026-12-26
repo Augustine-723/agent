@@ -667,7 +667,17 @@ async def process_pending_deliveries(
                         stats["pending_verify"] += 1
                         stats["skipped"] += 1
                 elif status == "absent":
-                    if watcher.mark_pending_retry(tid, reason="reconciled_absent", now_ts=now_ts):
+                    try:
+                        reset_ok = watcher.mark_pending_retry(
+                            tid,
+                            reason="reconciled_absent",
+                            now_ts=now_ts,
+                            expected_state=dc.DELIVERY_PENDING_VERIFY,
+                            expected_idempotency_key=item.get("idempotency_key"),
+                        )
+                    except TypeError:
+                        reset_ok = watcher.mark_pending_retry(tid, reason="reconciled_absent", now_ts=now_ts)
+                    if reset_ok:
                         comp.forget_notification(event_key)
                     stats["skipped"] += 1
                 else:
@@ -729,80 +739,111 @@ async def process_pending_deliveries(
             ]
             art_names = list(dict.fromkeys(n for n in art_names if n))
 
-            # P0-1 & P0-2: Persist generated long-finding reports idempotently BEFORE computing
-            # final payload_hash / artifact_manifest / idempotency_key or calling send_fn().
+            # P0-1, P0-2 & P1: Persist generated long-finding reports idempotently under a
+            # collision-safe name that will actually be selected by latest-version delivery rules.
             auto_in_memory_file = None
+            auto_chosen_name = None
             if full_report_bytes is not None:
                 auto_sha = hashlib.sha256(full_report_bytes).hexdigest()
-                # Check if this exact generated report is already durably registered for the task
-                existing_auto = None
+                # Determine the LATEST entry per filename across raw_arts (matching _resolve_artifacts).
+                latest_by_name = {}
                 for d in raw_arts:
+                    if isinstance(d, dict):
+                        nm = str(d.get("name") or "").strip()
+                        if not nm:
+                            continue
+                        ver = d.get("version")
+                        ver_i = int(ver) if isinstance(ver, int) or (isinstance(ver, str) and ver.isdigit()) else 0
+                        prev = latest_by_name.get(nm)
+                        if prev is None or ver_i >= prev[0]:
+                            latest_by_name[nm] = (ver_i, d)
+                    elif isinstance(d, str) and d.strip():
+                        nm = d.strip()
+                        latest_by_name.setdefault(nm, (0, None))
+
+                candidate_names = ("report.md", "finding_report.md", f"finding_report_{auto_sha[:8]}.md")
+                # Reuse ONLY if a candidate's LATEST version matches exact task, SHA, and is not missing.
+                existing_auto = None
+                for cname in candidate_names:
+                    hit = latest_by_name.get(cname)
+                    if hit is None or hit[1] is None:
+                        continue
+                    d = hit[1]
                     if (
-                        isinstance(d, dict)
-                        and str(d.get("task_id") or "").strip() == str(tid)
-                        and str(d.get("name") or "").strip() in ("report.md", "finding_report.md")
+                        str(d.get("task_id") or "").strip() == str(tid)
                         and str(d.get("sha256") or "").strip() == auto_sha
                         and not d.get("missing")
                     ):
                         existing_auto = d
                         break
+
                 if existing_auto is not None:
-                    # Already persisted from a prior attempt (e.g. ACK loss or pre-accept retry):
-                    # reuse exact entry without republishing or duplicating attachments.
+                    # Already persisted as the latest version of its filename; reuse without republishing.
                     pass
-                elif callable(getattr(rt, "register_deliverable_bytes", None)):
-                    auto_name = "finding_report.md" if "report.md" in art_names else "report.md"
-                    pub_entry = None
-                    pub_exc = None
-                    try:
-                        pub_entry = await asyncio.to_thread(rt.register_deliverable_bytes, proj, tid, auto_name, full_report_bytes)
-                    except Exception as exc:
-                        pub_exc = exc
-                        # ACK-loss safety: check whether publication actually committed with exact SHA.
-                        if hasattr(rt, "deliverables"):
-                            try:
-                                try:
-                                    recheck = await asyncio.to_thread(rt.deliverables, proj, task_id=tid)
-                                except TypeError:
-                                    recheck = await asyncio.to_thread(rt.deliverables, proj)
-                                if isinstance(recheck, list):
-                                    for d in recheck:
-                                        if (
-                                            isinstance(d, dict)
-                                            and str(d.get("task_id") or "").strip() == str(tid)
-                                            and str(d.get("name") or "").strip() == auto_name
-                                            and str(d.get("sha256") or "").strip() == auto_sha
-                                            and not d.get("missing")
-                                        ):
-                                            pub_entry = d
-                                            break
-                            except Exception:
-                                pass
-                    if not isinstance(pub_entry, dict) or not pub_entry.get("name") or not pub_entry.get("sha256"):
-                        reason = (
-                            f"report_publish_failed:{type(pub_exc).__name__}"
-                            if pub_exc is not None
-                            else "report_publish_failed:malformed_response"
-                        )
-                        print(f"watch_loop persist_report error task={tid}: {reason}", flush=True)
-                        watcher.mark_blocked_lookup(tid, reason=reason, now_ts=now_ts)
-                        stats["blocked"] += 1
-                        stats["skipped"] += 1
-                        continue
-                    raw_arts.append(pub_entry)
                 else:
-                    # Legacy runtime client without register_deliverable_bytes: attach in memory once.
-                    auto_name = "finding_report.md" if "report.md" in art_names else "report.md"
-                    auto_in_memory_file = file_factory(full_report_bytes, auto_name) if file_factory else (full_report_bytes, auto_name)
-                    art_names.append(auto_name)
+                    # Choose the first candidate name not currently occupied by another latest artifact.
+                    auto_name = next((c for c in candidate_names if c not in latest_by_name), f"finding_report_{auto_sha[:12]}.md")
+                    auto_chosen_name = auto_name
+                    if callable(getattr(rt, "register_deliverable_bytes", None)):
+                        pub_entry = None
+                        pub_exc = None
+                        try:
+                            pub_entry = await asyncio.to_thread(rt.register_deliverable_bytes, proj, tid, auto_name, full_report_bytes)
+                        except Exception as exc:
+                            pub_exc = exc
+                            # ACK-loss safety: check whether publication actually committed with exact SHA.
+                            if hasattr(rt, "deliverables"):
+                                try:
+                                    try:
+                                        recheck = await asyncio.to_thread(rt.deliverables, proj, task_id=tid)
+                                    except TypeError:
+                                        recheck = await asyncio.to_thread(rt.deliverables, proj)
+                                    if isinstance(recheck, list):
+                                        for d in recheck:
+                                            if (
+                                                isinstance(d, dict)
+                                                and str(d.get("task_id") or "").strip() == str(tid)
+                                                and str(d.get("name") or "").strip() == auto_name
+                                                and str(d.get("sha256") or "").strip() == auto_sha
+                                                and not d.get("missing")
+                                            ):
+                                                pub_entry = d
+                                                break
+                                except Exception:
+                                    pass
+                        pub_ver = pub_entry.get("version") if isinstance(pub_entry, dict) else None
+                        valid_pub = (
+                            isinstance(pub_entry, dict)
+                            and str(pub_entry.get("task_id") or "").strip() == str(tid)
+                            and str(pub_entry.get("name") or "").strip() == auto_name
+                            and str(pub_entry.get("sha256") or "").strip() == auto_sha
+                            and isinstance(pub_ver, int)
+                            and pub_ver >= 1
+                        )
+                        if not valid_pub:
+                            reason = (
+                                f"report_publish_failed:{type(pub_exc).__name__}"
+                                if pub_exc is not None
+                                else "report_publish_failed:invalid_or_mismatched_response"
+                            )
+                            print(f"watch_loop persist_report error task={tid}: {reason}", flush=True)
+                            watcher.mark_blocked_lookup(tid, reason=reason, now_ts=now_ts)
+                            stats["blocked"] += 1
+                            stats["skipped"] += 1
+                            continue
+                        raw_arts.append(pub_entry)
+                    else:
+                        # Legacy runtime client without register_deliverable_bytes: attach in memory once.
+                        auto_in_memory_file = file_factory(full_report_bytes, auto_name) if file_factory else (full_report_bytes, auto_name)
+                        art_names.append(auto_name)
 
             art_names = [
                 str(a.get("name") or "").strip() if isinstance(a, dict) else str(a).strip()
                 for a in (raw_arts or [])
                 if isinstance(a, (dict, str))
             ]
-            if auto_in_memory_file is not None:
-                art_names.append("finding_report.md" if "report.md" in art_names else "report.md")
+            if auto_in_memory_file is not None and auto_chosen_name:
+                art_names.append(auto_chosen_name)
             art_names = list(dict.fromkeys(n for n in art_names if n))
 
             # Validate & fetch all declared artifacts (including persisted generated report)

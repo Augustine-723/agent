@@ -641,10 +641,19 @@ class SQLiteWatchedTasks:
         finally:
             con.close()
 
-    def mark_pending_retry(self, task_id, reason="send_failed", now_ts=None, lease_token=None):
+    def mark_pending_retry(
+        self,
+        task_id,
+        reason="send_failed",
+        now_ts=None,
+        lease_token=None,
+        expected_state=None,
+        expected_idempotency_key=None,
+    ):
         """Return task to PENDING after a definitive non-delivery failure or confirmed-absent reconciliation.
 
         When lease_token is provided, requires the matching unexpired IN_FLIGHT lease.
+        When expected_state / expected_idempotency_key are provided, binds atomically to that exact attempt.
         """
         ts = int(time.time() if now_ts is None else now_ts)
         con = self._connect(isolation_level=None)
@@ -666,6 +675,22 @@ class SQLiteWatchedTasks:
                         str(lease_token),
                         ts,
                     ),
+                )
+            elif expected_state is not None or expected_idempotency_key is not None:
+                clauses = ["task_id=?", "delivery_state NOT IN (?, ?)"]
+                params = [DELIVERY_PENDING, str(reason)[:240], ts, str(task_id), DELIVERY_DELIVERED, DELIVERY_IN_FLIGHT]
+                if expected_state is not None:
+                    clauses.append("delivery_state=?")
+                    params.append(str(expected_state))
+                if expected_idempotency_key is not None:
+                    clauses.append("idempotency_key=?")
+                    params.append(str(expected_idempotency_key))
+                cur = con.execute(
+                    f"""UPDATE discord_watched_tasks
+                        SET delivered=0, delivery_state=?, lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL,
+                            last_error=?, updated_at=?
+                        WHERE {' AND '.join(clauses)}""",
+                    tuple(params),
                 )
             else:
                 cur = con.execute(
@@ -692,7 +717,11 @@ class SQLiteWatchedTasks:
             con.close()
 
     def mark_blocked_artifact(self, task_id, reason="missing_artifact", now_ts=None, artifact_manifest=None):
-        """Mark task BLOCKED_ARTIFACT so incomplete deliveries are never marked delivered."""
+        """Mark task BLOCKED_ARTIFACT so incomplete deliveries are never marked delivered.
+
+        Uses an explicit pre-send allow-list so stale watchers can NEVER overwrite
+        PENDING_VERIFY, IN_FLIGHT, or DELIVERED.
+        """
         ts = int(time.time() if now_ts is None else now_ts)
         manifest_json = json.dumps(artifact_manifest, sort_keys=True) if artifact_manifest is not None else None
         con = self._connect(isolation_level=None)
@@ -702,15 +731,16 @@ class SQLiteWatchedTasks:
                 """UPDATE discord_watched_tasks
                    SET delivered=0, delivery_state=?, lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL,
                        last_error=?, artifact_manifest=COALESCE(?, artifact_manifest), updated_at=?
-                   WHERE task_id=? AND delivery_state NOT IN (?, ?)""",
+                   WHERE task_id=? AND delivery_state IN (?, ?, ?)""",
                 (
                     DELIVERY_BLOCKED_ARTIFACT,
                     str(reason)[:240],
                     manifest_json,
                     ts,
                     str(task_id),
-                    DELIVERY_DELIVERED,
-                    DELIVERY_IN_FLIGHT,
+                    DELIVERY_PENDING,
+                    DELIVERY_BLOCKED_ARTIFACT,
+                    DELIVERY_BLOCKED_LOOKUP,
                 ),
             )
             ok = cur.rowcount == 1
@@ -723,7 +753,11 @@ class SQLiteWatchedTasks:
             con.close()
 
     def mark_blocked_lookup(self, task_id, reason="task_lookup_unavailable", now_ts=None):
-        """Mark task BLOCKED_LOOKUP when it cannot be located via workspace() or direct lookup."""
+        """Mark task BLOCKED_LOOKUP when it cannot be located via workspace() or direct lookup.
+
+        Uses an explicit pre-send allow-list so stale watchers can NEVER overwrite
+        PENDING_VERIFY, IN_FLIGHT, or DELIVERED.
+        """
         ts = int(time.time() if now_ts is None else now_ts)
         con = self._connect(isolation_level=None)
         try:
@@ -732,14 +766,15 @@ class SQLiteWatchedTasks:
                 """UPDATE discord_watched_tasks
                    SET delivered=0, delivery_state=?, lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL,
                        last_error=?, updated_at=?
-                   WHERE task_id=? AND delivery_state NOT IN (?, ?)""",
+                   WHERE task_id=? AND delivery_state IN (?, ?, ?)""",
                 (
                     DELIVERY_BLOCKED_LOOKUP,
                     str(reason)[:240],
                     ts,
                     str(task_id),
-                    DELIVERY_DELIVERED,
-                    DELIVERY_IN_FLIGHT,
+                    DELIVERY_PENDING,
+                    DELIVERY_BLOCKED_ARTIFACT,
+                    DELIVERY_BLOCKED_LOOKUP,
                 ),
             )
             ok = cur.rowcount == 1
