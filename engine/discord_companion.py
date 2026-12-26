@@ -989,6 +989,23 @@ class DiscordCompanion:
                 return None, "ambiguous_multiple_active"
         return {"task_id": recent[0]["task_id"], "project_id": recent[0]["project_id"]}, "most_recent"
 
+    def _lookup_task(self, project_id, task_id):
+        """Canonical task lookup: uses get_task() (independent of 40-row window) before workspace()."""
+        if hasattr(self.rt, "get_task"):
+            try:
+                row = self.rt.get_task(project_id, task_id)
+                if isinstance(row, dict) and row.get("task_id"):
+                    return row
+            except Exception:
+                pass
+        try:
+            ws = self.rt.workspace(project_id)
+            if isinstance(ws, dict):
+                return next((t for t in ws.get("tasks", []) if (t.get("task_id") or t.get("id")) == task_id), {})
+        except Exception:
+            pass
+        return {}
+
     def _safe_text(self, text, max_len=300):
         s = _SECRET_REDACT.sub("[REDACTED]", str(text or ""))
         s = s.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere").strip()
@@ -1182,9 +1199,7 @@ class DiscordCompanion:
             if ctx_intent in ("pause", "resume"):
                 try:
                     res = self.rt.control(pid, tid, ctx_intent)
-                    # Verify actual persisted task state before claiming success
-                    ws_chk = self.rt.workspace(pid)
-                    t_chk = next((t for t in ws_chk.get("tasks", []) if (t.get("task_id") or t.get("id")) == tid), {})
+                    t_chk = self._lookup_task(pid, tid)
                     actual_state = str(t_chk.get("state") or t_chk.get("status") or res or "").upper()
                     expected_ok = (
                         actual_state == "PAUSED" if ctx_intent == "pause" else actual_state in ("QUEUED", "RUNNING", "DISPATCHED")
@@ -1212,16 +1227,73 @@ class DiscordCompanion:
                 except Exception as exc:
                     err_s = str(exc)
                     if ctx_intent == "pause":
-                        reply = (
-                            "執行中的任務目前無法直接暫停，我不會自動取消。請問你是否確定要取消這項工作？"
-                            if zh_ctx
-                            else "This task cannot be paused while actively running, and I will not cancel it automatically. Would you like me to cancel it instead?"
-                        )
-                        return {"ok": False, "error": "pause_unavailable_while_running", "detail": err_s[:160], "project_id": pid, "task_id": tid, "reply": reply}
+                        cur = self._lookup_task(pid, tid)
+                        cur_state = str(cur.get("state") or cur.get("status") or "").upper()
+                        if cur_state == "COMPLETED":
+                            return {
+                                "ok": False,
+                                "error": "task_already_completed",
+                                "project_id": pid,
+                                "task_id": tid,
+                                "actual_state": cur_state,
+                                "reply": (
+                                    "這項工作已經完成，無需暫停。"
+                                    if zh_ctx
+                                    else "That task has already completed, so there's nothing to pause."
+                                ),
+                            }
+                        if cur_state in ("FAILED", "CANCELLED"):
+                            return {
+                                "ok": False,
+                                "error": f"task_already_{cur_state.lower()}",
+                                "project_id": pid,
+                                "task_id": tid,
+                                "actual_state": cur_state,
+                                "reply": (
+                                    f"這項工作已經結束（{friendly_state(cur_state, zh=True)}），無法暫停。"
+                                    if zh_ctx
+                                    else f"That task has already ended ({cur_state}), so it cannot be paused."
+                                ),
+                            }
+                        if cur_state == "PAUSED":
+                            return {
+                                "ok": True,
+                                "action": "pause",
+                                "project_id": pid,
+                                "task_id": tid,
+                                "actual_state": cur_state,
+                                "reply": "這項工作目前已經是暫停狀態。" if zh_ctx else "That task is already paused.",
+                            }
+                        if cur_state in ("RUNNING", "DISPATCHED"):
+                            return {
+                                "ok": False,
+                                "error": "pause_unavailable_while_running",
+                                "detail": err_s[:160],
+                                "project_id": pid,
+                                "task_id": tid,
+                                "actual_state": cur_state,
+                                "reply": (
+                                    "執行中的任務目前無法直接暫停，我不會自動取消。請問你是否確定要取消這項工作？"
+                                    if zh_ctx
+                                    else "This task cannot be paused while actively running, and I will not cancel it automatically. Would you like me to cancel it instead?"
+                                ),
+                            }
+                        return {
+                            "ok": False,
+                            "error": "control_failed",
+                            "detail": err_s[:160],
+                            "project_id": pid,
+                            "task_id": tid,
+                            "actual_state": cur_state or "UNKNOWN",
+                            "reply": (
+                                "目前無法確認並暫停這項工作，我沒有取消它，請稍後再試。"
+                                if zh_ctx
+                                else "I couldn't pause that task right now (and did not cancel it). Please try again shortly."
+                            ),
+                        }
                     return {"ok": False, "error": "control_failed", "reply": "暫時無法控制這項工作。" if zh_ctx else "I couldn't update that task right now."}
             try:
-                ws = self.rt.workspace(pid)
-                t_row = next((t for t in ws.get("tasks", []) if (t.get("task_id") or t.get("id")) == tid), {})
+                t_row = self._lookup_task(pid, tid)
                 state_txt = friendly_state(t_row.get("state") or t_row.get("status") or "UNKNOWN", zh=zh_ctx)
                 if ctx_intent == "explain":
                     raw_summary = t_row.get("summary") or t_row.get("result") or t_row.get("error") or ""

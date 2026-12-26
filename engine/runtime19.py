@@ -544,9 +544,33 @@ def _sha256_file(path):
     return h.hexdigest()
 
 
-def register_deliverable(project_id, src_path):
-    """Safely copy an authorized artifact into the project deliverables dir and return its SHA-256 manifest."""
-    import shutil, urllib.parse
+def _load_artifact_manifest(dst_dir):
+    mp = dst_dir / "_manifest.json"
+    if not mp.is_file():
+        return []
+    try:
+        data = json.loads(mp.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_artifact_manifest(dst_dir, entries):
+    import os
+    mp = dst_dir / "_manifest.json"
+    tmp = dst_dir / f"_manifest.{os.getpid()}.{time.time_ns()}.tmp"
+    tmp.write_text(json.dumps(entries, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, mp)
+
+
+def register_deliverable(project_id, src_path, *, task_id=None, version=None):
+    """Safely copy an authorized artifact into project deliverables and return its SHA-256 manifest.
+
+    When `task_id` is provided, stores immutably under `_tasks/<task_id>/v<version>/<name>`
+    and records ownership in `_manifest.json` so two tasks registering the same filename
+    (e.g. `report.md`) NEVER overwrite each other.
+    """
+    import re, shutil, urllib.parse
     from pathlib import Path
     with store.transaction(write=False) as db:
         dispatch17.scope(db, project_id)
@@ -560,17 +584,59 @@ def register_deliverable(project_id, src_path):
         raise ValueError("artifact exceeds download limit")
     dst_dir = _deliverables_dir(project_id)
     dst_dir.mkdir(parents=True, exist_ok=True)
+
+    if task_id is not None:
+        tid = str(task_id).strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", tid):
+            raise ValueError("invalid task identifier")
+        manifest = _load_artifact_manifest(dst_dir)
+        existing_versions = [
+            int(e.get("version") or 0)
+            for e in manifest
+            if isinstance(e, dict) and e.get("task_id") == tid and e.get("name") == src.name
+        ]
+        ver = int(version) if version is not None else (max(existing_versions, default=0) + 1)
+        if ver < 1:
+            raise ValueError("invalid artifact version")
+        task_dir = (dst_dir / "_tasks" / tid / f"v{ver}").resolve()
+        if not task_dir.is_relative_to(dst_dir):
+            raise ValueError("destination escapes deliverables directory")
+        task_dir.mkdir(parents=True, exist_ok=True)
+        dst = (task_dir / src.name).resolve()
+        if dst.parent != task_dir:
+            raise ValueError("destination escapes task artifact directory")
+        if dst.exists():
+            raise ValueError("immutable artifact version already exists")
+        shutil.copy2(src.resolve(), dst)
+        sha = _sha256_file(dst)
+        rel = str(dst.relative_to(dst_dir))
+        q = urllib.parse.urlencode({"project": project_id, "task": tid, "version": str(ver), "name": src.name})
+        entry = {
+            "project_id": project_id,
+            "task_id": tid,
+            "version": ver,
+            "name": src.name,
+            "bytes": dst.stat().st_size,
+            "sha256": sha,
+            "relpath": rel,
+            "download_url": f"/artifact?{q}",
+        }
+        manifest.append(entry)
+        _save_artifact_manifest(dst_dir, manifest)
+        return dict(entry)
+
+    # Legacy project-scoped flat registration (no provable task_id ownership)
     dst = (dst_dir / src.name).resolve()
     if dst.parent != dst_dir:
         raise ValueError("destination escapes deliverables directory")
     shutil.copy2(src.resolve(), dst)
     sha = _sha256_file(dst)
     q = urllib.parse.urlencode({"project": project_id, "name": dst.name})
-    return {"name": dst.name, "bytes": dst.stat().st_size, "sha256": sha, "download_url": f"/artifact?{q}"}
+    return {"name": dst.name, "task_id": None, "version": None, "bytes": dst.stat().st_size, "sha256": sha, "download_url": f"/artifact?{q}"}
 
 
-def deliverables(project_id):
-    """List verified public deliverables for a project (excludes internal/secret files)."""
+def deliverables(project_id, *, task_id=None):
+    """List verified public deliverables for a project (optionally scoped to exact `task_id`)."""
     import urllib.parse
     with store.transaction(write=False) as db:
         dispatch17.scope(db, project_id)
@@ -578,27 +644,59 @@ def deliverables(project_id):
     if not root.is_dir():
         return []
     out = []
-    for path in sorted(root.iterdir()):
-        if not _safe_deliverable_name(path.name) or path.is_symlink() or not path.is_file():
+    manifest = _load_artifact_manifest(root)
+    for e in manifest:
+        if not isinstance(e, dict):
             continue
-        size = path.stat().st_size
+        if task_id is not None and str(e.get("task_id") or "") != str(task_id):
+            continue
+        name = str(e.get("name") or "")
+        rel = str(e.get("relpath") or "")
+        if not _safe_deliverable_name(name) or not rel:
+            continue
+        p = (root / rel).resolve()
+        if not p.is_relative_to(root) or p.is_symlink() or not p.is_file():
+            continue
+        size = p.stat().st_size
         if size > DOWNLOAD_LIMIT:
             continue
-        ext = path.suffix.lower()
+        ext = p.suffix.lower()
         is_text = ext in TEXT_EXTS
-        q = urllib.parse.urlencode({"project": project_id, "name": path.name})
         out.append({
-            "name": path.name,
+            "name": name,
+            "task_id": e.get("task_id"),
+            "version": e.get("version"),
             "bytes": size,
-            "sha256": _sha256_file(path),
+            "sha256": _sha256_file(p),
+            "expected_sha256": e.get("sha256"),
             "kind": "text" if is_text else "binary",
             "previewable": is_text and size <= PREVIEW_LIMIT,
-            "download_url": f"/artifact?{q}",
+            "download_url": e.get("download_url"),
         })
+    if task_id is None:
+        for path in sorted(root.iterdir()):
+            if not _safe_deliverable_name(path.name) or path.is_symlink() or not path.is_file():
+                continue
+            size = path.stat().st_size
+            if size > DOWNLOAD_LIMIT:
+                continue
+            ext = path.suffix.lower()
+            is_text = ext in TEXT_EXTS
+            q = urllib.parse.urlencode({"project": project_id, "name": path.name})
+            out.append({
+                "name": path.name,
+                "task_id": None,
+                "version": None,
+                "bytes": size,
+                "sha256": _sha256_file(path),
+                "kind": "text" if is_text else "binary",
+                "previewable": is_text and size <= PREVIEW_LIMIT,
+                "download_url": f"/artifact?{q}",
+            })
     return out
 
 
-def open_deliverable(project_id, name):
+def open_deliverable(project_id, name, *, task_id=None, version=None, expected_sha256=None):
     """Authorize and return (path, size, sha256, content_type) for bounded streaming download."""
     import mimetypes
     with store.transaction(write=False) as db:
@@ -606,29 +704,65 @@ def open_deliverable(project_id, name):
     if not _safe_deliverable_name(name):
         raise ValueError("invalid or excluded deliverable filename")
     root = _deliverables_dir(project_id)
+    if task_id is not None:
+        tid = str(task_id).strip()
+        manifest = [
+            e for e in _load_artifact_manifest(root)
+            if isinstance(e, dict) and e.get("task_id") == tid and e.get("name") == name
+            and (version is None or int(e.get("version") or 0) == int(version))
+        ]
+        if not manifest:
+            raise ValueError("task-scoped deliverable not found")
+        entry = max(manifest, key=lambda e: int(e.get("version") or 0))
+        rel = str(entry.get("relpath") or "")
+        candidate = (root / rel).resolve()
+        if not candidate.is_relative_to(root) or candidate.is_symlink() or not candidate.is_file():
+            raise ValueError("deliverable not found")
+        size = candidate.stat().st_size
+        if size > DOWNLOAD_LIMIT:
+            raise ValueError("deliverable exceeds download limit")
+        sha = _sha256_file(candidate)
+        if entry.get("sha256") and sha != entry["sha256"]:
+            raise ValueError("artifact integrity check failed against manifest")
+        if expected_sha256 and sha != expected_sha256:
+            raise ValueError("artifact integrity check failed against expected sha256")
+        ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        return candidate, size, sha, ctype
     candidate = root / name
     if candidate.is_symlink() or not candidate.is_file() or candidate.resolve().parent != root:
         raise ValueError("deliverable not found")
     size = candidate.stat().st_size
     if size > DOWNLOAD_LIMIT:
         raise ValueError("deliverable exceeds download limit")
+    sha = _sha256_file(candidate)
+    if expected_sha256 and sha != expected_sha256:
+        raise ValueError("artifact integrity check failed against expected sha256")
     ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
-    return candidate, size, _sha256_file(candidate), ctype
+    return candidate, size, sha, ctype
 
 
-def deliverable(project_id, name):
+def deliverable(project_id, name, *, task_id=None, version=None, expected_sha256=None):
     """Read SHA-256-verified deliverable metadata and bounded text preview."""
     import urllib.parse
-    candidate, size, sha, ctype = open_deliverable(project_id, name)
+    candidate, size, sha, ctype = open_deliverable(
+        project_id, name, task_id=task_id, version=version, expected_sha256=expected_sha256
+    )
     is_text = candidate.suffix.lower() in TEXT_EXTS
     previewable = is_text and size <= PREVIEW_LIMIT
     content = ""
     if previewable:
         with candidate.open("rb") as stream:
             content = stream.read(PREVIEW_LIMIT).decode("utf-8", errors="replace")
-    q = urllib.parse.urlencode({"project": project_id, "name": name})
+    q_dict = {"project": project_id, "name": name}
+    if task_id is not None:
+        q_dict["task"] = str(task_id)
+    if version is not None:
+        q_dict["version"] = str(version)
+    q = urllib.parse.urlencode(q_dict)
     return {
         "name": name,
+        "task_id": task_id,
+        "version": version,
         "bytes": size,
         "sha256": sha,
         "kind": "text" if is_text else "binary",

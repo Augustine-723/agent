@@ -760,42 +760,64 @@ def _fetch_workspace_page(rt, pid, *, after_seq=None, limit=100):
 def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-inspection",), page_size=100):
     """Auto-register NEW Web-originated tasks into SQLiteWatchedTasks using monotonic task_seq.
 
-    Matches the real dispatch17 / runtime19.workspace() contract (`rowid AS task_seq`),
-    replacing the broken created_at/updated_at assumption:
-      - On initial activation (no cursor stored): snapshots the highest existing task_seq
-        and registers ZERO pre-existing tasks (no overlap replay of older tasks).
-      - On subsequent ticks: pages forward with `after_seq=cursor` in ascending order,
-        handling >40 tasks, concurrent inserts, project isolation, and idempotent dedup.
+    Outage-safe initialization:
+      - NEVER marks `web_sync_initialized` when initial project discovery or any project's
+        baseline high-water snapshot fails (preventing historical replay after recovery!).
+      - Projects that failed initial baseline discovery are tracked in `web_sync_pending_init`
+        so when they recover they snapshot `max_seq` (0 historical replay), distinct from
+        genuinely NEW projects created after full baseline initialization (`cursor=0`).
     """
     added = 0
     seen_projects = list(project_ids)
+    init_key = f"web_sync_initialized:{channel_id}"
+    pending_key = f"web_sync_pending_init:{channel_id}"
+    already_initialized = watcher.get_meta(init_key) is not None
+    raw_pending = watcher.get_meta(pending_key)
+    try:
+        pending_init = set(json.loads(raw_pending)) if raw_pending else set()
+    except Exception:
+        pending_init = set()
+
+    discovery_ok = False
     try:
         ws0 = _fetch_workspace_page(rt, seen_projects[0], limit=page_size)
-        for p in ws0.get("projects", []) if isinstance(ws0, dict) else []:
-            pid = p.get("project_id") or p.get("id")
-            if pid and pid not in seen_projects:
-                seen_projects.append(pid)
+        if isinstance(ws0, dict):
+            discovery_ok = True
+            for p in ws0.get("projects", []):
+                pid = p.get("project_id") or p.get("id")
+                if pid and pid not in seen_projects:
+                    seen_projects.append(pid)
     except Exception:
-        pass
+        if not already_initialized:
+            return 0
 
-    init_key = f"web_sync_initialized:{channel_id}"
-    already_initialized = watcher.get_meta(init_key) is not None
+    any_baseline_failed = (not already_initialized) and (not discovery_ok)
+    if not already_initialized and not discovery_ok:
+        return 0
 
     for pid in seen_projects:
         cursor_key = f"web_sync_seq:{channel_id}:{pid}"
         raw_cursor = watcher.get_meta(cursor_key)
         if raw_cursor is None:
-            if not already_initialized:
-                # Initial activation ONLY: record current high-water mark, register 0 historical tasks
+            if (not already_initialized) or (pid in pending_init):
+                # Initial baseline (or recovery of a project that failed during initial baseline):
+                # snapshot highest existing task_seq and register ZERO historical tasks.
                 try:
                     ws_init = _fetch_workspace_page(rt, pid, limit=page_size)
                 except Exception:
+                    pending_init.add(pid)
+                    any_baseline_failed = True
                     continue
-                tasks_init = ws_init.get("tasks", []) if isinstance(ws_init, dict) else []
+                if not isinstance(ws_init, dict):
+                    pending_init.add(pid)
+                    any_baseline_failed = True
+                    continue
+                tasks_init = ws_init.get("tasks", [])
                 max_seq = max((int(t.get("task_seq") or 0) for t in tasks_init if isinstance(t, dict)), default=0)
                 watcher.set_meta(cursor_key, str(max_seq))
+                pending_init.discard(pid)
                 continue
-            # New project created AFTER initial activation: start at 0 so its first tasks are NEVER dropped
+            # Genuinely NEW project created AFTER full baseline initialization: start at 0
             watcher.set_meta(cursor_key, "0")
             raw_cursor = "0"
 
@@ -806,7 +828,6 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
             except Exception:
                 break
             batch = [t for t in (ws.get("tasks", []) if isinstance(ws, dict) else []) if isinstance(t, dict)]
-            # Only consider rows strictly past cursor (defensive for clients lacking after_seq)
             new_rows = [t for t in batch if t.get("task_seq") is not None and int(t["task_seq"]) > cursor]
             if not new_rows:
                 break
@@ -822,7 +843,9 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
             watcher.set_meta(cursor_key, str(cursor))
             if len(batch) < page_size:
                 break
-    if not already_initialized:
+
+    watcher.set_meta(pending_key, json.dumps(sorted(pending_init)))
+    if not already_initialized and discovery_ok and not any_baseline_failed:
         watcher.set_meta(init_key, "1")
     return added
 
