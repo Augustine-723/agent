@@ -27,6 +27,8 @@ class TestActivityReport(unittest.TestCase):
                 "paused": False,
                 "sessions": [
                     {
+                        # Model agreement + textual test output WITHOUT structured acceptance_receipt
+                        # must count as tested_capabilities (claim) but NOT objectively_verified.
                         "started_at": now - 100,
                         "outcome": "COMPLETED",
                         "exit_code": 0,
@@ -36,6 +38,16 @@ class TestActivityReport(unittest.TestCase):
                         "receipt_file": str(r_tested),
                         "memory_recalled": True,
                         "peer_review": {"agreed": True, "verdict": "APPROVED"},
+                    },
+                    {
+                        # Structured task-specific acceptance_receipt with actual tool receipts counts as verified.
+                        "started_at": now - 80,
+                        "outcome": "COMPLETED",
+                        "exit_code": 0,
+                        "agent": "agy",
+                        "duration_s": 8.0,
+                        "organization": {"mode": "single", "reason": "single_agent_sufficient"},
+                        "acceptance_receipt": {"verified": True, "tool_receipts": ["test_ri004_http_acceptance:5/5"]},
                     },
                     {
                         # deterministic mode + exit_code=0 WITHOUT acceptance evidence must NOT count as verified
@@ -67,8 +79,8 @@ class TestActivityReport(unittest.TestCase):
                 research_issues_path=ri,
                 include_live_host=False,
             )
-            self.assertEqual(data["sessions_total"], 2)
-            self.assertEqual(data["completed_sessions"], 2)
+            self.assertEqual(data["sessions_total"], 3)
+            self.assertEqual(data["completed_sessions"], 3)
             self.assertEqual(data["tested_capabilities"], 1)
             self.assertEqual(data["objectively_verified"], 1)
             self.assertEqual(data["user_visible_improvements"], 0)
@@ -79,7 +91,7 @@ class TestActivityReport(unittest.TestCase):
             self.assertEqual(data["open_research_issues"][0]["id"], "RI-004")
 
             txt = ar.format_report(data, zh=True)
-            self.assertIn("已測試 **1**/2", txt)
+            self.assertIn("已測試 **1**/3", txt)
             self.assertIn("獨立驗證 1", txt)
             self.assertIn("使用者可見改善 **0**", txt)
             self.assertIn("自主決策與理由", txt)

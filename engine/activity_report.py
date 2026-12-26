@@ -59,8 +59,9 @@ _USER_VISIBLE_VERIFIED_RE = re.compile(r"USER_VISIBLE_VERIFIED\s*:\s*true", re.I
 def _classify_session_evidence(session):
     """Classify a session strictly from task-specific acceptance evidence.
 
-    Never uses exit_code, organization.mode, or commit prefixes as proof.
-    Returns (tested: bool, indep_verified: bool, user_visible: bool).
+    Never equates exit_code, organization.mode, commit prefixes, model agreement,
+    or textual test claims alone with independent objective verification.
+    Returns (tested_claim: bool, indep_verified: bool, user_visible: bool).
     """
     txt = ""
     rf = session.get("receipt_file")
@@ -71,14 +72,17 @@ def _classify_session_evidence(session):
                 txt = p.read_text(encoding="utf-8", errors="ignore")[:32768]
             except Exception:
                 txt = ""
-    tested = bool(_TEST_PASS_RE.search(txt))
-    pr = session.get("peer_review") or {}
+    tested_claim = bool(_TEST_PASS_RE.search(txt))
+    acc = session.get("acceptance_receipt") or {}
     indep_verified = bool(
-        isinstance(pr, dict)
-        and (pr.get("agreed") is True or str(pr.get("verdict") or "").upper() in ("APPROVED", "PASS", "VERIFIED"))
+        isinstance(acc, dict)
+        and acc.get("verified") is True
+        and bool(acc.get("tool_receipts") or acc.get("evidence"))
     )
-    user_visible = bool(_USER_VISIBLE_VERIFIED_RE.search(txt))
-    return tested, indep_verified, user_visible
+    user_visible = bool(_USER_VISIBLE_VERIFIED_RE.search(txt)) or bool(
+        isinstance(acc, dict) and acc.get("user_visible_verified") is True
+    )
+    return tested_claim, indep_verified, user_visible
 
 
 def load_config(path=DEFAULT_CONFIG_FILE):

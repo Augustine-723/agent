@@ -162,6 +162,54 @@ def _read_active_workloads(studio_db=DEFAULT_STUDIO_DB, coord_db=DEFAULT_HEALTH_
     return active
 
 
+def _read_remote_admin():
+    """Service-level remote administration availability (NOT owner-confirmed login)."""
+    rc_ssh, out_ssh = _run_ro(["systemctl", "is-active", "ssh"])
+    rc_grd, out_grd = _run_ro(["systemctl", "is-active", "gnome-remote-desktop.service"])
+    rc_ss, out_ss = _run_ro(["ss", "-tln"])
+    listening_22 = bool(rc_ss == 0 and any(":22 " in ln or ":22\t" in ln or ln.endswith(":22") for ln in out_ss.splitlines()))
+    listening_3389 = bool(rc_ss == 0 and any(":3389 " in ln or ":3389\t" in ln or ln.endswith(":3389") for ln in out_ss.splitlines()))
+    return {
+        "ssh_service": out_ssh or "unknown",
+        "ssh_port_22": listening_22,
+        "rdp_service": out_grd or "unknown",
+        "rdp_port_3389": listening_3389,
+        "service_available": (rc_ssh == 0 and listening_22 and rc_grd == 0 and listening_3389),
+        "owner_confirmed_access": "not_checked_by_monitor",
+    }
+
+
+def _read_tls_metadata():
+    """Check RDP TLS certificate/key existence & mode ONLY (never reads contents)."""
+    out = {}
+    for label, path in (
+        ("rdp_tls_crt", Path("/etc/gnome-remote-desktop/rdp-tls.crt")),
+        ("rdp_tls_key", Path("/etc/gnome-remote-desktop/rdp-tls.key")),
+    ):
+        try:
+            st = path.stat()
+            mode = oct(st.st_mode & 0o777)
+            world_readable = bool(st.st_mode & 0o004)
+            out[label] = {
+                "exists": True,
+                "size_bytes": st.st_size,
+                "mode": mode,
+                "world_readable": world_readable,
+            }
+        except OSError as exc:
+            out[label] = {"exists": False, "error": type(exc).__name__}
+    return out
+
+
+def _read_auth_readiness():
+    """Check GitHub CLI auth exit code ONLY (never reads or exposes tokens)."""
+    gh = shutil.which("gh")
+    if not gh:
+        return {"gh_installed": False, "gh_authenticated": False}
+    rc, _ = _run_ro([gh, "auth", "status"], timeout=8)
+    return {"gh_installed": True, "gh_authenticated": rc == 0}
+
+
 def collect_snapshot():
     uptime_s = 0.0
     try:
@@ -178,6 +226,9 @@ def collect_snapshot():
         "disk_root": _read_disk("/"),
         "cpu_temp_c": _read_cpu_temp_c(),
         "gpu": _read_gpu(),
+        "remote_admin": _read_remote_admin(),
+        "tls_metadata": _read_tls_metadata(),
+        "auth_readiness": _read_auth_readiness(),
         "failed_units": _read_failed_units(),
         "recent_user_errors": _read_recent_errors(),
         "active_workloads": _read_active_workloads(),

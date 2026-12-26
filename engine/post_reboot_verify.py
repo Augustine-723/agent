@@ -116,6 +116,10 @@ def main():
         "sqlite_integrity": db_ok,
         "reboot_required_cleared": reboot_cleared,
         "gpu_healthy": gpu_ok,
+        "remote_admin": snap.get("remote_admin"),
+        "tls_metadata": snap.get("tls_metadata"),
+        "auth_readiness": snap.get("auth_readiness"),
+        "owner_confirmed_access": "requires_owner_verification",
         "uptime_days": snap.get("uptime_days"),
         "urgency": assess.get("urgency"),
     }
