@@ -296,6 +296,8 @@ def collect_activity(
         "label_zh": lbl_zh,
         "label_en": lbl_en,
         "paused": bool(st.get("paused", False)),
+        "last_tick_status": st.get("last_tick_status"),
+        "last_tick_budget": st.get("last_tick_budget"),
         "sessions_total": len(sessions),
         "completed_sessions": len(completed_sessions),
         "implemented_changes": len(commits),
@@ -374,10 +376,29 @@ def format_report(data, *, zh=True):
         for m, n in (data.get("org_decisions") or {}).items()
     )
 
+    _TICK_LABELS_ZH = {
+        "provider_quota_exhausted": "模型額度不足",
+        "replan_budget_exhausted": "內部規劃預算已滿（非額度不足）",
+        "replan_daily_budget_reached": "內部規劃預算已滿（非額度不足）",
+        "blocked_external": "外部阻擋",
+        "dormant_no_new_signal": "休眠（無新訊號）",
+        "dormant_no_meaningful_work": "休眠（無新工作）",
+    }
+    _TICK_LABELS_EN = {
+        "provider_quota_exhausted": "provider quota exhausted",
+        "replan_budget_exhausted": "internal replan budget exhausted",
+        "replan_daily_budget_reached": "internal replan budget exhausted",
+        "blocked_external": "external blocker",
+        "dormant_no_new_signal": "dormant (no new signal)",
+        "dormant_no_meaningful_work": "dormant (no meaningful work)",
+    }
+    tick_st = data.get("last_tick_status")
+
     if zh:
+        status_zh = "已暫停" if data["paused"] else (_TICK_LABELS_ZH.get(tick_st) or "運行中")
         lines = [
             f"📊 **DuoAI 活動報告 — {data['label_zh']}**",
-            f"• 狀態：{'已暫停' if data['paused'] else '運行中'}｜主機健康：`{data['host_urgency']}`",
+            f"• 狀態：{status_zh}｜主機健康：`{data['host_urgency']}`",
             f"• 證據分層：實作變更 **{data['implemented_changes']}** 筆提交｜已測試 **{data['tested_capabilities']}**/{data['sessions_total']} 回合｜**獨立驗證 {data['objectively_verified']}**｜使用者可見改善 **{data['user_visible_improvements']}**（完成回合 {data['completed_sessions']}，執行收據 {data.get('receipts_recorded', 0)}）",
         ]
         if org_str or data.get("replans_count"):
@@ -411,9 +432,10 @@ def format_report(data, *, zh=True):
                 lines.append(f"  - 主機：{r}")
         return "\n".join(lines)
 
+    status_en = "Paused" if data["paused"] else (_TICK_LABELS_EN.get(tick_st) or "Running")
     lines = [
         f"📊 **DuoAI Activity Report — {data['label_en']}**",
-        f"• Status: {'Paused' if data['paused'] else 'Running'} | Host health: `{data['host_urgency']}`",
+        f"• Status: {status_en} | Host health: `{data['host_urgency']}`",
         f"• Evidence tiers: implemented **{data['implemented_changes']}** commits | tested **{data['tested_capabilities']}**/{data['sessions_total']} sessions | **independently verified {data['objectively_verified']}** | user-visible **{data['user_visible_improvements']}** (completed {data['completed_sessions']}, receipts {data.get('receipts_recorded', 0)})",
     ]
     if org_str or data.get("replans_count"):

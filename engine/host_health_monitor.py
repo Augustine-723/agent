@@ -205,9 +205,13 @@ def _read_auth_readiness():
     """Check GitHub CLI auth exit code ONLY (never reads or exposes tokens)."""
     gh = shutil.which("gh")
     if not gh:
-        return {"gh_installed": False, "gh_authenticated": False}
+        return {"gh_installed": False, "gh_authenticated": False, "gh_reboot_persistence": "not_installed"}
     rc, _ = _run_ro([gh, "auth", "status"], timeout=8)
-    return {"gh_installed": True, "gh_authenticated": rc == 0}
+    return {
+        "gh_installed": True,
+        "gh_authenticated": rc == 0,
+        "gh_reboot_persistence": "expected_not_yet_verified_post_relogin" if rc == 0 else "auth_required",
+    }
 
 
 def collect_snapshot():

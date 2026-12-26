@@ -39,6 +39,7 @@ DEFAULT_RECEIPTS = DEFAULT_STATE_DIR / "autodev_receipts"
 DEFAULT_MEMORY_DB = DEFAULT_STATE_DIR / "autodev_memory.sqlite"
 DEFAULT_PROJECT_ID = "duo-autodev"
 MAX_REPLANS_PER_DAY = 8
+MAX_REPLANS_HARD_CEILING = 12
 _UNSAFE_OBJ_MARKERS = (
     "deploy to production",
     "restart duo-engine",
@@ -250,6 +251,36 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, 
     )
 
 
+def _compute_adaptive_replan_budget(state: dict, base_budget: int, today: str, *, available_providers=None):
+    """Compute bounded adaptive daily replan budget from progress, failures, and quota."""
+    if available_providers is not None and len(available_providers) == 0:
+        return 0, "provider_quota_exhausted"
+    replans = state.get("replans", [])
+    today_replans = [r for r in replans if r.get("day") == today]
+    # Shrink budget on repeated consecutive failures/rejections today
+    tail_fails = 0
+    for r in reversed(today_replans):
+        if str(r.get("outcome") or "") == "enqueued":
+            break
+        if str(r.get("outcome") or "").startswith(("replan_failed", "replan_invalid", "rejected:")):
+            tail_fails += 1
+        else:
+            break
+    if tail_fails >= 3:
+        return max(2, int(base_budget) // 2), "reduced_after_failures"
+    # Modest bounded boost when sessions today produced receipts (never exceeding hard ceiling)
+    day_start = datetime.datetime.fromisoformat(today).timestamp()
+    progress_today = sum(
+        1 for s in state.get("sessions", [])
+        if float(s.get("started_at") or 0) >= day_start
+        and s.get("outcome") in ("COMPLETED", "COMPLETED_PEER_AGREED")
+        and (s.get("acceptance_receipt") or s.get("receipt_file"))
+    )
+    boost = min(4, progress_today // 4)
+    effective = min(MAX_REPLANS_HARD_CEILING, max(int(base_budget), int(base_budget) + boost))
+    return effective, "adaptive_progress_boost" if boost > 0 else "base_budget"
+
+
 def _try_replan(
     repo_root: Path,
     backlog: dict,
@@ -264,12 +295,21 @@ def _try_replan(
 ):
     today = datetime.date.today().isoformat()
     replans = state.setdefault("replans", [])
+    effective_budget, budget_reason = _compute_adaptive_replan_budget(
+        state, max_replans_per_day, today, available_providers=available_providers
+    )
+    state["last_tick_budget"] = {"effective": effective_budget, "base": int(max_replans_per_day), "reason": budget_reason}
+    if budget_reason == "provider_quota_exhausted":
+        state["last_tick_status"] = "provider_quota_exhausted"
+        return None, "provider_quota_exhausted"
     today_count = sum(1 for r in replans if r.get("day") == today)
-    if today_count >= max_replans_per_day:
+    if today_count >= effective_budget:
+        state["last_tick_status"] = "replan_budget_exhausted"
         return None, "replan_daily_budget_reached"
 
     fp = _context_fingerprint(repo_root, backlog, state)
     if state.get("last_no_work_fp") == fp:
+        state["last_tick_status"] = "dormant_no_new_signal"
         return None, "dormant_no_new_signal"
 
     candidates = list(available_providers) if available_providers else ["agy", "codex"]
@@ -677,7 +717,11 @@ def tick(
             if new_obj is None:
                 if own_mem_db:
                     mem_con.close()
-                return {"status": rep_status, "llm_invoked": rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached")}
+                return {
+                    "status": rep_status,
+                    "budget": state.get("last_tick_budget"),
+                    "llm_invoked": rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached", "provider_quota_exhausted"),
+                }
             if state.get("paused"):
                 if own_mem_db:
                     mem_con.close()
