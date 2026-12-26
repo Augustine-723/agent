@@ -151,31 +151,19 @@ def cancel(project, task):
         store.event(db, "cancelled", {}, project, task)
 
 
-_VALID_FENCE_SOURCES = frozenset({"lease_expiry_verified", "pid_exited", "host_fenced"})
+def _take(available, project_filter=None, quota_status=None, *, fence_verifier=None):
+    """Claim one eligible queued task after reaping expired leases.
 
-
-def _has_authoritative_fence(stale, cfg, now):
-    """Verify authoritative lease fencing evidence — never trust bare fenced=True alone."""
-    if not isinstance(cfg, dict) or cfg.get("fenced") is not True:
-        return False
-    tok = stale["run_token"]
-    if not tok or not str(tok).strip():
-        return False
-    try:
-        if float(stale["expires"]) >= float(now):
-            return False
-    except (TypeError, ValueError):
-        return False
-    return cfg.get("worker_stopped") is True or str(cfg.get("fence_source") or "") in _VALID_FENCE_SOURCES
-
-
-def _take(available, project_filter=None, quota_status=None):
+    Trust boundary: External task `context["recovery"]` JSON can NEVER assert
+    fencing, worker termination, or execution ownership. Automatic recovery of
+    an expired DISPATCHED/RUNNING lease is permitted ONLY when a trusted
+    runtime `fence_verifier(stale_row, now) -> bool` explicitly confirms that
+    the old worker has stopped or lost ownership. When `fence_verifier` is None,
+    expired leases ALWAYS fail closed to FAILED (matching 22685a4).
+    """
     now = time.time()
     with store.transaction() as db:
         init(db)
-        # If the controller vanished, external execution is uncertain.
-        # Only rows that explicitly opt into recovery metadata invoke recover_task();
-        # unopted or unfenced rows stay fail-closed.
         expired = db.execute(
             "SELECT * FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING') AND expires<?",
             (now,),
@@ -192,19 +180,16 @@ def _take(available, project_filter=None, quota_status=None):
                 if isinstance(stale_ctx, dict) and stale_ctx.get("checkpoint_path")
                 else (rec_cfg.get("checkpoint_path") if has_rec_cfg else None)
             )
-            if ckpt_path or has_rec_cfg:
+            # Authoritative trust check: ONLY a trusted runtime fence_verifier may attest fencing.
+            authoritative_ok = False
+            if callable(fence_verifier) and stale["run_token"] and str(stale["run_token"]).strip():
+                try:
+                    authoritative_ok = fence_verifier(stale, now) is True
+                except Exception:
+                    authoritative_ok = False
+            if (ckpt_path or has_rec_cfg) and authoritative_ok:
                 cfg = rec_cfg if has_rec_cfg else {}
-                # Fail closed: require authoritative fencing evidence (non-empty run_token,
-                # expired DB lease, AND explicit worker_stopped/fence_source) — never trust
-                # a bare caller-supplied fenced=True boolean alone.
                 explicitly_idempotent = cfg.get("idempotent") is True
-                if not _has_authoritative_fence(stale, cfg, now):
-                    db.execute(
-                        """UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
-                           WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
-                        (stale["project_id"], stale["task_id"], stale["run_token"]),
-                    )
-                    continue
                 try:
                     recover_task(
                         db,
