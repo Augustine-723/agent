@@ -749,8 +749,9 @@ def detect_owner_active(
                     return True, f"dispatch17_active:{int(row[0])}"
             finally:
                 con.close()
-        except Exception:
-            pass
+        except Exception as exc:
+            # Conservative fail-closed: assume owner may be active when existing DB cannot be read.
+            return True, f"detection_error:dispatch17:{type(exc).__name__}"
 
     leases_p = Path(cli_leases_dir) if cli_leases_dir else (Path.home() / ".duo-research" / "cli-leases")
     if leases_p.is_dir():
@@ -766,8 +767,8 @@ def detect_owner_active(
                         return True, f"interactive_lease:{entry.name}"
                 except OSError:
                     continue
-        except OSError:
-            pass
+        except OSError as exc:
+            return True, f"detection_error:leases:{type(exc).__name__}"
 
     return False, "owner_idle"
 

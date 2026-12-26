@@ -319,6 +319,37 @@ class TestQuotaScheduler(unittest.TestCase):
             self.assertTrue(act)
             self.assertTrue(reason.startswith("interactive_lease:"))
 
+            # Corrupt existing DB -> conservative fail-closed (assume owner active)
+            bad_db = root / "corrupt.sqlite"
+            bad_db.write_bytes(b"not-a-sqlite-database")
+            act_bad, reason_bad = qs.detect_owner_active(studio_db_path=bad_db, cli_leases_dir=leases_d, now_ts=now)
+            self.assertTrue(act_bad)
+            self.assertTrue(reason_bad.startswith("detection_error:dispatch17:"))
+
+    def test_repeated_rejected_replan_same_fingerprint_stops_loop(self):
+        import datetime as _dt
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            today = _dt.date.today().isoformat()
+            backlog = {"objectives": []}
+            fp = adl._context_fingerprint(root, backlog, {"last_head": None})
+            state = {
+                "replans": [
+                    {"day": today, "fp": fp, "outcome": "rejected:invalid_prompt_length"},
+                    {"day": today, "fp": fp, "outcome": "rejected:invalid_prompt_length"},
+                ]
+            }
+            calls = []
+            obj, status = adl._try_replan(
+                root, backlog, state, root / "r",
+                lambda *a: (calls.append(a) or (0, "{}", "")),
+                max_replans_per_day=16,
+                available_providers=["agy"],
+            )
+            self.assertIsNone(obj)
+            self.assertEqual(status, "dormant_repeated_replan_rejected")
+            self.assertEqual(len(calls), 0)
+
     def test_adaptive_replan_cap_prompt_constraint_and_digest_summary(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
