@@ -32,7 +32,7 @@ import runtime19
 import swarm_coord as sc
 
 DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_ROOT", "/home/augustine/DuoAI-semantic-core"))
-DEFAULT_STATE_DIR = Path.home() / ".duo-research"
+DEFAULT_STATE_DIR = Path(os.environ.get("DUO_AUTODEV_STATE_DIR") or (Path.home() / ".duo-research"))
 DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
 DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
 DEFAULT_BACKLOG = DEFAULT_STATE_DIR / "autodev_backlog.json"
@@ -274,6 +274,14 @@ def _try_replan(
     fp = _context_fingerprint(repo_root, backlog, state)
     if state.get("last_no_work_fp") == fp:
         return None, "dormant_no_new_signal"
+    # Prevent repeated wasted replan calls on the exact same rejected context fingerprint
+    fp_rejects = sum(
+        1 for r in replans
+        if r.get("day") == today and r.get("fp") == fp and str(r.get("outcome") or "").startswith("rejected:")
+    )
+    if fp_rejects >= 2:
+        state["last_no_work_fp"] = fp
+        return None, "dormant_repeated_replan_rejected"
 
     candidates = list(available_providers) if available_providers else ["agy", "codex"]
     prompt = _build_replan_prompt(repo_root, backlog, receipts_dir, memory_db=memory_db, project_id=project_id)

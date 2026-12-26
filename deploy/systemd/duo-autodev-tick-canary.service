@@ -6,5 +6,7 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=/home/augustine/DuoAI-quota-autodev/engine
 Environment=DUO_AUTODEV_ROOT=/home/augustine/DuoAI-quota-autodev
+Environment=DUO_AUTODEV_STATE_DIR=/home/augustine/.duo-research/canary_state_20261227
+Environment=DUO_DISABLE_DISCORD_NOTIFY=1
 ExecStart=/home/augustine/DuoAI-dev/.venv/bin/python /home/augustine/DuoAI-quota-autodev/engine/autonomous_dev_loop.py --wake
 TimeoutStartSec=240
