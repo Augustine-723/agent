@@ -122,6 +122,16 @@ class TestRI004HttpRecoveryAcceptance(unittest.TestCase):
             ctx = json.loads(row["context"])
             if context_patch:
                 ctx.update(context_patch)
+            rec = ctx.get("recovery")
+            if isinstance(rec, dict) and rec.get("fenced") is True and "worker_identity" not in ctx:
+                import socket
+                ctx["worker_identity"] = {
+                    "host": socket.gethostname(),
+                    "boot_id": "00000000-0000-0000-0000-000000000000",
+                    "pid": 999999,
+                    "pgid": 999999,
+                    "start_time_ticks": 1,
+                }
             db.execute(
                 """UPDATE dispatch17
                    SET state=?, agent_id='agy', run_token=?, attempts=?, retry_limit=?,

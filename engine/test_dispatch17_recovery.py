@@ -184,7 +184,10 @@ class TestDispatch17TakeReaper(unittest.TestCase):
 
         with mock.patch.object(dispatch17.store, "transaction", _fake_tx), \
              mock.patch.object(dispatch17, "init", lambda conn: None):
-            return dispatch17._take({"agy": True, "codex": True})
+            return dispatch17._take(
+                {"agy": True, "codex": True},
+                fence_verifier=lambda s, n: bool((json.loads(s["context"] or "{}").get("recovery") or {}).get("fenced") is True),
+            )
 
     def test_take_reaps_expired_valid_checkpoint_requeues_with_resume_from(self):
         with tempfile.TemporaryDirectory() as tmp:

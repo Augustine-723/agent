@@ -627,7 +627,7 @@ def choose_recovery(row, *, failure_kind="crash", checkpoint_path=None, input_ve
     """RI-004: Delegate capability-aware recovery selection to recovery_contract using dispatch17 row identity."""
     import recovery_contract as rc
     ctx = json.loads(row["context"]) if isinstance(row["context"], str) and row["context"] else (row["context"] or {})
-    verify_ctx = {k: v for k, v in ctx.items() if k != "resume_from"} if isinstance(ctx, dict) else ctx
+    verify_ctx = {k: v for k, v in ctx.items() if k not in ("resume_from", "worker_identity")} if isinstance(ctx, dict) else ctx
     ckpt_ok = False
     ckpt_reason = "missing_checkpoint"
     ckpt_payload = None
