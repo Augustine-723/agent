@@ -338,9 +338,10 @@ def _reap_expired_leases(db, now, *, fence_verifier=None):
 
 def reap_expired_leases(*, fence_verifier=None):
     """Public deterministic maintenance helper: reap expired leases with zero model calls."""
+    _fv = verify_local_worker_exited if fence_verifier is None else fence_verifier
     with store.transaction() as db:
         init(db)
-        return _reap_expired_leases(db, time.time(), fence_verifier=fence_verifier)
+        return _reap_expired_leases(db, time.time(), fence_verifier=_fv)
 
 
 def _take(available, project_filter=None, quota_status=None, *, fence_verifier=None):
@@ -502,6 +503,25 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
         with subprocess.Popen(command, cwd=cwd, env=environment, text=True, start_new_session=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               pass_fds=() if lease_fd is None else (lease_fd,)) as proc:
+            # Atomically persist trusted OS worker identity (host, boot_id, pid, pgid, start_time)
+            # bound to the active run_token so later reaping can verify actual exit + no surviving descendants.
+            _wi = capture_worker_identity(proc.pid)
+            if _wi and row.get("run_token"):
+                try:
+                    with store.transaction() as _db:
+                        _cur = _db.execute(
+                            "SELECT context FROM dispatch17 WHERE project_id=? AND task_id=? AND run_token=?",
+                            (row["project_id"], row["task_id"], row["run_token"]),
+                        ).fetchone()
+                        if _cur:
+                            _c = json.loads(_cur["context"]) if _cur["context"] else {}
+                            _c["worker_identity"] = _wi
+                            _db.execute(
+                                "UPDATE dispatch17 SET context=? WHERE project_id=? AND task_id=? AND run_token=?",
+                                (json.dumps(_c), row["project_id"], row["task_id"], row["run_token"]),
+                            )
+                except Exception:
+                    pass
             cancellable = row.get("task_id") and (context.get("runtime19") or {}).get("cli_restricted191")
             deadline = time.monotonic() + timeout + 6
             while True:
