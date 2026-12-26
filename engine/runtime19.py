@@ -359,12 +359,16 @@ def step(project_id=None):
     with store.transaction(write=False) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
             return {"skills": advanced, "dispatch": {}}
+    # Deterministic maintenance ALWAYS runs for all projects regardless of skill tag or quota.
+    reaped = dispatch17.reap_expired_leases(fence_verifier=None)
+    with store.transaction(write=False) as db:
         projects = db.execute(
             """SELECT DISTINCT project_id FROM dispatch17
                WHERE state IN ('QUEUED','DISPATCHED','RUNNING') AND json_extract(context,'$.runtime19.skill')='structured-analysis'
                  AND (? IS NULL OR project_id=?) ORDER BY project_id""", (project_id, project_id)).fetchall()
-    return {"skills": advanced, "dispatch": {row["project_id"]: dispatch17.tick(project=row["project_id"])
-                                               for row in projects},
+    return {"skills": advanced, "reaped_expired": reaped,
+            "dispatch": {row["project_id"]: dispatch17.tick(project=row["project_id"])
+                         for row in projects},
             "replayed_deliveries": dispatch17.replay_pending_deliveries()}
 
 

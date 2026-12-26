@@ -151,70 +151,83 @@ def cancel(project, task):
         store.event(db, "cancelled", {}, project, task)
 
 
-def _take(available, project_filter=None, quota_status=None, *, fence_verifier=None):
-    """Claim one eligible queued task after reaping expired leases.
+def _reap_expired_leases(db, now, *, fence_verifier=None):
+    """Deterministically reap expired DISPATCHED/RUNNING leases (zero model calls required).
 
     Trust boundary: External task `context["recovery"]` JSON can NEVER assert
-    fencing, worker termination, or execution ownership. Automatic recovery of
-    an expired DISPATCHED/RUNNING lease is permitted ONLY when a trusted
-    runtime `fence_verifier(stale_row, now) -> bool` explicitly confirms that
-    the old worker has stopped or lost ownership. When `fence_verifier` is None,
-    expired leases ALWAYS fail closed to FAILED (matching 22685a4).
+    fencing, worker termination, or execution ownership. Automatic recovery is
+    permitted ONLY when a trusted runtime `fence_verifier(stale_row, now) -> bool`
+    explicitly returns True (with non-empty `run_token`). Otherwise expired
+    leases fail closed to FAILED ('dispatch outcome unknown after timeout').
     """
+    expired = db.execute(
+        "SELECT * FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING') AND expires<?",
+        (now,),
+    ).fetchall()
+    reaped = 0
+    for stale in expired:
+        try:
+            stale_ctx = json.loads(stale["context"]) if stale["context"] else {}
+        except Exception:
+            stale_ctx = {}
+        rec_cfg = stale_ctx.get("recovery") if isinstance(stale_ctx, dict) else None
+        has_rec_cfg = isinstance(rec_cfg, dict)
+        ckpt_path = (
+            stale_ctx.get("checkpoint_path")
+            if isinstance(stale_ctx, dict) and stale_ctx.get("checkpoint_path")
+            else (rec_cfg.get("checkpoint_path") if has_rec_cfg else None)
+        )
+        authoritative_ok = False
+        if callable(fence_verifier) and stale["run_token"] and str(stale["run_token"]).strip():
+            try:
+                authoritative_ok = fence_verifier(stale, now) is True
+            except Exception:
+                authoritative_ok = False
+        if (ckpt_path or has_rec_cfg) and authoritative_ok:
+            cfg = rec_cfg if has_rec_cfg else {}
+            explicitly_idempotent = cfg.get("idempotent") is True
+            try:
+                recover_task(
+                    db,
+                    stale,
+                    failure_kind=cfg.get("failure_kind", "crash"),
+                    checkpoint_path=ckpt_path,
+                    input_version=cfg.get("input_version", "v1"),
+                    idempotent=explicitly_idempotent,
+                    host_available=bool(cfg.get("host_available", True)),
+                    alt_host_ready=bool(cfg.get("alt_host_ready", False)),
+                    fenced=True,
+                    now=now,
+                )
+            except Exception as exc:
+                db.execute(
+                    """UPDATE dispatch17 SET state='FAILED',reason=?
+                       WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
+                    (f"recovery error: {type(exc).__name__}", stale["project_id"], stale["task_id"], stale["run_token"]),
+                )
+        else:
+            db.execute(
+                """UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
+                   WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
+                (stale["project_id"], stale["task_id"], stale["run_token"]),
+            )
+        reaped += 1
+    return reaped
+
+
+def reap_expired_leases(*, fence_verifier=None):
+    """Public deterministic maintenance helper: reap expired leases with zero model calls."""
+    with store.transaction() as db:
+        init(db)
+        return _reap_expired_leases(db, time.time(), fence_verifier=fence_verifier)
+
+
+def _take(available, project_filter=None, quota_status=None, *, fence_verifier=None):
+    """Claim one eligible queued task after deterministically reaping expired leases."""
     now = time.time()
     with store.transaction() as db:
         init(db)
-        expired = db.execute(
-            "SELECT * FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING') AND expires<?",
-            (now,),
-        ).fetchall()
-        for stale in expired:
-            try:
-                stale_ctx = json.loads(stale["context"]) if stale["context"] else {}
-            except Exception:
-                stale_ctx = {}
-            rec_cfg = stale_ctx.get("recovery") if isinstance(stale_ctx, dict) else None
-            has_rec_cfg = isinstance(rec_cfg, dict)
-            ckpt_path = (
-                stale_ctx.get("checkpoint_path")
-                if isinstance(stale_ctx, dict) and stale_ctx.get("checkpoint_path")
-                else (rec_cfg.get("checkpoint_path") if has_rec_cfg else None)
-            )
-            # Authoritative trust check: ONLY a trusted runtime fence_verifier may attest fencing.
-            authoritative_ok = False
-            if callable(fence_verifier) and stale["run_token"] and str(stale["run_token"]).strip():
-                try:
-                    authoritative_ok = fence_verifier(stale, now) is True
-                except Exception:
-                    authoritative_ok = False
-            if (ckpt_path or has_rec_cfg) and authoritative_ok:
-                cfg = rec_cfg if has_rec_cfg else {}
-                explicitly_idempotent = cfg.get("idempotent") is True
-                try:
-                    recover_task(
-                        db,
-                        stale,
-                        failure_kind=cfg.get("failure_kind", "crash"),
-                        checkpoint_path=ckpt_path,
-                        input_version=cfg.get("input_version", "v1"),
-                        idempotent=explicitly_idempotent,
-                        host_available=bool(cfg.get("host_available", True)),
-                        alt_host_ready=bool(cfg.get("alt_host_ready", False)),
-                        fenced=True,
-                        now=now,
-                    )
-                except Exception as exc:
-                    db.execute(
-                        """UPDATE dispatch17 SET state='FAILED',reason=?
-                           WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
-                        (f"recovery error: {type(exc).__name__}", stale["project_id"], stale["task_id"], stale["run_token"]),
-                    )
-            else:
-                db.execute(
-                    """UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
-                       WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",
-                    (stale["project_id"], stale["task_id"], stale["run_token"]),
-                )
+        _reap_expired_leases(db, now, fence_verifier=fence_verifier)
         active = db.execute("SELECT project_id,agent_id FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING')").fetchall()
         busy_agents = {row["agent_id"] for row in active}
         busy_projects = {row["project_id"] for row in active}
@@ -719,6 +732,8 @@ def _watch_experiments():
 def tick(*, execute=None, availability=None, project=None):
     with store.transaction() as db:
         init(db)
+        # Deterministic maintenance ALWAYS runs regardless of model quota availability.
+        _reap_expired_leases(db, time.time(), fence_verifier=None)
     if project is None:
         _watch_experiments()
     pending = [row for row in status(project) if row["state"] in {"QUEUED", *ACTIVE}]
