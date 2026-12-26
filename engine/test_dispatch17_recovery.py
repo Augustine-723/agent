@@ -196,7 +196,7 @@ class TestDispatch17TakeReaper(unittest.TestCase):
                 "goal": "ri-004 take resume",
                 "model": "agy",
                 "checkpoint_path": str(ckpt),
-                "recovery": {"input_version": "v3", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+                "recovery": {"input_version": "v3", "idempotent": True, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "crash"},
             }
             rc.seal_checkpoint(
                 ckpt,
@@ -235,7 +235,7 @@ class TestDispatch17TakeReaper(unittest.TestCase):
             ctx_corrupt = {
                 "goal": "ri-004 take corrupt",
                 "checkpoint_path": str(corrupt_ckpt),
-                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "crash"},
             }
             _insert_row(db, task_id="take-corrupt", state="RUNNING", context=ctx_corrupt, attempts=1, retry_limit=3, run_token="tok-c1", expires=1.0)
 
@@ -244,7 +244,7 @@ class TestDispatch17TakeReaper(unittest.TestCase):
             ctx_mismatch = {
                 "goal": "ri-004 take mismatch",
                 "checkpoint_path": str(wrong_ckpt),
-                "recovery": {"input_version": "v1", "idempotent": False, "fenced": True, "failure_kind": "disconnect"},
+                "recovery": {"input_version": "v1", "idempotent": False, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "disconnect"},
             }
             rc.seal_checkpoint(wrong_ckpt, task_id="someone-else", input_version="v1", context_obj=ctx_mismatch, step=2, state_obj={"k": "v"})
             _insert_row(db, task_id="take-mismatch", state="DISPATCHED", context=ctx_mismatch, attempts=1, retry_limit=3, run_token="tok-m1", expires=1.0)
@@ -305,7 +305,7 @@ class TestDispatch17TakeReaper(unittest.TestCase):
             ctx_limit = {
                 "goal": "at retry limit",
                 "checkpoint_path": str(ckpt),
-                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "crash"},
             }
             rc.seal_checkpoint(ckpt, task_id="take-limit", input_version="v1", context_obj=ctx_limit, step=5, state_obj={"done": False})
             _insert_row(
@@ -316,7 +316,7 @@ class TestDispatch17TakeReaper(unittest.TestCase):
             # Also verify retry_limit=0 with attempts=0 fails without requeue
             ctx_zero = {
                 "goal": "zero retry limit",
-                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "failure_kind": "crash"},
+                "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "crash"},
             }
             _insert_row(
                 db, task_id="take-zero", state="RUNNING",

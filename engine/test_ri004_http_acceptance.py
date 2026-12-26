@@ -154,6 +154,7 @@ class TestRI004HttpRecoveryAcceptance(unittest.TestCase):
                 "input_version": "v2",
                 "idempotent": True,
                 "fenced": True,
+            "fence_source": "lease_expiry_verified",
                 "failure_kind": "crash",
             },
         }
@@ -215,6 +216,7 @@ class TestRI004HttpRecoveryAcceptance(unittest.TestCase):
                     "input_version": "v1",
                     "idempotent": True,
                     "fenced": True,
+            "fence_source": "lease_expiry_verified",
                     "failure_kind": "crash",
                 }
             },
@@ -301,7 +303,7 @@ class TestRI004HttpRecoveryAcceptance(unittest.TestCase):
             run_token="tok-old-rec",
             attempts=1,
             retry_limit=3,
-            context_patch={"recovery": {"idempotent": True, "fenced": True, "failure_kind": "crash"}},
+            context_patch={"recovery": {"idempotent": True, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "crash"}},
         )
         self._tick_http()
         self.assertEqual(self._workspace_task(pid, tid_rec)["state"], "QUEUED")

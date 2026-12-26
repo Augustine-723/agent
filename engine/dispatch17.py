@@ -151,6 +151,24 @@ def cancel(project, task):
         store.event(db, "cancelled", {}, project, task)
 
 
+_VALID_FENCE_SOURCES = frozenset({"lease_expiry_verified", "pid_exited", "host_fenced"})
+
+
+def _has_authoritative_fence(stale, cfg, now):
+    """Verify authoritative lease fencing evidence — never trust bare fenced=True alone."""
+    if not isinstance(cfg, dict) or cfg.get("fenced") is not True:
+        return False
+    tok = stale["run_token"]
+    if not tok or not str(tok).strip():
+        return False
+    try:
+        if float(stale["expires"]) >= float(now):
+            return False
+    except (TypeError, ValueError):
+        return False
+    return cfg.get("worker_stopped") is True or str(cfg.get("fence_source") or "") in _VALID_FENCE_SOURCES
+
+
 def _take(available, project_filter=None, quota_status=None):
     now = time.time()
     with store.transaction() as db:
@@ -176,11 +194,11 @@ def _take(available, project_filter=None, quota_status=None):
             )
             if ckpt_path or has_rec_cfg:
                 cfg = rec_cfg if has_rec_cfg else {}
-                # Fail closed: require explicit boolean fenced=True and idempotent=True
-                # (never default incomplete/untrusted recovery metadata to safe-to-replay).
-                explicitly_fenced = cfg.get("fenced") is True
+                # Fail closed: require authoritative fencing evidence (non-empty run_token,
+                # expired DB lease, AND explicit worker_stopped/fence_source) — never trust
+                # a bare caller-supplied fenced=True boolean alone.
                 explicitly_idempotent = cfg.get("idempotent") is True
-                if not explicitly_fenced:
+                if not _has_authoritative_fence(stale, cfg, now):
                     db.execute(
                         """UPDATE dispatch17 SET state='FAILED',reason='dispatch outcome unknown after timeout'
                            WHERE project_id=? AND task_id=? AND state IN ('DISPATCHED','RUNNING') AND run_token IS ?""",

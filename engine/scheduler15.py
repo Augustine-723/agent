@@ -334,7 +334,10 @@ def run_one(schedule_id, *, slot=None, force=False, now=None):
     schedule = get_schedule(schedule_id)
     if not force and not schedule['enabled']:
         return {'schedule_id': schedule_id, 'status': 'skipped', 'reason': 'disabled'}
-    slot = slot or (f'manual-{int(now)}' if force else compute_slot(schedule, now))
+    # Manual forced runs use a unique slot so two rapid explicit calls inside the
+    # same wall-clock second never collide on UNIQUE(schedule_id, slot).
+    # Automatic scheduled slots keep exact compute_slot() deduplication unchanged.
+    slot = slot or (f'manual-{int(now * 1000)}-{uuid.uuid4().hex[:6]}' if force else compute_slot(schedule, now))
     if not slot:
         return {'schedule_id': schedule_id, 'status': 'skipped', 'reason': 'not_due'}
     run_id = uuid.uuid4().hex
