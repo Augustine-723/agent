@@ -556,16 +556,42 @@ def _validate_manifest_entry(entry, idx):
         raise RuntimeError(f"artifact manifest entry[{idx}] invalid version: {ver!r}")
 
 
-def _load_artifact_manifest(dst_dir):
+def _scan_task_artifact_files(dst_dir, *, filter_task_id=None):
+    """Return set of relative paths of real files under `_tasks/` (optionally scoped to one task)."""
+    tasks_dir = dst_dir / "_tasks"
+    if not tasks_dir.is_dir():
+        return set()
+    root = tasks_dir / str(filter_task_id) if filter_task_id is not None else tasks_dir
+    if not root.is_dir():
+        return set()
+    found = set()
+    for p in root.rglob("*"):
+        if p.is_file() and not p.name.endswith(".tmp"):
+            found.add(str(p.relative_to(dst_dir)))
+    return found
+
+
+def _max_on_disk_version(dst_dir, tid, name):
+    """Return highest integer version folder containing `name` on disk under `_tasks/<tid>/v*`."""
+    import re
+    tdir = dst_dir / "_tasks" / str(tid)
+    if not tdir.is_dir():
+        return 0
+    best = 0
+    for child in tdir.iterdir():
+        m = re.fullmatch(r"v(\d+)", child.name)
+        if m and child.is_dir() and (child / name).exists():
+            best = max(best, int(m.group(1)))
+    return best
+
+
+def _load_artifact_manifest(dst_dir, *, filter_task_id=None, check_disk_consistency=True, allow_missing_manifest=False):
     mp = dst_dir / "_manifest.json"
     if not mp.is_file():
-        # If task-bound files exist under _tasks/, a missing manifest MUST fail loudly
-        # rather than silently appearing as an empty deliverable list.
-        tasks_dir = dst_dir / "_tasks"
-        if tasks_dir.is_dir():
-            for _p in tasks_dir.rglob("*"):
-                if _p.is_file():
-                    raise RuntimeError("artifact manifest missing while task-bound artifacts exist")
+        if not allow_missing_manifest:
+            orphans = _scan_task_artifact_files(dst_dir, filter_task_id=filter_task_id)
+            if orphans:
+                raise RuntimeError("artifact manifest missing while task-bound artifacts exist")
         return []
     try:
         raw = mp.read_text(encoding="utf-8")
@@ -574,9 +600,29 @@ def _load_artifact_manifest(dst_dir):
         raise RuntimeError(f"artifact manifest unreadable or corrupted: {type(exc).__name__}: {exc}") from exc
     if not isinstance(data, list):
         raise RuntimeError(f"artifact manifest invalid root type: {type(data).__name__}")
+
+    valid = []
+    manifest_rels = set()
     for idx, entry in enumerate(data):
+        if not isinstance(entry, dict):
+            raise RuntimeError(f"artifact manifest entry[{idx}] must be an object")
+        etid = entry.get("task_id")
+        if not isinstance(etid, str) or not etid.strip():
+            raise RuntimeError(f"artifact manifest entry[{idx}] missing required field 'task_id'")
+        if filter_task_id is not None and etid != str(filter_task_id):
+            continue
         _validate_manifest_entry(entry, idx)
-    return data
+        manifest_rels.add(str(entry["relpath"]))
+        valid.append(entry)
+
+    if check_disk_consistency:
+        on_disk = _scan_task_artifact_files(dst_dir, filter_task_id=filter_task_id)
+        unlisted = on_disk - manifest_rels
+        if unlisted:
+            raise RuntimeError(
+                f"artifact manifest inconsistent with disk: {len(unlisted)} unlisted task artifact(s) (possible rollback or empty manifest)"
+            )
+    return valid
 
 
 def _save_artifact_manifest(dst_dir, entries):
@@ -618,13 +664,14 @@ def register_deliverable(project_id, src_path, *, task_id=None, version=None):
         with open(lock_path, "a+") as lf:
             fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
             try:
-                manifest = _load_artifact_manifest(dst_dir)
+                manifest = _load_artifact_manifest(dst_dir, check_disk_consistency=False, allow_missing_manifest=True)
                 existing_versions = [
                     int(e.get("version") or 0)
                     for e in manifest
                     if isinstance(e, dict) and e.get("task_id") == tid and e.get("name") == src.name
                 ]
-                ver = int(version) if version is not None else (max(existing_versions, default=0) + 1)
+                disk_max = _max_on_disk_version(dst_dir, tid, src.name)
+                ver = int(version) if version is not None else (max(max(existing_versions, default=0), disk_max) + 1)
                 if ver < 1:
                     raise ValueError("invalid artifact version")
                 task_dir = (dst_dir / "_tasks" / tid / f"v{ver}").resolve()
@@ -675,7 +722,7 @@ def deliverables(project_id, *, task_id=None):
     if not root.is_dir():
         return []
     out = []
-    manifest = _load_artifact_manifest(root)
+    manifest = _load_artifact_manifest(root, filter_task_id=task_id, check_disk_consistency=True)
     for e in manifest:
         if not isinstance(e, dict):
             continue
@@ -753,7 +800,7 @@ def open_deliverable(project_id, name, *, task_id=None, version=None, expected_s
     if task_id is not None:
         tid = str(task_id).strip()
         manifest = [
-            e for e in _load_artifact_manifest(root)
+            e for e in _load_artifact_manifest(root, filter_task_id=tid, check_disk_consistency=False)
             if isinstance(e, dict) and e.get("task_id") == tid and e.get("name") == name
             and (version is None or int(e.get("version") or 0) == int(version))
         ]
