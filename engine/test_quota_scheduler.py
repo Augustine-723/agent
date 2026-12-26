@@ -255,6 +255,97 @@ class TestQuotaScheduler(unittest.TestCase):
             self.assertEqual(r6["status"], "deferred_quota_unknown")
             self.assertEqual(len(calls), 0)
 
+    def test_should_run_now_dynamic_wake_and_tier1_bypass(self):
+        with tempfile.TemporaryDirectory() as td:
+            lp = Path(td) / "ledger.json"
+            now = 1_700_000_000.0
+            q = _make_quota(now_s=now, codex_5h=50.0, gem_5h=80.0, gem_wk=60.0, gem_wk_h=12.0)
+            dec = qs.recommend_schedule(q, [{"id": "res-1", "status": "pending", "category": "research"}], now_ts=now)
+            qs.update_ledger(lp, dec, now_ts=now)
+
+            # Paused -> never run
+            ok, why = qs.should_run_now(lp, [], paused=True, now_ts=now + 500)
+            self.assertFalse(ok)
+            self.assertEqual(why, "paused")
+
+            # Before next_tick_at (accelerated 300s) -> skip
+            ok, why = qs.should_run_now(lp, [{"id": "res-1", "status": "pending", "category": "research"}], now_ts=now + 60)
+            self.assertFalse(ok)
+            self.assertTrue(why.startswith("waiting_next_tick:"))
+
+            # After next_tick_at -> run
+            ok, why = qs.should_run_now(lp, [{"id": "res-1", "status": "pending", "category": "research"}], now_ts=now + 310)
+            self.assertTrue(ok)
+            self.assertEqual(why, "interval_elapsed")
+
+            # Tier-1 user task bypasses cooldown immediately
+            ok, why = qs.should_run_now(lp, [{"id": "usr-1", "status": "pending", "category": "user_task"}], now_ts=now + 5)
+            self.assertTrue(ok)
+            self.assertEqual(why, "tier1_user_task_immediate")
+
+    def test_detect_owner_active_readonly_dispatch17_and_leases(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db_p = root / "studio.sqlite"
+            leases_d = root / "cli-leases"
+            leases_d.mkdir()
+            now = 1_700_000_000.0
+
+            # Absent DB/empty leases -> idle
+            act, _ = qs.detect_owner_active(studio_db_path=root / "missing.sqlite", cli_leases_dir=leases_d, now_ts=now)
+            self.assertFalse(act)
+
+            # Running dispatch17 task -> active
+            con = sqlite3.connect(str(db_p))
+            con.execute("CREATE TABLE dispatch17 (task_id TEXT, state TEXT)")
+            con.execute("INSERT INTO dispatch17 VALUES ('t1', 'RUNNING')")
+            con.commit()
+            con.close()
+            act, reason = qs.detect_owner_active(studio_db_path=db_p, cli_leases_dir=leases_d, now_ts=now)
+            self.assertTrue(act)
+            self.assertEqual(reason, "dispatch17_active:1")
+
+            # Cleared DB + fresh interactive lease -> active
+            con = sqlite3.connect(str(db_p))
+            con.execute("DELETE FROM dispatch17")
+            con.commit()
+            con.close()
+            import os
+            lease = leases_d / "owner-session.lock"
+            lease.write_text("pid=123", encoding="utf-8")
+            os.utime(lease, (now - 10, now - 10))
+            act, reason = qs.detect_owner_active(studio_db_path=db_p, cli_leases_dir=leases_d, now_ts=now)
+            self.assertTrue(act)
+            self.assertTrue(reason.startswith("interactive_lease:"))
+
+    def test_adaptive_replan_cap_prompt_constraint_and_digest_summary(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            lp = root / "ledger.json"
+            now = 1_700_000_000.0
+            surplus_dec = {
+                "quota_known": True,
+                "pre_reset_surplus": True,
+                "owner_active": False,
+                "eligible_providers": ["agy"],
+                "providers": {},
+            }
+            self.assertEqual(qs.effective_max_replans_per_day(surplus_dec, base_cap=8, hard_ceiling=16), 16)
+            self.assertEqual(qs.effective_max_replans_per_day({**surplus_dec, "owner_active": True}, base_cap=8, hard_ceiling=16), 8)
+            self.assertEqual(qs.effective_max_replans_per_day({**surplus_dec, "pre_reset_surplus": False}, base_cap=8, hard_ceiling=16), 8)
+
+            prompt = adl._build_replan_prompt(root, {"objectives": []}, root / "r")
+            self.assertIn("40 and 1200 characters", prompt)
+
+            q = _make_quota(now_s=now, codex_5h=50.0, gem_5h=80.0, gem_wk=60.0, gem_wk_h=12.0)
+            dec = qs.recommend_schedule(q, [{"id": "rel-1", "status": "pending", "category": "reliability"}], now_ts=now)
+            qs.update_ledger(lp, dec, session_duration_s=12.5, outcome="COMPLETED", objective_verified=False, now_ts=now)
+            txt = qs.format_quota_summary(lp, zh=True)
+            self.assertIn("provider 整體", txt)
+            self.assertIn("12.5s", txt)
+            self.assertIn("完成回合：1｜客觀驗證：0", txt)
+
 
 if __name__ == "__main__":
     unittest.main()

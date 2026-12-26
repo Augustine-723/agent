@@ -688,3 +688,145 @@ def update_ledger(
     ledger["updated_at"] = now
     _write_ledger(Path(ledger_path), ledger)
     return ledger
+
+
+def should_run_now(
+    ledger_path: Path,
+    objectives: List[dict],
+    *,
+    paused: bool = False,
+    now_ts: Optional[float] = None,
+) -> Tuple[bool, str]:
+    """Deterministic systemd wake gate (zero LLM calls).
+
+    Allows a fast periodic timer (e.g. `*:0/3`) while honoring the scheduler's dynamic
+    `next_tick_at` cooldown. Real tier-1 user tasks bypass cooldown immediately.
+    """
+    if paused:
+        return False, "paused"
+    ranked = rank_objectives(objectives)
+    if ranked and _objective_tier(ranked[0]) == 1:
+        return True, "tier1_user_task_immediate"
+    now = float(time.time() if now_ts is None else now_ts)
+    ledger = _read_ledger(Path(ledger_path))
+    last_dec = ledger.get("last_decision")
+    if not isinstance(last_dec, dict):
+        return True, "no_prior_decision"
+    next_at = last_dec.get("next_tick_at")
+    if isinstance(next_at, (int, float)) and now < float(next_at):
+        remaining_s = int(float(next_at) - now)
+        return False, f"waiting_next_tick:{remaining_s}s"
+    return True, "interval_elapsed"
+
+
+def detect_owner_active(
+    *,
+    studio_db_path: Optional[Path] = None,
+    cli_leases_dir: Optional[Path] = None,
+    now_ts: Optional[float] = None,
+    lease_max_age_s: float = 300.0,
+) -> Tuple[bool, str]:
+    """Privacy-safe, read-only detection of active owner workloads.
+
+    Checks ONLY:
+      1. Running/queued tasks in `dispatch17` (read-only SQLite URI `?mode=ro`).
+      2. Fresh non-autodev interactive CLI leases under `cli_leases_dir`.
+    Never inspects desktop windows, games, or keystrokes.
+    """
+    import sqlite3
+
+    now = float(time.time() if now_ts is None else now_ts)
+    db_p = Path(studio_db_path) if studio_db_path else (Path.home() / ".duo-research" / "studio.sqlite")
+    if db_p.is_file():
+        try:
+            con = sqlite3.connect(f"file:{db_p}?mode=ro", uri=True, timeout=2.0)
+            try:
+                cur = con.execute(
+                    "SELECT COUNT(*) FROM dispatch17 WHERE state IN ('RUNNING', 'QUEUED', 'DISPATCHED')"
+                )
+                row = cur.fetchone()
+                if row and int(row[0] or 0) > 0:
+                    return True, f"dispatch17_active:{int(row[0])}"
+            finally:
+                con.close()
+        except Exception:
+            pass
+
+    leases_p = Path(cli_leases_dir) if cli_leases_dir else (Path.home() / ".duo-research" / "cli-leases")
+    if leases_p.is_dir():
+        try:
+            for entry in leases_p.iterdir():
+                if not entry.is_file():
+                    continue
+                if "autodev" in entry.name.lower():
+                    continue
+                try:
+                    age = now - entry.stat().st_mtime
+                    if 0 <= age <= float(lease_max_age_s):
+                        return True, f"interactive_lease:{entry.name}"
+                except OSError:
+                    continue
+        except OSError:
+            pass
+
+    return False, "owner_idle"
+
+
+def effective_max_replans_per_day(
+    decision: Optional[dict],
+    *,
+    base_cap: int = 8,
+    hard_ceiling: int = 16,
+) -> int:
+    """Bounded adaptive daily replan cap: expands only on verified pre-reset surplus."""
+    base = max(1, int(base_cap))
+    ceil = max(base, int(hard_ceiling))
+    if not isinstance(decision, dict):
+        return base
+    if (
+        decision.get("quota_known") is True
+        and decision.get("pre_reset_surplus") is True
+        and not decision.get("owner_active")
+        and bool(decision.get("eligible_providers"))
+    ):
+        return ceil
+    return base
+
+
+def format_quota_summary(ledger_path: Path, *, zh: bool = True) -> str:
+    """Format a truthful concise summary of `autodev_quota_ledger.json` for daily digests."""
+    ledger = _read_ledger(Path(ledger_path))
+    provs = ledger.get("providers") or {}
+    parts = []
+    for prov in sorted(provs.keys()):
+        wins = (provs[prov] or {}).get("windows") or {}
+        w_bits = []
+        for wk in ("short", "weekly"):
+            w = wins.get(wk)
+            if not isinstance(w, dict):
+                continue
+            left = w.get("left_pct")
+            delta = w.get("observed_provider_delta_pct")
+            w_bits.append(f"{wk} 剩 {left}% (Δ {delta}%)" if zh else f"{wk} {left}% left (Δ {delta}%)")
+        if w_bits:
+            parts.append(f"{prov}: {', '.join(w_bits)}")
+    prod_s = round(float(ledger.get("productive_seconds") or 0.0), 1)
+    comp_n = int(ledger.get("completed_sessions") or 0)
+    ver_n = int(ledger.get("verified_outcomes") or 0)
+    idle_map = ledger.get("idle_reasons") or {}
+    idle_txt = ", ".join(f"{k}:{v}" for k, v in sorted(idle_map.items())) or ("無" if zh else "none")
+    pre_resets = len(ledger.get("last_observed_before_reset") or [])
+    if zh:
+        lines = [
+            f"- **配額觀測（provider 整體，非單一歸因）**：{' ｜ '.join(parts) if parts else '尚無觀測'}",
+            f"- **有效執行時間**：{prod_s}s｜完成回合：{comp_n}｜客觀驗證：{ver_n}｜重置前觀測紀錄：{pre_resets} 筆（重置瞬間未用額度標示未知）",
+            f"- **閒置/暫緩原因分布**：{idle_txt}",
+        ]
+    else:
+        lines = [
+            f"- **Quota (provider-wide, not autodev-only)**: {' | '.join(parts) if parts else 'no observation'}",
+            f"- **Productive time**: {prod_s}s | completed: {comp_n} | verified: {ver_n} | pre-reset records: {pre_resets} (exact unused-at-reset unknown)",
+            f"- **Idle/defer reasons**: {idle_txt}",
+        ]
+    return "\n".join(lines)
+

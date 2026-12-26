@@ -1,0 +1,10 @@
+[Unit]
+Description=DuoAI Quota-Aware Autodev Canary Tick (isolated, NOT enabled by default)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/augustine/DuoAI-quota-autodev/engine
+Environment=DUO_AUTODEV_ROOT=/home/augustine/DuoAI-quota-autodev
+ExecStart=/home/augustine/DuoAI-dev/.venv/bin/python /home/augustine/DuoAI-quota-autodev/engine/autonomous_dev_loop.py --wake
+TimeoutStartSec=240

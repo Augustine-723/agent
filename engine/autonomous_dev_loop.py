@@ -244,7 +244,8 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, 
         "Select ONE concrete, valuable, non-duplicate next engineering or verification objective grounded in the state below, "
         "OR return has_work=false if no meaningful authorized work remains.\n"
         "Return ONLY valid JSON with keys:\n"
-        '{"has_work": true|false, "id": "auto-short-slug", "agent": "agy", "rationale": "...", "prompt": "...", "notify_on_complete": true|false}\n\n'
+        '{"has_work": true|false, "id": "auto-short-slug", "agent": "agy", "rationale": "...", "prompt": "...", "notify_on_complete": true|false}\n'
+        'IMPORTANT: "prompt" MUST be concise and strictly between 40 and 1200 characters.\n\n'
         f"PRODUCT_STATE:\n{spec_excerpt}\n\n"
         f"COMPLETED/EXISTING OBJECTIVES:\n" + ("\n".join(done) or "(none)") + "\n\n"
         f"LATEST RECEIPT:\n{latest_receipt}\n"
@@ -618,7 +619,7 @@ def tick(
     project_id=None,
     available_providers=None,
     quota_provider=None,
-    owner_active=False,
+    owner_active=None,
     now_ts=None,
 ):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -638,6 +639,10 @@ def tick(
         pending = [o for o in backlog.get("objectives", []) if o.get("status") == "pending"]
 
         ok_res, res_reason = _check_host_headroom()
+        if owner_active is None:
+            eff_owner_active, owner_reason = qs.detect_owner_active() if available_providers is None else (False, "test_default")
+        else:
+            eff_owner_active, owner_reason = bool(owner_active), "explicit"
         q_raw = None
         if quota_provider is not None:
             q_raw = quota_provider() if callable(quota_provider) else quota_provider
@@ -650,8 +655,9 @@ def tick(
             now_ts=now_ts,
             host_ok=ok_res,
             host_reason=res_reason,
-            owner_active=bool(owner_active),
+            owner_active=eff_owner_active,
         )
+        decision["owner_reason"] = owner_reason
         qs.update_ledger(quota_ledger_path, decision, now_ts=now_ts)
 
         if not ok_res:
@@ -707,13 +713,14 @@ def tick(
                 }
             replan_count_before = len(state.get("replans", []))
             no_work_fp_before = state.get("last_no_work_fp")
+            eff_max_replans = qs.effective_max_replans_per_day(decision, base_cap=max_replans_per_day)
             new_obj, rep_status = _try_replan(
                 repo_root,
                 backlog,
                 state,
                 receipts_dir,
                 agent_runner,
-                max_replans_per_day=max_replans_per_day,
+                max_replans_per_day=eff_max_replans,
                 memory_db=mem_con,
                 project_id=proj_key,
                 available_providers=live_providers,
@@ -935,7 +942,7 @@ def tick(
                     backlog.get("objectives", []),
                     now_ts=finished_at,
                     host_ok=True,
-                    owner_active=bool(owner_active),
+                    owner_active=eff_owner_active,
                 )
             except Exception:
                 post_decision = decision
@@ -980,6 +987,7 @@ def cancel_objective(obj_id: str, backlog_path: Path = DEFAULT_BACKLOG, lock_pat
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--tick", action="store_true")
+    ap.add_argument("--wake", action="store_true", help="Respect dynamic next_tick_at before running a tick (zero LLM calls when sleeping)")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--pause", action="store_true")
     ap.add_argument("--resume", action="store_true")
@@ -995,6 +1003,16 @@ def main():
         st = _read_json(DEFAULT_STATE, {"paused": False, "sessions": []})
         bl = _read_json(DEFAULT_BACKLOG, {"objectives": []})
         print(json.dumps({"paused": st.get("paused"), "sessions": len(st.get("sessions", [])), "objectives": [{k: o.get(k) for k in ("id", "status", "agent", "last_session_id")} for o in bl.get("objectives", [])]}, indent=2))
+    elif args.wake:
+        st = _read_json(DEFAULT_STATE, {"paused": False})
+        bl = _read_json(DEFAULT_BACKLOG, {"objectives": []})
+        run_now, wake_reason = qs.should_run_now(
+            DEFAULT_QUOTA_LEDGER, bl.get("objectives", []), paused=bool(st.get("paused"))
+        )
+        if not run_now:
+            print(json.dumps({"status": "skipped_wake", "reason": wake_reason, "llm_invoked": False}, indent=2))
+        else:
+            print(json.dumps(tick(), indent=2, ensure_ascii=False))
     elif args.tick:
         print(json.dumps(tick(), indent=2, ensure_ascii=False))
     else:
