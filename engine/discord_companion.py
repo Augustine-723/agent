@@ -915,31 +915,36 @@ class DiscordCompanion:
             return True, "approved"
 
     def _autodev_control(self, op, *, state_dir=None):
-        """Control/read autonomous dev loop state safely without coupling prod to dev worker imports."""
+        """Control/read autonomous dev loop state using the exact autodev_ctl.lock contract.
+
+        Uses `autodev_ctl.lock` (matching autonomous_dev_loop._ctl_lock_path) instead of
+        `autodev.lock` so pause/resume/status stay responsive even during long-running ticks.
+        """
         import fcntl as _fcntl
         import json as _json
         import os as _os
         from pathlib import Path as _Path
         base = _Path(state_dir) if state_dir is not None else (_Path.home() / ".duo-research")
-        lock_path = base / "autodev.lock"
+        ctl_lock_path = base / "autodev_ctl.lock"
         state_path = base / "autodev_state.json"
         backlog_path = base / "autodev_backlog.json"
 
         def _load_json(p, default):
             try:
-                return _json.loads(p.read_text(encoding="utf-8"))
+                data = _json.loads(p.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else dict(default)
             except Exception:
                 return dict(default)
 
         def _atomic_write(p, data):
             p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_suffix(p.suffix + ".tmp")
+            tmp = p.with_name(f"{p.name}.{_os.getpid()}.{time.time_ns()}.tmp")
             tmp.write_text(_json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
             _os.replace(tmp, p)
 
         base.mkdir(parents=True, exist_ok=True)
         lock_mode = _fcntl.LOCK_SH if op == "status" else _fcntl.LOCK_EX
-        with open(lock_path, "a+") as lf:
+        with open(ctl_lock_path, "a+") as lf:
             _fcntl.flock(lf.fileno(), lock_mode)
             try:
                 st = _load_json(state_path, {"paused": False, "sessions": []})
@@ -952,8 +957,9 @@ class DiscordCompanion:
                     st["paused"] = False
                     _atomic_write(state_path, st)
                     return {"ok": True, "action": "autodev_resume", "reply": "已恢復自動開發排程。"}
-                pend = sum(1 for o in bl.get("objectives", []) if o.get("status") == "pending")
-                comp_n = sum(1 for o in bl.get("objectives", []) if o.get("status") == "completed")
+                objs = bl.get("objectives", []) if isinstance(bl.get("objectives"), list) else []
+                pend = sum(1 for o in objs if isinstance(o, dict) and o.get("status") == "pending")
+                comp_n = sum(1 for o in objs if isinstance(o, dict) and o.get("status") == "completed")
                 mode = "已暫停" if st.get("paused") else ("待命中" if pend == 0 else "運行中")
                 return {
                     "ok": True,
@@ -983,12 +989,72 @@ class DiscordCompanion:
                 return None, "ambiguous_multiple_active"
         return {"task_id": recent[0]["task_id"], "project_id": recent[0]["project_id"]}, "most_recent"
 
+    def _safe_text(self, text, max_len=300):
+        s = _SECRET_REDACT.sub("[REDACTED]", str(text or ""))
+        s = s.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere").strip()
+        return (s[: max_len - 3] + "...") if len(s) > max_len else s
+
+    def _task_scoped_artifacts(self, task_row, project_delivs):
+        """Return only deliverables belonging to this specific task (never cross-task leakage)."""
+        import json as _json
+        tid = str(task_row.get("task_id") or task_row.get("id") or "")
+        allowed = set()
+        raw_exp = task_row.get("expected_artifacts")
+        if isinstance(raw_exp, str) and raw_exp.strip():
+            try:
+                parsed = _json.loads(raw_exp)
+                if isinstance(parsed, list):
+                    allowed.update(str(x) for x in parsed if x)
+            except Exception:
+                pass
+        elif isinstance(raw_exp, list):
+            allowed.update(str(x) for x in raw_exp if x)
+        res = task_row.get("result")
+        if isinstance(res, dict):
+            for k in ("artifacts", "files", "deliverables"):
+                vals = res.get(k)
+                if isinstance(vals, list):
+                    allowed.update(str(x) for x in vals if x)
+        scoped = []
+        for d in (project_delivs or []):
+            if not isinstance(d, dict):
+                continue
+            name = str(d.get("name") or "")
+            if not name or not self.rt._safe_deliverable_name(name):
+                continue
+            d_tid = str(d.get("task_id") or "")
+            if d_tid and tid and d_tid == tid:
+                scoped.append(name)
+            elif name in allowed or (tid and tid in name):
+                scoped.append(name)
+        return scoped
+
     def _contextual_intent(self, msg):
-        """Lightweight contextual control/follow-up intent matcher (never converts pause to cancel)."""
-        low = msg.lower().strip()
-        if any(k in low for k in ("先停", "暫停那個", "那個先停", "pause that", "pause it", "hold that")):
+        """Safe contextual intent detection: delegates control safety against negation/ambiguity."""
+        low = str(msg or "").lower().strip()
+        # Hard negation / continue-override guard BEFORE any control action!
+        has_neg_pause = any(p in low for p in ("不要先停", "不要停", "別停", "別暫停", "先不要停", "don't pause", "do not pause", "not pause", "never pause"))
+        has_resume_override = any(p in low for p in ("繼續跑", "繼續執行", "讓它繼續", "keep running", "let it continue", "keep going"))
+        if has_neg_pause:
+            return "resume" if has_resume_override else "ambiguous_negated"
+        if self._classifier is not None:
+            try:
+                import semantic_router as sr
+                d = sr.decide(msg, authorized_policies=("RESEARCH", "EXECUTION"), classifier=self._classifier)
+                ca = d.get("control_action")
+                if ca == "pause_preferred":
+                    return "pause"
+                if ca == "resume":
+                    return "resume"
+                if ca == "explain":
+                    return "explain"
+                if ca == "full_report":
+                    return "full_report"
+            except Exception:
+                pass
+        if low in ("那個先停", "先停", "暫停那個", "pause that", "pause it", "hold that"):
             return "pause"
-        if any(k in low for k in ("繼續剛剛", "繼續那個", "恢復那個", "resume that", "continue that", "keep going")):
+        if low in ("繼續剛剛的", "繼續那個", "恢復那個", "resume that", "continue that"):
             return "resume"
         if any(k in low for k in ("為什麼會這樣", "這個結果為什麼", "why did this happen", "explain this result")):
             return "explain"
@@ -1067,8 +1133,19 @@ class DiscordCompanion:
             except Exception:
                 return {"ok": False, "error": "status_unavailable", "reply": "I couldn't check task status right now."}
 
-        # 3b. Contextual reply-to-task control and follow-up (never converts pause -> cancel)
+        # 3b. Contextual reply-to-task control and follow-up (never converts pause -> cancel; verifies state)
         ctx_intent = self._contextual_intent(msg)
+        if ctx_intent == "ambiguous_negated":
+            zh_ctx = _is_zh(msg)
+            return {
+                "ok": True,
+                "action": "no_op_negated",
+                "reply": (
+                    "收到，不會暫停該項工作。"
+                    if zh_ctx
+                    else "Got it — I will NOT pause that task."
+                ),
+            }
         if ctx_intent in ("pause", "resume", "explain", "full_report"):
             zh_ctx = _is_zh(msg)
             prefer_active = ctx_intent in ("pause", "resume")
@@ -1088,12 +1165,33 @@ class DiscordCompanion:
             if ctx_intent in ("pause", "resume"):
                 try:
                     res = self.rt.control(pid, tid, ctx_intent)
-                    reply = (
-                        f"已為你{('暫停' if ctx_intent == 'pause' else '恢復')}這項工作（不會自動取消）。"
-                        if zh_ctx
-                        else f"{'Paused' if ctx_intent == 'pause' else 'Resumed'} that task (never converted to cancel)."
+                    # Verify actual persisted task state before claiming success
+                    ws_chk = self.rt.workspace(pid)
+                    t_chk = next((t for t in ws_chk.get("tasks", []) if (t.get("task_id") or t.get("id")) == tid), {})
+                    actual_state = str(t_chk.get("state") or t_chk.get("status") or res or "").upper()
+                    expected_ok = (
+                        actual_state == "PAUSED" if ctx_intent == "pause" else actual_state in ("QUEUED", "RUNNING", "DISPATCHED")
                     )
-                    return {"ok": True, "action": ctx_intent, "project_id": pid, "task_id": tid, "resolved_by": how, "result": res, "reply": reply}
+                    if not expected_ok:
+                        return {
+                            "ok": False,
+                            "error": "state_verification_failed",
+                            "action": ctx_intent,
+                            "project_id": pid,
+                            "task_id": tid,
+                            "actual_state": actual_state,
+                            "reply": (
+                                f"已送出控制，但目前狀態仍為「{friendly_state(actual_state, zh=True)}」，請稍後確認。"
+                                if zh_ctx
+                                else f"Control was sent, but the task state is currently {actual_state} — please double-check shortly."
+                            ),
+                        }
+                    reply = (
+                        f"已確認{('暫停' if ctx_intent == 'pause' else '恢復')}這項工作（不會自動取消）。"
+                        if zh_ctx
+                        else f"Confirmed {'paused' if ctx_intent == 'pause' else 'resumed'} that task (never converted to cancel)."
+                    )
+                    return {"ok": True, "action": ctx_intent, "project_id": pid, "task_id": tid, "resolved_by": how, "actual_state": actual_state, "result": res, "reply": reply}
                 except Exception:
                     return {"ok": False, "error": "control_failed", "reply": "暫時無法控制這項工作。" if zh_ctx else "I couldn't update that task right now."}
             try:
@@ -1101,8 +1199,11 @@ class DiscordCompanion:
                 t_row = next((t for t in ws.get("tasks", []) if (t.get("task_id") or t.get("id")) == tid), {})
                 state_txt = friendly_state(t_row.get("state") or t_row.get("status") or "UNKNOWN", zh=zh_ctx)
                 if ctx_intent == "explain":
-                    summary = str(t_row.get("summary") or t_row.get("result") or t_row.get("error") or "").strip()
-                    detail = f"：{summary[:300]}" if summary else "。"
+                    raw_summary = t_row.get("summary") or t_row.get("result") or t_row.get("error") or ""
+                    if isinstance(raw_summary, dict):
+                        raw_summary = raw_summary.get("summary") or raw_summary.get("output") or ""
+                    safe_detail = self._safe_text(raw_summary, max_len=300)
+                    detail = f"：{safe_detail}" if safe_detail else "。"
                     return {
                         "ok": True,
                         "action": "explain_result",
@@ -1117,13 +1218,13 @@ class DiscordCompanion:
                         delivs = self.rt.deliverables(pid) or []
                     except Exception:
                         delivs = []
-                names = [str(d.get("name")) for d in delivs if isinstance(d, dict) and d.get("name")]
+                names = self._task_scoped_artifacts(t_row, delivs)
                 reply = (
-                    ("這項工作的完整報告檔案：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無已登記的報告附件。")
+                    ("這項工作的完整報告檔案：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無屬於此任務的報告附件。")
                     if zh_ctx
-                    else ("Full report files: " + ", ".join(names) if names else f"That task is {state_txt} with no registered report attachment yet.")
+                    else ("Full report files for this task: " + ", ".join(names) if names else f"That task is {state_txt} with no report attachment scoped to this task yet.")
                 )
-                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "artifacts": names, "reply": reply}
+                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "artifacts": names, "deliver_attachments": bool(names), "reply": reply}
             except Exception:
                 return {"ok": False, "error": "context_lookup_failed", "reply": "暫時無法讀取該任務資訊。" if zh_ctx else "I couldn't retrieve details for that task right now."}
 

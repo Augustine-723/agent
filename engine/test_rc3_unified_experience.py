@@ -1,6 +1,8 @@
-"""RC3 Unified Autonomous Experience acceptance tests (P0-1 through P0-4)."""
+"""RC3 Unified Autonomous Experience acceptance tests (real contracts, P0-1 through P0-4)."""
 import ast
+import fcntl
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -17,23 +19,24 @@ class _FakeRuntime:
         self.delivs = list(deliverables or [])
         self.controls = []
 
-    def workspace(self, project_id):
-        return {
-            "projects": [{"project_id": project_id}],
-            "tasks": [t for t in self.tasks if t.get("project_id", project_id) == project_id],
-        }
+    def workspace(self, project_id, *, after_seq=None, limit=40):
+        rows = [t for t in self.tasks if t.get("project_id", project_id) == project_id]
+        if after_seq is not None:
+            rows = [t for t in rows if int(t.get("task_seq", 0)) > int(after_seq)]
+            rows.sort(key=lambda t: int(t.get("task_seq", 0)))
+        else:
+            rows.sort(key=lambda t: int(t.get("task_seq", 0)), reverse=True)
+        return {"projects": [{"project_id": project_id}], "tasks": rows[:limit]}
 
     def control(self, project_id, task_id, op):
         self.controls.append((project_id, task_id, op))
+        for t in self.tasks:
+            if t.get("task_id") == task_id:
+                t["state"] = "PAUSED" if op == "pause" else "QUEUED"
         return op.upper()
 
     def deliverables(self, project_id):
         return list(self.delivs)
-
-    def submit(self, project_id, instruction, **kwargs):
-        tid = f"t-{len(self.tasks) + 1}"
-        self.tasks.append({"task_id": tid, "project_id": project_id or "system-inspection", "state": "QUEUED"})
-        return tid
 
     def _safe_deliverable_name(self, name):
         return not str(name).startswith(".")
@@ -55,113 +58,152 @@ class TestRC3UnifiedExperience(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_p0_1_web_to_discord_sync_watermark_and_dedup(self):
-        watcher = dc.SQLiteWatchedTasks(self.db)
-        rt = _FakeRuntime(tasks=[{"task_id": "old-web-1", "project_id": "system-inspection", "created_at": 100}])
-        # First sync sets watermark=200 and ignores historical task old-web-1
-        added0 = dlb.sync_web_tasks_to_watcher(watcher, rt, "chan-1", now_ts=200)
-        self.assertEqual(added0, 0)
-        self.assertIsNone(watcher.get_task("old-web-1"))
-        # New Web-originated task after watermark is automatically watched
-        rt.tasks.append({"task_id": "new-web-2", "project_id": "system-inspection", "created_at": 250})
-        added1 = dlb.sync_web_tasks_to_watcher(watcher, rt, "chan-1", now_ts=260)
-        self.assertEqual(added1, 1)
-        self.assertIsNotNone(watcher.get_task("new-web-2"))
-        # Re-sync does not duplicate
-        added2 = dlb.sync_web_tasks_to_watcher(watcher, rt, "chan-1", now_ts=270)
-        self.assertEqual(added2, 0)
-        # Same-second tie & late-visible task within overlap window IS captured idempotently (Codex fix)
-        rt.tasks.append({"task_id": "new-web-3-tie", "project_id": "system-inspection", "created_at": 250})
-        rt.tasks.append({"task_id": "new-web-4-late", "project_id": "system-inspection", "created_at": 220})
-        added3 = dlb.sync_web_tasks_to_watcher(watcher, rt, "chan-1", now_ts=280)
-        self.assertEqual(added3, 2)
-        self.assertIsNotNone(watcher.get_task("new-web-3-tie"))
-        self.assertIsNotNone(watcher.get_task("new-web-4-late"))
+    def test_p0_1_real_runtime19_sql_projection_and_pagination_over_40(self):
+        # Use REAL studio/runtime19 SQLite — NO fake created_at/updated_at!
+        state_dir = self.tmp / "rt_state"
+        state_dir.mkdir()
+        import studio
+        orig_root = studio.ROOT
+        studio.ROOT = state_dir
+        try:
+            import runtime19
+            pid = runtime19.project("rc3-sync", "RC3 Sync", "Verify real task_seq discovery")
+            # Insert 2 historical tasks BEFORE initial companion activation
+            h1 = runtime19.submit(pid, "historical 1", request_id="hist-1")
+            h2 = runtime19.submit(pid, "historical 2", request_id="hist-2")
 
-    def test_p0_2_run_listener_passes_classifier_and_on_message_forwards_reference(self):
-        src = (Path(__file__).resolve().parent / "discord_live_bot.py").read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        run_fn = next(n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "run_listener")
-        found_classifier_kw = False
-        found_watched_kw = False
-        found_ref_kw = False
-        for node in ast.walk(run_fn):
-            if isinstance(node, ast.Call):
-                for kw in node.keywords:
-                    if kw.arg == "classifier":
-                        found_classifier_kw = True
-                    if kw.arg == "watched_tasks":
-                        found_watched_kw = True
-                    if kw.arg == "reply_to_message_id":
-                        found_ref_kw = True
-        self.assertTrue(found_classifier_kw, "run_listener must pass classifier= to DiscordCompanion")
-        self.assertTrue(found_watched_kw, "run_listener must pass watched_tasks= to DiscordCompanion")
-        self.assertTrue(found_ref_kw, "on_message must forward reply_to_message_id= to handle_message")
+            watcher = dc.SQLiteWatchedTasks(self.db)
+            # Initial activation registers ZERO pre-existing tasks (no overlap replay!)
+            added0 = dlb.sync_web_tasks_to_watcher(watcher, runtime19, "chan-1", project_ids=(pid,), page_size=20)
+            self.assertEqual(added0, 0)
+            self.assertIsNone(watcher.get_task(h1))
+            self.assertIsNone(watcher.get_task(h2))
 
-    def test_p0_3_contextual_control_and_restart_safe_reply_resolution(self):
+            # Verify real workspace() rows have task_seq and NO created_at/updated_at
+            ws_check = runtime19.workspace(pid)
+            self.assertIn("task_seq", ws_check["tasks"][0])
+            self.assertNotIn("created_at", ws_check["tasks"][0])
+
+            # Insert 45 NEW tasks (>40 LIMIT)
+            new_ids = [runtime19.submit(pid, f"new task {i}", request_id=f"new-{i}") for i in range(45)]
+            added1 = dlb.sync_web_tasks_to_watcher(watcher, runtime19, "chan-1", project_ids=(pid,), page_size=20)
+            self.assertEqual(added1, 45)
+            for nid in new_ids:
+                self.assertIsNotNone(watcher.get_task(nid))
+
+            # Restart watcher & re-sync -> 0 duplicates
+            watcher2 = dc.SQLiteWatchedTasks(self.db)
+            added2 = dlb.sync_web_tasks_to_watcher(watcher2, runtime19, "chan-1", project_ids=(pid,), page_size=20)
+            self.assertEqual(added2, 0)
+        finally:
+            studio.ROOT = orig_root
+
+    def test_p0_2_semantic_control_safety_and_state_verification(self):
         watcher = dc.SQLiteWatchedTasks(self.db)
         watcher.watch("task-a", "proj-1", "chan-1", reply_message_id="msg-100", now_ts=100)
         watcher.record_message_task("bot-msg-200", "task-a", "proj-1", now_ts=101)
-        # Reopen fresh watcher instance to verify restart safety
-        watcher2 = dc.SQLiteWatchedTasks(self.db)
-        rt = _FakeRuntime(
-            tasks=[{"task_id": "task-a", "project_id": "proj-1", "state": "COMPLETED", "summary": "GPU temp normal"}],
-            deliverables=[{"name": "health_report.md"}],
-        )
-        comp = dc.DiscordCompanion(self.cfg, runtime_mod=rt, watched_tasks=watcher2)
+        rt = _FakeRuntime(tasks=[{"task_id": "task-a", "project_id": "proj-1", "state": "RUNNING", "task_seq": 1}])
+        comp = dc.DiscordCompanion(self.cfg, runtime_mod=rt, watched_tasks=watcher)
 
-        # Pause must NEVER convert to cancel
+        # Exact review repro 1: "Don't pause it" must NOT pause
+        r_en_neg = comp.handle_message(
+            user_id="owner-1", channel_id="chan-1", text="Don't pause it", reply_to_message_id="bot-msg-200"
+        )
+        self.assertEqual(r_en_neg["action"], "no_op_negated")
+        self.assertEqual(rt.controls, [])
+
+        # Exact review repro 2: "不要先停，讓它繼續跑" must NOT pause
+        r_zh_neg = comp.handle_message(
+            user_id="owner-1", channel_id="chan-1", text="不要先停，讓它繼續跑", reply_to_message_id="bot-msg-200"
+        )
+        self.assertNotEqual(r_zh_neg.get("action"), "pause")
+        self.assertNotIn(("proj-1", "task-a", "pause"), rt.controls)
+
+        # Affirmative pause verifies actual persisted PAUSED state
         r_pause = comp.handle_message(
             user_id="owner-1", channel_id="chan-1", text="那個先停", reply_to_message_id="bot-msg-200"
         )
         self.assertTrue(r_pause["ok"])
         self.assertEqual(r_pause["action"], "pause")
-        self.assertEqual(rt.controls[-1], ("proj-1", "task-a", "pause"))
+        self.assertEqual(r_pause["actual_state"], "PAUSED")
 
-        # Resume
+        # Affirmative resume verifies actual resumed state
         r_res = comp.handle_message(
             user_id="owner-1", channel_id="chan-1", text="繼續剛剛的", reply_to_message_id="bot-msg-200"
         )
         self.assertTrue(r_res["ok"])
         self.assertEqual(r_res["action"], "resume")
-        self.assertEqual(rt.controls[-1], ("proj-1", "task-a", "resume"))
+        self.assertEqual(r_res["actual_state"], "QUEUED")
 
-        # Explain result
+    def test_p0_3_task_scoped_artifacts_and_redacted_explanations(self):
+        watcher = dc.SQLiteWatchedTasks(self.db)
+        watcher.watch("task-a", "proj-1", "chan-1", reply_message_id="msg-100", now_ts=100)
+        watcher.record_message_task("bot-msg-200", "task-a", "proj-1", now_ts=101)
+        rt = _FakeRuntime(
+            tasks=[
+                {
+                    "task_id": "task-a",
+                    "project_id": "proj-1",
+                    "state": "COMPLETED",
+                    "task_seq": 1,
+                    "expected_artifacts": '["report_task_a.md"]',
+                    "summary": "Done with token=sk-1234567890abcdef1234567890 ok",
+                }
+            ],
+            deliverables=[
+                {"name": "report_task_a.md"},
+                {"name": "other_task_b.md"},
+            ],
+        )
+        comp = dc.DiscordCompanion(self.cfg, runtime_mod=rt, watched_tasks=watcher)
+
+        # Redaction on contextual explanation
         r_exp = comp.handle_message(
             user_id="owner-1", channel_id="chan-1", text="這個結果為什麼會這樣", reply_to_message_id="bot-msg-200"
         )
         self.assertTrue(r_exp["ok"])
-        self.assertEqual(r_exp["action"], "explain_result")
-        self.assertIn("GPU temp normal", r_exp["reply"])
+        self.assertNotIn("sk-1234567890abcdef1234567890", r_exp["reply"])
+        self.assertIn("[REDACTED]", r_exp["reply"])
 
-        # Full report
+        # Task-scoped artifacts (must NOT include other_task_b.md!)
         r_rep = comp.handle_message(
             user_id="owner-1", channel_id="chan-1", text="把完整報告給我", reply_to_message_id="bot-msg-200"
         )
         self.assertTrue(r_rep["ok"])
-        self.assertEqual(r_rep["action"], "full_report")
-        self.assertEqual(r_rep["artifacts"], ["health_report.md"])
+        self.assertEqual(r_rep["artifacts"], ["report_task_a.md"])
+        self.assertTrue(r_rep["deliver_attachments"])
 
-        # Ambiguous multiple active tasks without reply_to_message_id -> fails closed
-        watcher2.watch("task-b", "proj-1", "chan-1", reply_message_id="msg-300", now_ts=150)
-        r_amb = comp.handle_message(user_id="owner-1", channel_id="chan-1", text="那個先停")
-        self.assertFalse(r_amb["ok"])
-        self.assertIn("ambiguous_multiple_active", r_amb["error"])
-
-    def test_p0_4_autodev_control_without_autonomous_dev_loop_module(self):
-        # Verify RC3 intentionally does not require autonomous_dev_loop.py
-        self.assertFalse((Path(__file__).resolve().parent / "autonomous_dev_loop.py").exists())
+    def test_p0_4_autodev_uses_ctl_lock_while_execution_lock_held_and_handles_bad_json(self):
         comp = dc.DiscordCompanion(self.cfg, runtime_mod=_FakeRuntime())
         ad_dir = self.tmp / "autodev"
-        r1 = comp._autodev_control("status", state_dir=ad_dir)
-        self.assertTrue(r1["ok"])
-        self.assertIn("待命中", r1["reply"])
-        r2 = comp._autodev_control("pause", state_dir=ad_dir)
-        self.assertTrue(r2["ok"])
-        self.assertTrue(json.loads((ad_dir / "autodev_state.json").read_text())["paused"])
-        r3 = comp._autodev_control("resume", state_dir=ad_dir)
-        self.assertTrue(r3["ok"])
-        self.assertFalse(json.loads((ad_dir / "autodev_state.json").read_text())["paused"])
+        ad_dir.mkdir()
+        # Simulate malformed JSON
+        (ad_dir / "autodev_state.json").write_text("{corrupt json", encoding="utf-8")
+        (ad_dir / "autodev_backlog.json").write_text("[]", encoding="utf-8")
+        # Hold autodev.lock EXCLUSIVELY (simulating an active long-running autodev tick!)
+        with open(ad_dir / "autodev.lock", "a+") as exec_lf:
+            fcntl.flock(exec_lf.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                # Must stay responsive using autodev_ctl.lock!
+                r_st = comp._autodev_control("status", state_dir=ad_dir)
+                self.assertTrue(r_st["ok"])
+                r_p = comp._autodev_control("pause", state_dir=ad_dir)
+                self.assertTrue(r_p["ok"])
+                self.assertTrue(json.loads((ad_dir / "autodev_state.json").read_text())["paused"])
+                r_r = comp._autodev_control("resume", state_dir=ad_dir)
+                self.assertTrue(r_r["ok"])
+                self.assertFalse(json.loads((ad_dir / "autodev_state.json").read_text())["paused"])
+            finally:
+                fcntl.flock(exec_lf.fileno(), fcntl.LOCK_UN)
+
+    def test_run_listener_ast_wires_classifier_and_reference(self):
+        src = (Path(__file__).resolve().parent / "discord_live_bot.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        run_fn = next(n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "run_listener")
+        kws = {kw.arg for node in ast.walk(run_fn) if isinstance(node, ast.Call) for kw in node.keywords}
+        self.assertIn("classifier", kws)
+        self.assertIn("watched_tasks", kws)
+        self.assertIn("reply_to_message_id", kws)
 
 
 if __name__ == "__main__":

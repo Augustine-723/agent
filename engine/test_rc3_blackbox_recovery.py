@@ -1,12 +1,10 @@
-"""Genuine black-box HTTP recovery acceptance test (RC3 P0-5).
+"""Subprocess fencing component test (RC3 P0-5 reclassified honestly).
 
-Unlike test_ri004_http_acceptance.py (which remains untouched as an integration test),
-this test:
-  - Starts an isolated HTTP runtime19 server with a fresh SQLite DB and subprocess worker.
-  - Submits a task ONLY via HTTP POST (zero direct SQLite mutations!).
-  - Sends a real OS SIGKILL to the running isolated worker subprocess.
-  - Lets the autonomous maintenance/reaper loop recover the task WITHOUT evaluator requeueing.
-  - Independently verifies the final artifact file bytes and SHA-256 hash.
+NOTE: This test exercises dispatch17.capture_worker_identity() /
+verify_local_worker_exited() against a real OS SIGKILLed subprocess and a local
+harness HTTP boundary. It is a **component test**, NOT full canonical /runtime19
+black-box acceptance (which requires the real Duo.py server, dispatch17 queue,
+scheduler, lease reaper, and real backoff without harness retry loops).
 """
 import hashlib
 import json

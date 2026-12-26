@@ -372,7 +372,7 @@ def step(project_id=None):
             "replayed_deliveries": dispatch17.replay_pending_deliveries()}
 
 
-def workspace(project_id=None):
+def workspace(project_id=None, *, after_seq=None, limit=40):
     with store.transaction(write=False) as db:
         has_projects = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name='orch_projects'").fetchone())
         if not has_projects and project_id != "system-inspection":
@@ -399,8 +399,10 @@ def workspace(project_id=None):
                 raise ValueError("unknown project")
         tasks, events = [], []
         if selected and db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
-            for row in db.execute(
-                """SELECT task_id,prompt,state,reason,agent_id,session_id,exit_code,attempts,approval_state,result,
+            lim = max(1, min(int(limit), 200))
+            if after_seq is not None:
+                task_sql = """SELECT rowid AS task_seq,task_id,prompt,state,reason,agent_id,session_id,exit_code,attempts,approval_state,result,
+                          expected_artifacts,
                           json_extract(context,'$.runtime19.role') AS role,json_extract(context,'$.runtime19.skill') AS skill,
                           json_extract(context,'$.runtime19.requested_agent') AS requested_agent,
                           json_extract(context,'$.runtime19.requested_model') AS requested_model,
@@ -410,7 +412,23 @@ def workspace(project_id=None):
                           json_extract(context,'$.tool191.id') AS tool_id,
                           CASE WHEN json_type(context,'$.tool191') IS NOT NULL OR
                                     json_extract(context,'$.runtime19.cli_restricted191')=1 THEN 1 ELSE 0 END AS cancellable
-                   FROM dispatch17 WHERE project_id=? ORDER BY rowid DESC LIMIT 40""", (selected["id"],)):
+                   FROM dispatch17 WHERE project_id=? AND rowid>? ORDER BY rowid ASC LIMIT ?"""
+                task_params = (selected["id"], int(after_seq), lim)
+            else:
+                task_sql = """SELECT rowid AS task_seq,task_id,prompt,state,reason,agent_id,session_id,exit_code,attempts,approval_state,result,
+                          expected_artifacts,
+                          json_extract(context,'$.runtime19.role') AS role,json_extract(context,'$.runtime19.skill') AS skill,
+                          json_extract(context,'$.runtime19.requested_agent') AS requested_agent,
+                          json_extract(context,'$.runtime19.requested_model') AS requested_model,
+                          json_extract(context,'$.runtime19.requested_effort') AS requested_effort,
+                          json_extract(context,'$.runtime19.execution_mode') AS execution_mode,
+                          json_extract(context,'$.conversation_id') AS conversation_id,
+                          json_extract(context,'$.tool191.id') AS tool_id,
+                          CASE WHEN json_type(context,'$.tool191') IS NOT NULL OR
+                                    json_extract(context,'$.runtime19.cli_restricted191')=1 THEN 1 ELSE 0 END AS cancellable
+                   FROM dispatch17 WHERE project_id=? ORDER BY rowid DESC LIMIT ?"""
+                task_params = (selected["id"], lim)
+            for row in db.execute(task_sql, task_params):
                 item = dict(row)
                 if item["result"]:
                     item["result"] = json.loads(item["result"])

@@ -746,51 +746,72 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
     return _reconcile
 
 
-def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-inspection",), now_ts=None, overlap_s=60.0):
-    """Auto-register NEW Web-originated tasks into SQLiteWatchedTasks for Discord delivery.
+def _fetch_workspace_page(rt, pid, *, after_seq=None, limit=100):
+    """Call rt.workspace with pagination when supported; fall back cleanly for older clients."""
+    try:
+        return rt.workspace(pid, after_seq=after_seq, limit=limit)
+    except TypeError:
+        return rt.workspace(pid)
 
-    Uses a durable watermark with a bounded overlap window so same-second ties and
-    late-visible tasks are reconciled idempotently via INSERT OR IGNORE without
-    replaying historical tasks created before initial enablement.
+
+def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-inspection",), page_size=100):
+    """Auto-register NEW Web-originated tasks into SQLiteWatchedTasks using monotonic task_seq.
+
+    Matches the real dispatch17 / runtime19.workspace() contract (`rowid AS task_seq`),
+    replacing the broken created_at/updated_at assumption:
+      - On initial activation (no cursor stored): snapshots the highest existing task_seq
+        and registers ZERO pre-existing tasks (no overlap replay of older tasks).
+      - On subsequent ticks: pages forward with `after_seq=cursor` in ascending order,
+        handling >40 tasks, concurrent inserts, project isolation, and idempotent dedup.
     """
-    now = int(time.time() if now_ts is None else now_ts)
-    wm_key = f"web_sync_watermark:{channel_id}"
-    raw_wm = watcher.get_meta(wm_key)
-    if raw_wm is None:
-        watcher.set_meta(wm_key, str(now))
-        return 0
-    watermark = float(raw_wm)
-    cutoff = max(0.0, watermark - float(overlap_s))
     added = 0
     seen_projects = list(project_ids)
     try:
-        ws0 = rt.workspace(seen_projects[0])
+        ws0 = _fetch_workspace_page(rt, seen_projects[0], limit=page_size)
         for p in ws0.get("projects", []) if isinstance(ws0, dict) else []:
             pid = p.get("project_id") or p.get("id")
             if pid and pid not in seen_projects:
                 seen_projects.append(pid)
     except Exception:
         pass
-    max_ts = watermark
+
     for pid in seen_projects:
-        try:
-            ws = rt.workspace(pid)
-        except Exception:
+        cursor_key = f"web_sync_seq:{channel_id}:{pid}"
+        raw_cursor = watcher.get_meta(cursor_key)
+        if raw_cursor is None:
+            # Initial activation: record current high-water mark, register 0 historical tasks
+            try:
+                ws_init = _fetch_workspace_page(rt, pid, limit=page_size)
+            except Exception:
+                continue
+            tasks_init = ws_init.get("tasks", []) if isinstance(ws_init, dict) else []
+            max_seq = max((int(t.get("task_seq") or 0) for t in tasks_init if isinstance(t, dict)), default=0)
+            watcher.set_meta(cursor_key, str(max_seq))
             continue
-        for t in (ws.get("tasks", []) if isinstance(ws, dict) else []):
-            tid = t.get("task_id") or t.get("id")
-            if not tid:
-                continue
-            created = float(t.get("created_at") or t.get("updated_at") or 0)
-            if created < cutoff:
-                continue
-            if watcher.get_task(tid) is None:
-                watcher.watch(tid, pid, channel_id, reply_message_id="", now_ts=int(created))
-                added += 1
-            if created > max_ts:
-                max_ts = created
-    if max_ts > watermark:
-        watcher.set_meta(wm_key, str(max_ts))
+
+        cursor = int(raw_cursor)
+        while True:
+            try:
+                ws = _fetch_workspace_page(rt, pid, after_seq=cursor, limit=page_size)
+            except Exception:
+                break
+            batch = [t for t in (ws.get("tasks", []) if isinstance(ws, dict) else []) if isinstance(t, dict)]
+            # Only consider rows strictly past cursor (defensive for clients lacking after_seq)
+            new_rows = [t for t in batch if t.get("task_seq") is not None and int(t["task_seq"]) > cursor]
+            if not new_rows:
+                break
+            new_rows.sort(key=lambda r: int(r["task_seq"]))
+            for t in new_rows:
+                tid = t.get("task_id") or t.get("id")
+                seq = int(t["task_seq"])
+                if tid and watcher.get_task(tid) is None:
+                    watcher.watch(tid, pid, channel_id, reply_message_id="")
+                    added += 1
+                if seq > cursor:
+                    cursor = seq
+            watcher.set_meta(cursor_key, str(cursor))
+            if len(batch) < page_size:
+                break
     return added
 
 
@@ -885,7 +906,17 @@ async def run_listener(base_url: str, db_path: Path):
                 pid = res.get("project_id", "system-inspection")
                 watcher.watch(tid, pid, message.channel.id, message.id)
                 watcher.record_message_task(message.id, tid, pid)
-            sent = await message.reply(res["reply"], allowed_mentions=discord.AllowedMentions.none())
+            reply_files = []
+            if res.get("ok") and res.get("deliver_attachments") and res.get("artifacts"):
+                pid = res.get("project_id", "system-inspection")
+                for fname in res["artifacts"]:
+                    try:
+                        blob = await asyncio.to_thread(rt.artifact, pid, fname)
+                        if isinstance(blob, (bytes, bytearray)) and blob:
+                            reply_files.append(discord.File(io.BytesIO(bytes(blob)), filename=str(fname)))
+                    except Exception:
+                        pass
+            sent = await message.reply(res["reply"], files=reply_files, allowed_mentions=discord.AllowedMentions.none())
             if res.get("ok") and res.get("task_id") and getattr(sent, "id", None):
                 watcher.record_message_task(sent.id, res["task_id"], res.get("project_id", "system-inspection"))
 
