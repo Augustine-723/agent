@@ -746,6 +746,50 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
     return _reconcile
 
 
+def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-inspection",), now_ts=None):
+    """Auto-register NEW Web-originated tasks into SQLiteWatchedTasks for Discord delivery.
+
+    Uses a durable watermark so enabling sync never replays historical completed tasks.
+    """
+    now = int(time.time() if now_ts is None else now_ts)
+    wm_key = f"web_sync_watermark:{channel_id}"
+    raw_wm = watcher.get_meta(wm_key)
+    if raw_wm is None:
+        watcher.set_meta(wm_key, str(now))
+        return 0
+    watermark = float(raw_wm)
+    added = 0
+    seen_projects = list(project_ids)
+    try:
+        ws0 = rt.workspace(seen_projects[0])
+        for p in ws0.get("projects", []) if isinstance(ws0, dict) else []:
+            pid = p.get("project_id") or p.get("id")
+            if pid and pid not in seen_projects:
+                seen_projects.append(pid)
+    except Exception:
+        pass
+    max_ts = watermark
+    for pid in seen_projects:
+        try:
+            ws = rt.workspace(pid)
+        except Exception:
+            continue
+        for t in (ws.get("tasks", []) if isinstance(ws, dict) else []):
+            tid = t.get("task_id") or t.get("id")
+            if not tid:
+                continue
+            created = float(t.get("created_at") or t.get("updated_at") or 0)
+            if created <= watermark:
+                continue
+            watcher.watch(tid, pid, channel_id, reply_message_id="", now_ts=int(created))
+            if created > max_ts:
+                max_ts = created
+            added += 1
+    if max_ts > watermark:
+        watcher.set_meta(wm_key, str(max_ts))
+    return added
+
+
 async def run_listener(base_url: str, db_path: Path):
     """Run the bidirectional Discord Companion listener wired to the live DuoAI HTTP API."""
     cfg = dt.load_auth_config()
@@ -756,7 +800,13 @@ async def run_listener(base_url: str, db_path: Path):
     store = dc.SQLiteApprovalStore(db_path)
     dedup = dc.SQLiteMessageDedup(db_path)
     watcher = dc.SQLiteWatchedTasks(db_path)
-    comp = dc.DiscordCompanion(cfg, runtime_mod=rt, approval_store=store)
+    try:
+        import semantic_router as sr
+        classifier = sr.make_provider_classifier(("agy", "codex"), timeout_s=30)
+    except Exception:
+        classifier = None
+    comp = dc.DiscordCompanion(cfg, runtime_mod=rt, approval_store=store, classifier=classifier, watched_tasks=watcher)
+    primary_channel_id = next(iter(sorted(cfg.allowed_channel_ids)), None)
 
     import discord
     intents = discord.Intents.none()
@@ -771,6 +821,9 @@ async def run_listener(base_url: str, db_path: Path):
             await self.wait_until_ready()
             while not self.is_closed():
                 try:
+                    if primary_channel_id:
+                        await asyncio.to_thread(sync_web_tasks_to_watcher, watcher, rt, primary_channel_id)
+
                     async def _send(channel_id, note, files):
                         ch = self.get_channel(int(channel_id)) or await self.fetch_channel(int(channel_id))
                         sent_msg = await ch.send(note, files=files, allowed_mentions=discord.AllowedMentions.none())
@@ -813,6 +866,7 @@ async def run_listener(base_url: str, db_path: Path):
                 return
             if not dedup.claim(message.id):
                 return  # restart-safe duplicate suppression
+            ref_msg_id = getattr(getattr(message, "reference", None), "message_id", None)
             res = await asyncio.to_thread(
                 comp.handle_message,
                 user_id=message.author.id,
@@ -820,10 +874,16 @@ async def run_listener(base_url: str, db_path: Path):
                 text=message.content,
                 is_dm=is_dm,
                 request_id=f"discord-{message.id}",
+                reply_to_message_id=ref_msg_id,
             )
             if res.get("ok") and res.get("action") == "submit" and res.get("task_id"):
-                watcher.watch(res["task_id"], res.get("project_id", "system-inspection"), message.channel.id, message.id)
-            await message.reply(res["reply"], allowed_mentions=discord.AllowedMentions.none())
+                tid = res["task_id"]
+                pid = res.get("project_id", "system-inspection")
+                watcher.watch(tid, pid, message.channel.id, message.id)
+                watcher.record_message_task(message.id, tid, pid)
+            sent = await message.reply(res["reply"], allowed_mentions=discord.AllowedMentions.none())
+            if res.get("ok") and res.get("task_id") and getattr(sent, "id", None):
+                watcher.record_message_task(sent.id, res["task_id"], res.get("project_id", "system-inspection"))
 
     async with CompanionClient(intents=intents, allowed_mentions=discord.AllowedMentions.none()) as client:
         await client.start(token)

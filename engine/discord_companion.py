@@ -277,6 +277,92 @@ class SQLiteWatchedTasks:
                        WHERE delivered=0 AND (delivery_state IS NULL OR delivery_state='')""",
                     (DELIVERY_PENDING,),
                 )
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS discord_message_task_map (
+                    message_id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                )"""
+            )
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS discord_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )"""
+            )
+            con.commit()
+        finally:
+            con.close()
+
+    def record_message_task(self, message_id, task_id, project_id, now_ts=None):
+        """Durably map a Discord message ID (bot ack/delivery or user msg) to (task_id, project_id)."""
+        if not message_id or not task_id:
+            return
+        ts = int(time.time() if now_ts is None else now_ts)
+        con = self._connect(isolation_level="")
+        try:
+            con.execute(
+                """INSERT OR REPLACE INTO discord_message_task_map
+                   (message_id, task_id, project_id, created_at)
+                   VALUES (?, ?, ?, ?)""",
+                (str(message_id), str(task_id), str(project_id or "system-inspection"), ts),
+            )
+            con.commit()
+        finally:
+            con.close()
+
+    def resolve_task_by_message(self, message_id):
+        """Resolve (task_id, project_id) from a replied-to Discord message ID."""
+        if not message_id:
+            return None
+        con = self._connect(isolation_level="")
+        try:
+            row = con.execute(
+                "SELECT task_id, project_id FROM discord_message_task_map WHERE message_id=?",
+                (str(message_id),),
+            ).fetchone()
+            if row:
+                return {"task_id": row["task_id"], "project_id": row["project_id"]}
+            row2 = con.execute(
+                "SELECT task_id, project_id FROM discord_watched_tasks WHERE message_id=? OR reply_message_id=?",
+                (str(message_id), str(message_id)),
+            ).fetchone()
+            return {"task_id": row2["task_id"], "project_id": row2["project_id"]} if row2 else None
+        finally:
+            con.close()
+
+    def get_recent_tasks(self, channel_id, *, limit=3):
+        """Return most recent watched tasks for a channel (for safe contextual disambiguation)."""
+        con = self._connect(isolation_level="")
+        try:
+            rows = con.execute(
+                """SELECT task_id, project_id, last_state, delivery_state, updated_at
+                   FROM discord_watched_tasks
+                   WHERE channel_id=?
+                   ORDER BY updated_at DESC, created_at DESC
+                   LIMIT ?""",
+                (str(channel_id), int(limit)),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            con.close()
+
+    def get_meta(self, key, default=None):
+        con = self._connect(isolation_level="")
+        try:
+            row = con.execute("SELECT value FROM discord_meta WHERE key=?", (str(key),)).fetchone()
+            return row["value"] if row else default
+        finally:
+            con.close()
+
+    def set_meta(self, key, value):
+        con = self._connect(isolation_level="")
+        try:
+            con.execute(
+                "INSERT OR REPLACE INTO discord_meta (key, value) VALUES (?, ?)",
+                (str(key), str(value)),
+            )
             con.commit()
         finally:
             con.close()
@@ -718,13 +804,14 @@ class DiscordAuthConfig:
 class DiscordCompanion:
     """Thread-safe & restart-safe secure command router and approval verifier for DuoAI."""
 
-    def __init__(self, config: DiscordAuthConfig, *, runtime_mod=None, clock=None, approval_store=None, classifier=None):
+    def __init__(self, config: DiscordAuthConfig, *, runtime_mod=None, clock=None, approval_store=None, classifier=None, watched_tasks=None):
         self.config = config
         self.rt = runtime_mod if runtime_mod is not None else runtime19
         self._clock = clock if clock is not None else time.time
         self._lock = threading.Lock()
         self._store = approval_store
         self._classifier = classifier
+        self._watched = watched_tasks
         self._used_nonces = set()
         self._issued_approvals = {}
         self._last_notify = {}  # key -> (timestamp, payload_hash)
@@ -827,7 +914,89 @@ class DiscordCompanion:
             self._used_nonces.add(payload["nonce"])
             return True, "approved"
 
-    def handle_message(self, *, user_id, channel_id, text, is_dm=False, request_id=None, approval_expectation=None):
+    def _autodev_control(self, op, *, state_dir=None):
+        """Control/read autonomous dev loop state safely without coupling prod to dev worker imports."""
+        import fcntl as _fcntl
+        import json as _json
+        import os as _os
+        from pathlib import Path as _Path
+        base = _Path(state_dir) if state_dir is not None else (_Path.home() / ".duo-research")
+        lock_path = base / "autodev.lock"
+        state_path = base / "autodev_state.json"
+        backlog_path = base / "autodev_backlog.json"
+
+        def _load_json(p, default):
+            try:
+                return _json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                return dict(default)
+
+        def _atomic_write(p, data):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_suffix(p.suffix + ".tmp")
+            tmp.write_text(_json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            _os.replace(tmp, p)
+
+        base.mkdir(parents=True, exist_ok=True)
+        lock_mode = _fcntl.LOCK_SH if op == "status" else _fcntl.LOCK_EX
+        with open(lock_path, "a+") as lf:
+            _fcntl.flock(lf.fileno(), lock_mode)
+            try:
+                st = _load_json(state_path, {"paused": False, "sessions": []})
+                bl = _load_json(backlog_path, {"objectives": []})
+                if op == "pause":
+                    st["paused"] = True
+                    _atomic_write(state_path, st)
+                    return {"ok": True, "action": "autodev_pause", "reply": "已暫停自動開發排程（不會再啟動新回合）。"}
+                if op == "resume":
+                    st["paused"] = False
+                    _atomic_write(state_path, st)
+                    return {"ok": True, "action": "autodev_resume", "reply": "已恢復自動開發排程。"}
+                pend = sum(1 for o in bl.get("objectives", []) if o.get("status") == "pending")
+                comp_n = sum(1 for o in bl.get("objectives", []) if o.get("status") == "completed")
+                mode = "已暫停" if st.get("paused") else ("待命中" if pend == 0 else "運行中")
+                return {
+                    "ok": True,
+                    "action": "autodev_status",
+                    "reply": f"自動開發狀態：{mode}（已完成 {comp_n} 項、待處理 {pend} 項）。",
+                }
+            finally:
+                _fcntl.flock(lf.fileno(), _fcntl.LOCK_UN)
+
+    def _resolve_context_task(self, *, channel_id, reply_to_message_id=None, prefer_active=False):
+        """Resolve a task from reply-to message ID, or uniquely from most recent task."""
+        if self._watched is None:
+            return None, "no_watcher"
+        if reply_to_message_id:
+            hit = self._watched.resolve_task_by_message(reply_to_message_id)
+            if hit:
+                return hit, "reply_ref"
+            return None, "reply_ref_not_found"
+        recent = self._watched.get_recent_tasks(channel_id, limit=3)
+        if not recent:
+            return None, "no_recent_tasks"
+        if prefer_active:
+            active = [r for r in recent if str(r.get("last_state", "")).upper() in ("QUEUED", "RUNNING", "PENDING", "PAUSED")]
+            if len(active) == 1:
+                return {"task_id": active[0]["task_id"], "project_id": active[0]["project_id"]}, "unique_active"
+            if len(active) > 1:
+                return None, "ambiguous_multiple_active"
+        return {"task_id": recent[0]["task_id"], "project_id": recent[0]["project_id"]}, "most_recent"
+
+    def _contextual_intent(self, msg):
+        """Lightweight contextual control/follow-up intent matcher (never converts pause to cancel)."""
+        low = msg.lower().strip()
+        if any(k in low for k in ("先停", "暫停那個", "那個先停", "pause that", "pause it", "hold that")):
+            return "pause"
+        if any(k in low for k in ("繼續剛剛", "繼續那個", "恢復那個", "resume that", "continue that", "keep going")):
+            return "resume"
+        if any(k in low for k in ("為什麼會這樣", "這個結果為什麼", "why did this happen", "explain this result")):
+            return "explain"
+        if any(k in low for k in ("完整報告", "完整檔案", "full report", "send the report")):
+            return "full_report"
+        return None
+
+    def handle_message(self, *, user_id, channel_id, text, is_dm=False, request_id=None, approval_expectation=None, reply_to_message_id=None):
         """Handle an inbound Discord message safely and return a structured reply dict."""
         ok, reason = self.authorize_event(user_id=user_id, channel_id=channel_id, is_dm=is_dm)
         if not ok:
@@ -856,29 +1025,12 @@ class DiscordCompanion:
                 "reply": f"Approval {token_id}: {areason}.",
             }
 
-        # 1b. Autonomous dev loop control: /autodev pause | resume | status
+        # 1b. Autonomous dev loop control: /autodev pause | resume | status (decoupled from dev worker imports)
         m_ad = _CMD_AUTODEV.match(msg)
         if m_ad:
             op = m_ad.group(1)
             try:
-                import autonomous_dev_loop as adl
-                if op == "pause":
-                    adl.set_paused(True)
-                    return {"ok": True, "action": "autodev_pause", "reply": "已暫停自動開發排程（不會再啟動新回合）。"}
-                if op == "resume":
-                    adl.set_paused(False)
-                    return {"ok": True, "action": "autodev_resume", "reply": "已恢復自動開發排程。"}
-                with adl._ctl_lock(adl.DEFAULT_LOCK, adl.fcntl.LOCK_SH):
-                    st = adl._read_json(adl.DEFAULT_STATE, {"paused": False, "sessions": []})
-                    bl = adl._read_json(adl.DEFAULT_BACKLOG, {"objectives": []})
-                pend = sum(1 for o in bl.get("objectives", []) if o.get("status") == "pending")
-                comp_n = sum(1 for o in bl.get("objectives", []) if o.get("status") == "completed")
-                mode = "已暫停" if st.get("paused") else ("待命中" if pend == 0 else "運行中")
-                return {
-                    "ok": True,
-                    "action": "autodev_status",
-                    "reply": f"自動開發狀態：{mode}（已完成 {comp_n} 項、待處理 {pend} 項）。",
-                }
+                return self._autodev_control(op)
             except Exception:
                 return {"ok": False, "error": "autodev_control_failed", "reply": "暫時無法控制自動開發排程。"}
 
@@ -914,6 +1066,66 @@ class DiscordCompanion:
                 return {"ok": True, "action": "status", "project_id": project_id, "tasks": safe_tasks, "reply": "\n".join(summary) or "No active or recent tasks right now."}
             except Exception:
                 return {"ok": False, "error": "status_unavailable", "reply": "I couldn't check task status right now."}
+
+        # 3b. Contextual reply-to-task control and follow-up (never converts pause -> cancel)
+        ctx_intent = self._contextual_intent(msg)
+        if ctx_intent in ("pause", "resume", "explain", "full_report"):
+            zh_ctx = _is_zh(msg)
+            prefer_active = ctx_intent in ("pause", "resume")
+            target, how = self._resolve_context_task(
+                channel_id=channel_id,
+                reply_to_message_id=reply_to_message_id,
+                prefer_active=prefer_active,
+            )
+            if not target:
+                hint = (
+                    "目前有多項或無法確定指的是哪一項工作，請直接回覆該任務通知後再說一次。"
+                    if zh_ctx
+                    else "I'm not sure which task you mean — please reply directly to that task's notification and try again."
+                )
+                return {"ok": False, "error": f"context_unresolved:{how}", "action": f"context_{ctx_intent}", "reply": hint}
+            pid, tid = target["project_id"], target["task_id"]
+            if ctx_intent in ("pause", "resume"):
+                try:
+                    res = self.rt.control(pid, tid, ctx_intent)
+                    reply = (
+                        f"已為你{('暫停' if ctx_intent == 'pause' else '恢復')}這項工作（不會自動取消）。"
+                        if zh_ctx
+                        else f"{'Paused' if ctx_intent == 'pause' else 'Resumed'} that task (never converted to cancel)."
+                    )
+                    return {"ok": True, "action": ctx_intent, "project_id": pid, "task_id": tid, "resolved_by": how, "result": res, "reply": reply}
+                except Exception:
+                    return {"ok": False, "error": "control_failed", "reply": "暫時無法控制這項工作。" if zh_ctx else "I couldn't update that task right now."}
+            try:
+                ws = self.rt.workspace(pid)
+                t_row = next((t for t in ws.get("tasks", []) if (t.get("task_id") or t.get("id")) == tid), {})
+                state_txt = friendly_state(t_row.get("state") or t_row.get("status") or "UNKNOWN", zh=zh_ctx)
+                if ctx_intent == "explain":
+                    summary = str(t_row.get("summary") or t_row.get("result") or t_row.get("error") or "").strip()
+                    detail = f"：{summary[:300]}" if summary else "。"
+                    return {
+                        "ok": True,
+                        "action": "explain_result",
+                        "project_id": pid,
+                        "task_id": tid,
+                        "resolved_by": how,
+                        "reply": (f"這項工作目前狀態是「{state_txt}」{detail}" if zh_ctx else f"That task is currently {state_txt}{detail}"),
+                    }
+                delivs = []
+                if hasattr(self.rt, "deliverables"):
+                    try:
+                        delivs = self.rt.deliverables(pid) or []
+                    except Exception:
+                        delivs = []
+                names = [str(d.get("name")) for d in delivs if isinstance(d, dict) and d.get("name")]
+                reply = (
+                    ("這項工作的完整報告檔案：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無已登記的報告附件。")
+                    if zh_ctx
+                    else ("Full report files: " + ", ".join(names) if names else f"That task is {state_txt} with no registered report attachment yet.")
+                )
+                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "artifacts": names, "reply": reply}
+            except Exception:
+                return {"ok": False, "error": "context_lookup_failed", "reply": "暫時無法讀取該任務資訊。" if zh_ctx else "I couldn't retrieve details for that task right now."}
 
         # 4. Natural-language activity report queries (shared guard: never intercept explicit tasks or no-inspect requests)
         try:
