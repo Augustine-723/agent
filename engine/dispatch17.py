@@ -693,7 +693,7 @@ def recover_task(db, row, *, failure_kind="crash", checkpoint_path=None, input_v
     requeued = False
     new_state = "FAILED"
     resume_from = None
-    if strategy == "resume_checkpoint" and ckpt_payload and ckpt_reason == "verified" and attempts < retry_limit:
+    if strategy == "resume_checkpoint" and ckpt_payload and ckpt_reason == "verified" and attempts <= retry_limit:
         resume_from = {
             "task_id": ckpt_payload["task_id"],
             "input_version": ckpt_payload["input_version"],
@@ -707,7 +707,7 @@ def recover_task(db, row, *, failure_kind="crash", checkpoint_path=None, input_v
         ctx["resume_from"] = resume_from
         new_state = "QUEUED"
         requeued = True
-    elif strategy in ("safe_retry", "reassign_host") and attempts < retry_limit and fenced:
+    elif strategy in ("safe_retry", "reassign_host") and attempts <= retry_limit and fenced:
         new_state = "QUEUED"
         requeued = True
     else:

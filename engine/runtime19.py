@@ -544,9 +544,28 @@ def _sha256_file(path):
     return h.hexdigest()
 
 
+def _validate_manifest_entry(entry, idx):
+    if not isinstance(entry, dict):
+        raise RuntimeError(f"artifact manifest entry[{idx}] must be an object")
+    for req_key in ("task_id", "name", "relpath", "sha256"):
+        val = entry.get(req_key)
+        if not isinstance(val, str) or not val.strip():
+            raise RuntimeError(f"artifact manifest entry[{idx}] missing required field '{req_key}'")
+    ver = entry.get("version")
+    if isinstance(ver, bool) or not isinstance(ver, int) or ver < 1:
+        raise RuntimeError(f"artifact manifest entry[{idx}] invalid version: {ver!r}")
+
+
 def _load_artifact_manifest(dst_dir):
     mp = dst_dir / "_manifest.json"
     if not mp.is_file():
+        # If task-bound files exist under _tasks/, a missing manifest MUST fail loudly
+        # rather than silently appearing as an empty deliverable list.
+        tasks_dir = dst_dir / "_tasks"
+        if tasks_dir.is_dir():
+            for _p in tasks_dir.rglob("*"):
+                if _p.is_file():
+                    raise RuntimeError("artifact manifest missing while task-bound artifacts exist")
         return []
     try:
         raw = mp.read_text(encoding="utf-8")
@@ -555,6 +574,8 @@ def _load_artifact_manifest(dst_dir):
         raise RuntimeError(f"artifact manifest unreadable or corrupted: {type(exc).__name__}: {exc}") from exc
     if not isinstance(data, list):
         raise RuntimeError(f"artifact manifest invalid root type: {type(data).__name__}")
+    for idx, entry in enumerate(data):
+        _validate_manifest_entry(entry, idx)
     return data
 
 
@@ -805,7 +826,7 @@ def get_task(project_id, task_id):
             return None
         row = db.execute(
             """SELECT rowid AS task_seq,task_id,project_id,prompt,state,reason,agent_id,session_id,
-                      exit_code,attempts,approval_state,result,expected_artifacts,
+                      exit_code,attempts,retry_limit,approval_state,result,expected_artifacts,
                       json_extract(context,'$.runtime19.role') AS role,
                       json_extract(context,'$.runtime19.skill') AS skill,
                       json_extract(context,'$.conversation_id') AS conversation_id

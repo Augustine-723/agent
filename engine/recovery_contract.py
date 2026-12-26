@@ -98,8 +98,12 @@ def choose_recovery_strategy(
     alt_host_ready: bool = False,
     fenced: bool = True,
 ):
-    """Select the safest valid recovery strategy without blindly retrying side-effecting work."""
-    if int(attempts) >= int(retry_limit):
+    """Select the safest valid recovery strategy without blindly retrying side-effecting work.
+
+    Retry budget semantics: first run does NOT consume a retry (`attempts <= retry_limit`
+    permits recovery, matching dispatch17._take() and dispatch17._finish()).
+    """
+    if int(attempts) > int(retry_limit):
         return {"strategy": "explicit_block", "reason": "retry_limit_exhausted"}
 
     # Protect against duplicate external side effects after an unfenced disconnect

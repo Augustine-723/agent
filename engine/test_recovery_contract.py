@@ -41,7 +41,7 @@ class TestRecoveryContract(unittest.TestCase):
         self.assertEqual(rc.choose_recovery_strategy(failure_kind="disconnect", attempts=1, retry_limit=3, host_available=False, alt_host_ready=True, fenced=True)["strategy"], "reassign_host")
         # Unfenced non-idempotent disconnect MUST block (no duplicate external side effects!)
         self.assertEqual(rc.choose_recovery_strategy(failure_kind="disconnect", attempts=1, retry_limit=3, idempotent=False, fenced=False)["strategy"], "explicit_block")
-        self.assertEqual(rc.choose_recovery_strategy(failure_kind="crash", attempts=3, retry_limit=3, checkpoint_verified=True)["strategy"], "explicit_block")
+        self.assertEqual(rc.choose_recovery_strategy(failure_kind="crash", attempts=4, retry_limit=3, checkpoint_verified=True)["strategy"], "explicit_block")
 
 
 if __name__ == "__main__":

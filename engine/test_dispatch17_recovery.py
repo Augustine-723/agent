@@ -134,7 +134,7 @@ class TestDispatch17Recovery(unittest.TestCase):
 
             db = _make_db()
             # Retry exhausted even with a valid checkpoint -> explicit_block / FAILED
-            row_exhausted = _insert_row(db, task_id="task-exhausted", context=ctx, attempts=3, retry_limit=3)
+            row_exhausted = _insert_row(db, task_id="task-exhausted", context=ctx, attempts=4, retry_limit=3)
             out_exhausted = dispatch17.recover_task(db, row_exhausted, failure_kind="crash", checkpoint_path=ckpt)
             self.assertEqual(out_exhausted["strategy"], "explicit_block")
             self.assertEqual(out_exhausted["reason"], "retry_limit_exhausted")
@@ -142,8 +142,8 @@ class TestDispatch17Recovery(unittest.TestCase):
             self.assertFalse(out_exhausted["requeued"])
             self.assertEqual(db.execute("SELECT state FROM dispatch17 WHERE task_id='task-exhausted'").fetchone()["state"], "FAILED")
 
-            # retry_limit=0 with attempts=0 must NOT coerce 0 to 1
-            row_zero = _insert_row(db, task_id="task-zero-limit", context=ctx, attempts=0, retry_limit=0)
+            # retry_limit=0 with attempts=1 (initial run done, 0 retries allowed) must NOT coerce 0 to 1
+            row_zero = _insert_row(db, task_id="task-zero-limit", context=ctx, attempts=1, retry_limit=0)
             out_zero = dispatch17.recover_task(db, row_zero, failure_kind="crash")
             self.assertEqual(out_zero["strategy"], "explicit_block")
             self.assertEqual(out_zero["reason"], "retry_limit_exhausted")
@@ -313,17 +313,17 @@ class TestDispatch17TakeReaper(unittest.TestCase):
             rc.seal_checkpoint(ckpt, task_id="take-limit", input_version="v1", context_obj=ctx_limit, step=5, state_obj={"done": False})
             _insert_row(
                 db, task_id="take-limit", state="RUNNING",
-                context=ctx_limit, attempts=3, retry_limit=3, run_token="tok-l1", expires=1.0,
+                context=ctx_limit, attempts=4, retry_limit=3, run_token="tok-l1", expires=1.0,
             )
 
-            # Also verify retry_limit=0 with attempts=0 fails without requeue
+            # Also verify retry_limit=0 with attempts=1 (0 retries left) fails without requeue
             ctx_zero = {
                 "goal": "zero retry limit",
                 "recovery": {"input_version": "v1", "idempotent": True, "fenced": True, "fence_source": "lease_expiry_verified", "failure_kind": "crash"},
             }
             _insert_row(
                 db, task_id="take-zero", state="RUNNING",
-                context=ctx_zero, attempts=0, retry_limit=0, run_token="tok-z1", expires=1.0,
+                context=ctx_zero, attempts=1, retry_limit=0, run_token="tok-z1", expires=1.0,
             )
 
             self._run_take(db)

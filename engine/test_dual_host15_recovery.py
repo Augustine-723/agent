@@ -115,7 +115,7 @@ class DualHostRecoveryTests(unittest.TestCase):
         plan = controller.choose_host_recovery(
             {'run_id': 'r4', 'idempotent': True},
             failure_kind='disconnect',
-            attempts=2,
+            attempts=3,
             retry_limit=2,
             checkpoint_verified=True,
             host_available=False,
@@ -128,7 +128,7 @@ class DualHostRecoveryTests(unittest.TestCase):
         zero_limit = controller.choose_host_recovery(
             {'run_id': 'r4b', 'idempotent': True},
             failure_kind='crash',
-            attempts=0,
+            attempts=1,
             retry_limit=0,
             host_available=True,
             fenced=True,
