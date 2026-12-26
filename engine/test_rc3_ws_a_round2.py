@@ -207,6 +207,27 @@ class TestRC3WorkstreamARound2(unittest.TestCase):
         finally:
             studio.ROOT = prev
 
+    def test_a3_corrupt_manifest_json_raises_instead_of_empty_list(self):
+        """Corrupt _manifest.json must fail loudly — NEVER masquerade as empty deliverable list."""
+        import studio
+        prev = studio.ROOT
+        state_dir = self.tmp / "corrupt_man_state"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        studio.ROOT = state_dir
+        try:
+            import runtime19
+            pid = runtime19.project("corrupt-p", "Corrupt", "Manifest corruption")
+            art_dir = state_dir / "workspaces" / pid / "artifacts"
+            art_dir.mkdir(parents=True, exist_ok=True)
+            (art_dir / "_manifest.json").write_text("{broken json!!!", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                runtime19.deliverables(pid)
+            # Recovery after fixing manifest works cleanly
+            (art_dir / "_manifest.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(runtime19.deliverables(pid), [])
+        finally:
+            studio.ROOT = prev
+
 
 if __name__ == "__main__":
     unittest.main()

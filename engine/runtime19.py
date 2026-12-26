@@ -549,10 +549,13 @@ def _load_artifact_manifest(dst_dir):
     if not mp.is_file():
         return []
     try:
-        data = json.loads(mp.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
+        raw = mp.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except Exception as exc:
+        raise RuntimeError(f"artifact manifest unreadable or corrupted: {type(exc).__name__}: {exc}") from exc
+    if not isinstance(data, list):
+        raise RuntimeError(f"artifact manifest invalid root type: {type(data).__name__}")
+    return data
 
 
 def _save_artifact_manifest(dst_dir, entries):
