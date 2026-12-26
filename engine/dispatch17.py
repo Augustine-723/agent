@@ -347,12 +347,13 @@ def reap_expired_leases(*, fence_verifier=_DEFAULT_FENCE_VERIFIER):
         return _reap_expired_leases(db, time.time(), fence_verifier=_fv)
 
 
-def _take(available, project_filter=None, quota_status=None, *, fence_verifier=None):
+def _take(available, project_filter=None, quota_status=None, *, fence_verifier=_DEFAULT_FENCE_VERIFIER):
     """Claim one eligible queued task after deterministically reaping expired leases."""
+    _fv = verify_local_worker_exited if fence_verifier is _DEFAULT_FENCE_VERIFIER else fence_verifier
     now = time.time()
     with store.transaction() as db:
         init(db)
-        _reap_expired_leases(db, now, fence_verifier=fence_verifier)
+        _reap_expired_leases(db, now, fence_verifier=_fv)
         active = db.execute("SELECT project_id,agent_id FROM dispatch17 WHERE state IN ('DISPATCHED','RUNNING')").fetchall()
         busy_agents = {row["agent_id"] for row in active}
         busy_projects = {row["project_id"] for row in active}
@@ -873,11 +874,12 @@ def _watch_experiments():
             store.event(db, "wake", {"source": event["seq"], "dispatch_task": task}, event["project"], event["task"])
 
 
-def tick(*, execute=None, availability=None, project=None):
+def tick(*, execute=None, availability=None, project=None, fence_verifier=_DEFAULT_FENCE_VERIFIER):
+    _fv = verify_local_worker_exited if fence_verifier is _DEFAULT_FENCE_VERIFIER else fence_verifier
     with store.transaction() as db:
         init(db)
         # Deterministic maintenance ALWAYS runs regardless of model quota availability.
-        _reap_expired_leases(db, time.time(), fence_verifier=None)
+        _reap_expired_leases(db, time.time(), fence_verifier=_fv)
     if project is None:
         _watch_experiments()
     pending = [row for row in status(project) if row["state"] in {"QUEUED", *ACTIVE}]
@@ -895,7 +897,7 @@ def tick(*, execute=None, availability=None, project=None):
             for agent, provider in AGENTS.items()
         }
     availability = {**(availability or {}), "tool": has_tools}
-    row = _take(availability, project, quota_routes)
+    row = _take(availability, project, quota_routes, fence_verifier=_fv)
     if not row:
         return {"state": "IDLE"}
     with store.transaction() as db:
