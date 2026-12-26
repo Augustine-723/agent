@@ -216,7 +216,7 @@ _WATCHED_MIGRATION_COLUMNS = (
     ("last_error", "TEXT"),
     ("payload_hash", "TEXT"),
     ("artifact_manifest", "TEXT"),
-    ("send_attempt_at", "INTEGER"),
+    ("send_attempt_at", "REAL"),
 )
 
 
@@ -256,7 +256,7 @@ class SQLiteWatchedTasks:
                     last_error TEXT,
                     payload_hash TEXT,
                     artifact_manifest TEXT,
-                    send_attempt_at INTEGER
+                    send_attempt_at REAL
                 )"""
             )
             cols = {row[1] for row in con.execute("PRAGMA table_info(discord_watched_tasks)").fetchall()}
@@ -488,6 +488,28 @@ class SQLiteWatchedTasks:
         finally:
             con.close()
 
+    def record_send_attempt(self, task_id, now_ts=None):
+        """Persist the exact floating-point Unix timestamp of a send attempt."""
+        attempt_ts = float(time.time() if now_ts is None else now_ts)
+        updated_ts = int(attempt_ts)
+        con = self._connect(isolation_level=None)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            cur = con.execute(
+                """UPDATE discord_watched_tasks
+                   SET send_attempt_at=?, updated_at=?
+                   WHERE task_id=?""",
+                (attempt_ts, updated_ts, str(task_id)),
+            )
+            ok = cur.rowcount == 1
+            con.execute("COMMIT")
+            return ok
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.close()
+
     def claim_for_delivery(
         self,
         task_id,
@@ -503,7 +525,8 @@ class SQLiteWatchedTasks:
 
         Returns True iff this caller owns the IN_FLIGHT transition.
         """
-        ts = int(time.time() if now_ts is None else now_ts)
+        attempt_ts = float(time.time() if now_ts is None else now_ts)
+        ts = int(attempt_ts)
         expires = ts + max(1, int(lease_s))
         tok = str(lease_token).strip() if lease_token is not None and str(lease_token).strip() else secrets.token_hex(12)
         manifest_json = json.dumps(artifact_manifest, sort_keys=True) if artifact_manifest is not None else None
@@ -529,7 +552,7 @@ class SQLiteWatchedTasks:
                     idempotency_key,
                     payload_hash,
                     manifest_json,
-                    ts,
+                    attempt_ts,
                     ts,
                     str(task_id),
                     DELIVERY_PENDING,
