@@ -566,8 +566,13 @@ def _scan_task_artifact_files(dst_dir, *, filter_task_id=None):
         return set()
     found = set()
     for p in root.rglob("*"):
-        if p.is_file() and not p.name.endswith(".tmp"):
-            found.add(str(p.relative_to(dst_dir)))
+        if not p.is_file():
+            continue
+        if p.name.endswith(".tmp") or p.name.endswith(".publishing"):
+            continue
+        if p.with_name(f"{p.name}.publishing").is_file():
+            continue
+        found.add(str(p.relative_to(dst_dir)))
     return found
 
 
@@ -683,23 +688,46 @@ def register_deliverable(project_id, src_path, *, task_id=None, version=None):
                     raise ValueError("destination escapes task artifact directory")
                 if dst.exists():
                     raise ValueError("immutable artifact version already exists")
-                shutil.copy2(src.resolve(), dst)
-                sha = _sha256_file(dst)
-                rel = str(dst.relative_to(dst_dir))
-                q = urllib.parse.urlencode({"project": project_id, "task": tid, "version": str(ver), "name": src.name, "sha256": sha})
-                entry = {
-                    "project_id": project_id,
-                    "task_id": tid,
-                    "version": ver,
-                    "name": src.name,
-                    "bytes": dst.stat().st_size,
-                    "sha256": sha,
-                    "relpath": rel,
-                    "download_url": f"/artifact?{q}",
-                }
-                manifest.append(entry)
-                _save_artifact_manifest(dst_dir, manifest)
-                return dict(entry)
+                marker = task_dir / f"{src.name}.publishing"
+                manifest_saved = False
+                marker.write_text("", encoding="utf-8")
+                try:
+                    shutil.copy2(src.resolve(), dst)
+                    sha = _sha256_file(dst)
+                    rel = str(dst.relative_to(dst_dir))
+                    q = urllib.parse.urlencode({"project": project_id, "task": tid, "version": str(ver), "name": src.name, "sha256": sha})
+                    entry = {
+                        "project_id": project_id,
+                        "task_id": tid,
+                        "version": ver,
+                        "name": src.name,
+                        "bytes": dst.stat().st_size,
+                        "sha256": sha,
+                        "relpath": rel,
+                        "download_url": f"/artifact?{q}",
+                    }
+                    manifest.append(entry)
+                    _save_artifact_manifest(dst_dir, manifest)
+                    manifest_saved = True
+                    return dict(entry)
+                except BaseException:
+                    if not manifest_saved:
+                        try:
+                            dst.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                        if not dst.exists():
+                            try:
+                                marker.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+                    raise
+                finally:
+                    if manifest_saved:
+                        try:
+                            marker.unlink(missing_ok=True)
+                        except OSError:
+                            pass
             finally:
                 fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
 
