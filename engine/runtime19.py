@@ -182,7 +182,9 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         if inspection_scope:
             if route["execution_policy"] != "RESEARCH":
                 raise PermissionError("system inspection scope rejects execution escalation")
-            route["allow_readonly_tools"] = True
+            # Preserve router decision: never force read-only tools for conversation-only
+            # or explicit-denial instructions (e.g. "Do not inspect my server.").
+            route["allow_readonly_tools"] = bool(route.get("allow_readonly_tools"))
         resolved_policy = execution_policy.validate_policy(route["execution_policy"], auth_policies)
         conv_history = []
         if conversation_id and db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
@@ -212,7 +214,13 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
             context["authorized_workspace"] = str(ws)
             context["allowed_root"] = str(allowed_root)
             meta["cli_restricted191"] = False
-        elif system_inspection is True and inspection_scope is not None and resolved_policy == "RESEARCH":
+        elif (
+            system_inspection is True
+            and inspection_scope is not None
+            and resolved_policy == "RESEARCH"
+            and route.get("route") == "runtime"
+            and route.get("allow_readonly_tools") is True
+        ):
             context["recovery"] = {
                 "input_version": "v1",
                 "idempotent": True,
@@ -603,12 +611,11 @@ def _scan_task_artifact_files(dst_dir, *, filter_task_id=None):
     return found
 
 
-def _resolve_stale_publishing_markers(dst_dir, manifest, tid):
+def _resolve_stale_publishing_markers(dst_dir, manifest, tid, *, name=None):
     """Under exclusive `_manifest.lock`, resolve stale `.publishing` markers for `tid`.
 
-    - If the artifact path is already recorded in `_manifest.json`, unlink its stale marker.
-    - If uncommitted (not in `_manifest.json`), move both orphan artifact (if present) and
-      marker into `_tasks/<tid>/_abandoned/<ver>_<ns>/` so active scans see only committed files.
+    When `name` is provided, ONLY markers matching that exact filename are resolved
+    so publishing `notes.md` never clears an unresolved marker for `report.md`.
     """
     import os
     manifest_rels = {
@@ -619,6 +626,8 @@ def _resolve_stale_publishing_markers(dst_dir, manifest, tid):
     task_root = dst_dir / "_tasks" / str(tid)
     for marker in _find_publishing_markers(dst_dir, filter_task_id=tid):
         artifact_name = marker.name[: -len(".publishing")]
+        if name is not None and artifact_name != str(name):
+            continue
         artifact_path = marker.with_name(artifact_name)
         rel_artifact = str(artifact_path.relative_to(dst_dir))
         if rel_artifact in manifest_rels:
@@ -738,7 +747,7 @@ def register_deliverable(project_id, src_path, *, task_id=None, version=None):
             fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
             try:
                 manifest = _load_artifact_manifest(dst_dir, check_disk_consistency=False, allow_missing_manifest=True)
-                _resolve_stale_publishing_markers(dst_dir, manifest, tid)
+                _resolve_stale_publishing_markers(dst_dir, manifest, tid, name=src.name)
                 existing_versions = [
                     int(e.get("version") or 0)
                     for e in manifest

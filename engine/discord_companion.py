@@ -1352,7 +1352,7 @@ class DiscordCompanion:
                 if ctx_intent == "explain":
                     raw_summary = t_row.get("summary") or t_row.get("result") or t_row.get("error") or ""
                     if isinstance(raw_summary, dict):
-                        raw_summary = raw_summary.get("summary") or raw_summary.get("output") or ""
+                        raw_summary = raw_summary.get("finding") or raw_summary.get("summary") or raw_summary.get("output") or ""
                     safe_detail = self._safe_text(raw_summary, max_len=300)
                     detail = f"：{safe_detail}" if safe_detail else "。"
                     return {
@@ -1364,11 +1364,28 @@ class DiscordCompanion:
                         "reply": (f"這項工作目前狀態是「{state_txt}」{detail}" if zh_ctx else f"That task is currently {state_txt}{detail}"),
                     }
                 delivs = []
+                deliv_err = None
                 if hasattr(self.rt, "deliverables"):
                     try:
-                        delivs = self.rt.deliverables(pid) or []
-                    except Exception:
-                        delivs = []
+                        try:
+                            delivs = self.rt.deliverables(pid, task_id=tid) or []
+                        except TypeError:
+                            delivs = self.rt.deliverables(pid) or []
+                    except Exception as exc:
+                        deliv_err = type(exc).__name__
+                if deliv_err is not None:
+                    return {
+                        "ok": False,
+                        "error": "deliverables_lookup_failed",
+                        "detail": deliv_err,
+                        "project_id": pid,
+                        "task_id": tid,
+                        "reply": (
+                            "目前無法查詢這項工作的報告檔案清單，請稍後再試。"
+                            if zh_ctx
+                            else "I couldn't query the report list for that task right now. Please try again shortly."
+                        ),
+                    }
                 req_ver = self._extract_requested_version(msg)
                 art_meta = self._select_task_artifacts(t_row, delivs, version=req_ver)
                 if req_ver is not None and not art_meta:

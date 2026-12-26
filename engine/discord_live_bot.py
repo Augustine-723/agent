@@ -803,6 +803,9 @@ async def process_pending_deliveries(
         except Exception as exc:
             if _is_ambiguous_send_error(exc) and claimed and not sent:
                 # Receiver may already have accepted this message: hold for reconciliation, do NOT clear dedup!
+                # Advance send_attempt_at to completion time so post-claim / in-flight scans stay <= lower bound.
+                if hasattr(watcher, "record_send_attempt"):
+                    watcher.record_send_attempt(tid, now_ts=time.time() if now_ts is None else now_ts)
                 watcher.mark_pending_verify(
                     tid,
                     reason=f"{type(exc).__name__}: {exc}",
@@ -884,7 +887,7 @@ async def send_readiness_notice(base_url: str, db_path: Path):
     return result
 
 
-def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_settle_s=15.0, clock=None):
+def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_settle_s=15.0, clock=None, expected_bot_id=None):
     """Build a read-only Discord channel-history reconciler emitting honest scan_provenance.
 
     Important Discord service semantics:
@@ -916,10 +919,20 @@ def make_discord_history_reconciler(fetch_channel_fn, *, scan_limit=100, min_set
             messages = []
             async for msg in ch.history(limit=int(scan_limit), after=after_dt, oldest_first=True):
                 messages.append(msg)
-                if getattr(getattr(msg, "author", None), "bot", False):
-                    content = str(getattr(msg, "content", "") or "")
-                    if (idem and idem in content) or (tid in content):
-                        return {"found": True, "status": "found", "message_id": str(msg.id)}
+                author = getattr(msg, "author", None)
+                if not getattr(author, "bot", False):
+                    continue
+                if expected_bot_id is not None and str(getattr(author, "id", "") or "") != str(expected_bot_id):
+                    continue
+                msg_dt = getattr(msg, "created_at", None)
+                if msg_dt is not None and hasattr(msg_dt, "timestamp"):
+                    if float(msg_dt.timestamp()) < attempt_ts:
+                        continue
+                content = str(getattr(msg, "content", "") or "")
+                # Require exact per-delivery idempotency_key correlation (never bare task_id substring,
+                # which falsely matches running-status texts or unrelated prior reports).
+                if idem and idem in content:
+                    return {"found": True, "status": "found", "message_id": str(msg.id)}
             if len(messages) >= int(scan_limit):
                 return {"found": False, "status": "incomplete_visibility", "authoritative": False, "incomplete": True}
             return {
