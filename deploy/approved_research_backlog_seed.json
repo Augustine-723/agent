@@ -1,0 +1,38 @@
+{
+  "note": "Seed proposal of high-value, approved, non-duplicate autonomous research objectives grounded in open issues (NOT automatically injected into live ~/.duo-research/autodev_backlog.json).",
+  "objectives": [
+    {
+      "id": "res-ri001-eval-rng-audit",
+      "status": "pending",
+      "category": "research",
+      "expected_value": 8,
+      "risk": "low",
+      "cost": 3,
+      "uncertainty": 6,
+      "notify_on_complete": false,
+      "prompt": "Read RESEARCH_ISSUES.md RI-001 and eval_rng.py. Produce a minimal read-only integration plan listing exact call sites where legacy RL/gym promotion runs must switch to eval_rng.py, plus one isolated verification test command. Do not modify production or run full training."
+    },
+    {
+      "id": "res-ri002-sealed-holdout-spec",
+      "status": "pending",
+      "category": "research",
+      "expected_value": 8,
+      "risk": "low",
+      "cost": 3,
+      "uncertainty": 7,
+      "notify_on_complete": false,
+      "prompt": "Read RESEARCH_ISSUES.md RI-002 and existing intelligence benchmark specs. Draft an external sealed holdout evaluation specification with task separation rules, leakage checks, and SHA-256 manifest format so future promotion gates are genuinely unseen. Read-only analysis only."
+    },
+    {
+      "id": "rel-post-reboot-auth-readiness",
+      "status": "pending",
+      "category": "reliability",
+      "expected_value": 7,
+      "risk": "low",
+      "cost": 2,
+      "uncertainty": 4,
+      "notify_on_complete": false,
+      "prompt": "Inspect host_health_monitor.py read-only and verify how GitHub CLI/credential readiness and TLS readability are checked without exposing secrets. Propose minimal deterministic assertions to cover post-reboot authentication regressions."
+    }
+  ]
+}

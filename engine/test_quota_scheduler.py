@@ -346,6 +346,69 @@ class TestQuotaScheduler(unittest.TestCase):
             self.assertIn("12.5s", txt)
             self.assertIn("完成回合：1｜客觀驗證：0", txt)
 
+            # Verify activity_report.py renders the quota ledger section end-to-end
+            import activity_report as ar
+            (root / "autodev_quota_ledger.json").write_text(lp.read_text(encoding="utf-8"), encoding="utf-8")
+            rep_data = ar.collect_activity(
+                window="24h",
+                now=now,
+                state_dir=root,
+                repos=(),
+                research_issues_path=None,
+                include_live_host=False,
+            )
+            self.assertIsNotNone(rep_data.get("quota_ledger_path"))
+            rep_txt = ar.format_report(rep_data, zh=True)
+            self.assertIn("配額與自主排程", rep_txt)
+            self.assertIn("完成回合：1｜客觀驗證：0", rep_txt)
+
+    def test_wake_cli_subprocess_respects_dynamic_cooldown_and_pause(self):
+        import subprocess
+        import time
+        with tempfile.TemporaryDirectory() as td:
+            fake_home = Path(td)
+            state_dir = fake_home / ".duo-research"
+            state_dir.mkdir(parents=True)
+            now = time.time()
+            # Pre-seed ledger with next_tick_at 600s in the future -> --wake MUST skip with 0 LLM calls
+            ledger = {
+                "providers": {},
+                "last_observed_before_reset": [],
+                "productive_seconds": 0.0,
+                "idle_reasons": {},
+                "idle_seconds_by_reason": {},
+                "completed_sessions": 0,
+                "verified_outcomes": 0,
+                "total_sessions": 0,
+                "last_decision": {"next_tick_at": now + 600.0, "action": "run"},
+                "updated_at": now,
+            }
+            (state_dir / "autodev_quota_ledger.json").write_text(json.dumps(ledger), encoding="utf-8")
+            (state_dir / "autodev_state.json").write_text(json.dumps({"paused": False, "sessions": [], "replans": []}), encoding="utf-8")
+            (state_dir / "autodev_backlog.json").write_text(json.dumps({"objectives": [{"id": "res-w", "status": "pending", "category": "research"}]}), encoding="utf-8")
+
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(fake_home), "DUO_DISABLE_DISCORD_NOTIFY": "1"}
+            p_skip = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve().parent / "autonomous_dev_loop.py"), "--wake"],
+                env=env, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(p_skip.returncode, 0, p_skip.stderr)
+            out_skip = json.loads(p_skip.stdout)
+            self.assertEqual(out_skip["status"], "skipped_wake")
+            self.assertFalse(out_skip["llm_invoked"])
+            self.assertTrue(out_skip["reason"].startswith("waiting_next_tick:"))
+
+            # Pause flag -> --wake MUST skip with reason=paused
+            (state_dir / "autodev_state.json").write_text(json.dumps({"paused": True, "sessions": [], "replans": []}), encoding="utf-8")
+            p_pause = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve().parent / "autonomous_dev_loop.py"), "--wake"],
+                env=env, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(p_pause.returncode, 0, p_pause.stderr)
+            out_pause = json.loads(p_pause.stdout)
+            self.assertEqual(out_pause["status"], "skipped_wake")
+            self.assertEqual(out_pause["reason"], "paused")
+
 
 if __name__ == "__main__":
     unittest.main()
