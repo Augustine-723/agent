@@ -302,7 +302,7 @@ class TestDiscordCompanion(unittest.TestCase):
 
             # Tick 1: task-A hits uncertain 503 -> PENDING_VERIFY (no blind resend); task-B delivers in same pass
             stats1 = asyncio.run(
-                dlb.process_pending_deliveries(watcher=watcher, rt=rt, comp=self.comp, send_fn=fake_send)
+                dlb.process_pending_deliveries(watcher=watcher, rt=rt, comp=self.comp, send_fn=fake_send, now_ts=self.now)
             )
             self.assertEqual(stats1["failed"], 1)
             self.assertEqual(stats1["pending_verify"], 1)
@@ -315,7 +315,7 @@ class TestDiscordCompanion(unittest.TestCase):
             self.now += 15.0
             fail_a = False
             stats2 = asyncio.run(
-                dlb.process_pending_deliveries(watcher=watcher, rt=rt, comp=self.comp, send_fn=fake_send)
+                dlb.process_pending_deliveries(watcher=watcher, rt=rt, comp=self.comp, send_fn=fake_send, now_ts=self.now)
             )
             self.assertEqual(stats2["attempted"], 0)
             self.assertEqual(stats2["pending_verify"], 1)
@@ -340,6 +340,7 @@ class TestDiscordCompanion(unittest.TestCase):
                             "checked_at": self.now,
                         },
                     },
+                    now_ts=self.now,
                 )
             )
             self.assertEqual(stats3["attempted"], 0)
@@ -347,7 +348,7 @@ class TestDiscordCompanion(unittest.TestCase):
 
             # Tick 4: next pass retries and delivers once (still inside 30s cooldown)
             stats4 = asyncio.run(
-                dlb.process_pending_deliveries(watcher=watcher, rt=rt, comp=self.comp, send_fn=fake_send)
+                dlb.process_pending_deliveries(watcher=watcher, rt=rt, comp=self.comp, send_fn=fake_send, now_ts=self.now)
             )
             self.assertEqual(stats4["failed"], 0)
             self.assertEqual(stats4["delivered"], 1)

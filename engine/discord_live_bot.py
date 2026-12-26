@@ -571,7 +571,14 @@ async def process_pending_deliveries(
                     stats["pending_verify"] += 1
                     stats["skipped"] += 1
                     continue
-                status, mid = _parse_reconcile_outcome(outcome)
+                min_checked_at = item.get("updated_at")
+                if min_checked_at is None:
+                    min_checked_at = item.get("created_at")
+                status, mid = _parse_reconcile_outcome(
+                    outcome,
+                    expected_channel_id=item.get("channel_id"),
+                    min_checked_at=min_checked_at,
+                )
                 if status == "found":
                     if mid and watcher.mark_delivered(
                         tid,
