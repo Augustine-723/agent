@@ -408,7 +408,7 @@ class SQLiteWatchedTasks:
         try:
             rows = con.execute(
                 """SELECT task_id, project_id, channel_id, reply_message_id, last_state,
-                          delivered, delivery_state, message_id, idempotency_key,
+                          delivered, created_at, updated_at, delivery_state, message_id, idempotency_key,
                           attempt_count, lease_owner, lease_token, lease_expires_at, last_error,
                           payload_hash, artifact_manifest
                    FROM discord_watched_tasks

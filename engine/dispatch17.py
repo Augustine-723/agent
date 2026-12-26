@@ -336,9 +336,12 @@ def _reap_expired_leases(db, now, *, fence_verifier=None):
     return reaped
 
 
-def reap_expired_leases(*, fence_verifier=None):
+_DEFAULT_FENCE_VERIFIER = object()
+
+
+def reap_expired_leases(*, fence_verifier=_DEFAULT_FENCE_VERIFIER):
     """Public deterministic maintenance helper: reap expired leases with zero model calls."""
-    _fv = verify_local_worker_exited if fence_verifier is None else fence_verifier
+    _fv = verify_local_worker_exited if fence_verifier is _DEFAULT_FENCE_VERIFIER else fence_verifier
     with store.transaction() as db:
         init(db)
         return _reap_expired_leases(db, time.time(), fence_verifier=_fv)
@@ -896,7 +899,9 @@ def tick(*, execute=None, availability=None, project=None):
     if not row:
         return {"state": "IDLE"}
     with store.transaction() as db:
-        db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE run_token=? AND state='DISPATCHED'", (row["run_token"],))
+        updated = db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE run_token=? AND state='DISPATCHED'", (row["run_token"],))
+        if updated.rowcount != 1:
+            return {"state": "IDLE"}
     try:
         if json.loads(row["context"]).get("tool191"):
             import tool_runtime191
