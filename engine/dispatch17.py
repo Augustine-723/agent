@@ -198,7 +198,8 @@ def verify_local_worker_exited(stale_row, now=None):
     Fails closed (returns False) on missing metadata, unreadable /proc, or live matching worker.
     """
     try:
-        ctx = json.loads(stale_row["context"]) if stale_row["context"] else {}
+        raw_ctx = stale_row["context"]
+        ctx = json.loads(raw_ctx) if raw_ctx else {}
     except Exception:
         return False
     wi = ctx.get("worker_identity") if isinstance(ctx, dict) else None
