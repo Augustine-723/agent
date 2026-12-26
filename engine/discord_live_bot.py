@@ -335,12 +335,19 @@ async def _lookup_task_with_reason(rt, project_id, task_id, ws_cache):
 async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
     """Fetch and verify all declared deliverables, preserving task/version/SHA-256 identity.
 
-    Returns (files, manifest, blocked_reason). Never silently skips a required
-    artifact that is missing, empty, malformed, unsafe, or fails integrity checks,
-    and never substitutes an unbound legacy file when task_id is specified.
+    Contract:
+      - Rejects ANY entry whose explicit `task_id` conflicts with watcher `task_id`.
+      - Deduplicates multi-version entries for the same `(task_id, name)` to the SINGLE
+        latest version (consistent with DiscordCompanion._select_task_artifacts).
+      - Never silently skips a required artifact or substitutes an unbound legacy file.
     """
     files = []
     manifest = []
+    expected_tid = str(task_id or "").strip() or None
+
+    # Pre-validate entries and deduplicate multi-version dicts to single latest version per name
+    normalized = []
+    latest_ver_by_name = {}
     for entry in (raw_arts or []):
         if isinstance(entry, dict):
             aname = str(entry.get("name") or "").strip()
@@ -348,7 +355,12 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
             expected_sha = str(entry.get("sha256") or entry.get("expected_sha256") or "").strip().lower() or None
             expected_size = entry.get("size")
             allow_empty = bool(entry.get("allow_empty", False))
-            entry_tid = str(entry.get("task_id") or task_id or "").strip() or None
+            raw_entry_tid = str(entry.get("task_id") or "").strip() or None
+            # A1: Reject conflicting task_id BEFORE any fetch or delivery!
+            if raw_entry_tid and expected_tid and raw_entry_tid != expected_tid:
+                manifest.append({"name": aname, "status": "task_id_mismatch", "required": True, "entry_task_id": raw_entry_tid, "expected_task_id": expected_tid})
+                return [], manifest, f"artifact_task_id_mismatch:{aname}"
+            entry_tid = raw_entry_tid or expected_tid
             entry_ver = entry.get("version")
             if entry_ver is not None:
                 try:
@@ -356,17 +368,47 @@ async def _resolve_artifacts(rt, proj, raw_arts, file_factory, *, task_id=None):
                 except Exception:
                     manifest.append({"name": aname, "status": "invalid_version", "required": True})
                     return [], manifest, f"invalid_artifact_version:{aname}"
+            item = {
+                "aname": aname, "required": required, "expected_sha": expected_sha,
+                "expected_size": expected_size, "allow_empty": allow_empty,
+                "entry_tid": entry_tid, "entry_ver": entry_ver,
+            }
+            if aname and entry_ver is not None:
+                prev = latest_ver_by_name.get(aname)
+                if prev is None or entry_ver > prev:
+                    latest_ver_by_name[aname] = entry_ver
+            normalized.append(item)
         elif isinstance(entry, str):
             aname = entry.strip()
-            required = True
-            expected_sha = None
-            expected_size = None
-            allow_empty = False
-            entry_tid = str(task_id or "").strip() or None
-            entry_ver = None
+            normalized.append({
+                "aname": aname, "required": True, "expected_sha": None,
+                "expected_size": None, "allow_empty": False,
+                "entry_tid": expected_tid, "entry_ver": None,
+            })
         else:
             manifest.append({"name": "", "status": "malformed_entry", "required": True})
             return [], manifest, "malformed_artifact_entry"
+
+    # Keep only the latest version for each name when versions are declared
+    deduped = []
+    seen_versioned = set()
+    for item in normalized:
+        aname = item["aname"]
+        ver = item["entry_ver"]
+        if aname and ver is not None and aname in latest_ver_by_name:
+            if ver != latest_ver_by_name[aname] or aname in seen_versioned:
+                continue
+            seen_versioned.add(aname)
+        deduped.append(item)
+
+    for item in deduped:
+        aname = item["aname"]
+        required = item["required"]
+        expected_sha = item["expected_sha"]
+        expected_size = item["expected_size"]
+        allow_empty = item["allow_empty"]
+        entry_tid = item["entry_tid"]
+        entry_ver = item["entry_ver"]
         if not aname:
             manifest.append({"name": "", "status": "missing_name", "required": required})
             if required:
@@ -557,13 +599,27 @@ async def process_pending_deliveries(
                     res_obj = {"finding": res_obj}
             full_finding = str(res_obj.get("finding") or match.get("reason") or "")
             summary_body, full_report_bytes = dc.prepare_report_summary_and_attachment(full_finding)
-            raw_arts = res_obj.get("artifacts") if isinstance(res_obj, dict) else []
+            raw_arts = list(res_obj.get("artifacts") or []) if isinstance(res_obj, dict) else []
+            # A4: Also discover task-bound deliverables registered via runtime19.register_deliverable()
+            # even when dispatch17's default structured result omitted `result.artifacts`.
+            if not raw_arts and hasattr(rt, "deliverables"):
+                try:
+                    try:
+                        delivs = await asyncio.to_thread(rt.deliverables, proj, task_id=tid)
+                    except TypeError:
+                        delivs = await asyncio.to_thread(rt.deliverables, proj)
+                    raw_arts = [
+                        d for d in (delivs or [])
+                        if isinstance(d, dict) and str(d.get("task_id") or "").strip() == str(tid)
+                    ]
+                except Exception:
+                    pass
             art_names = [
                 str(a.get("name") or "").strip() if isinstance(a, dict) else str(a).strip()
                 for a in (raw_arts or [])
                 if isinstance(a, (dict, str))
             ]
-            art_names = [n for n in art_names if n]
+            art_names = list(dict.fromkeys(n for n in art_names if n))
             # Validate & fetch all declared artifacts before formatting/sending
             art_files, art_manifest, blocked_reason = await _resolve_artifacts(rt, proj, raw_arts, file_factory, task_id=tid)
             if blocked_reason is not None:

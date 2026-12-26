@@ -1072,6 +1072,13 @@ class DiscordCompanion:
         """Return deduplicated task-scoped deliverable filenames (latest version once by default)."""
         return [str(d["name"]) for d in self._select_task_artifacts(task_row, project_delivs, version=version)]
 
+    def _extract_requested_version(self, msg):
+        """Parse an explicit artifact version number (e.g. '第 1 版', 'v1', 'version 1'), or None."""
+        m = re.search(r"第\s*(\d+)\s*版", str(msg or ""))
+        if not m:
+            m = re.search(r"\b(?:v|version\s*)(\d+)\b", str(msg or ""), re.I)
+        return int(m.group(1)) if m else None
+
     def _contextual_intent(self, msg):
         """Strict, fail-safe contextual intent detection.
 
@@ -1333,14 +1340,32 @@ class DiscordCompanion:
                         delivs = self.rt.deliverables(pid) or []
                     except Exception:
                         delivs = []
-                art_meta = self._select_task_artifacts(t_row, delivs)
+                req_ver = self._extract_requested_version(msg)
+                art_meta = self._select_task_artifacts(t_row, delivs, version=req_ver)
+                if req_ver is not None and not art_meta:
+                    return {
+                        "ok": False,
+                        "error": "artifact_version_not_found",
+                        "project_id": pid,
+                        "task_id": tid,
+                        "requested_version": req_ver,
+                        "artifact_meta": [],
+                        "artifacts": [],
+                        "deliver_attachments": False,
+                        "reply": (
+                            f"找不到這項工作的第 {req_ver} 版報告，我不會自動改傳其他版本。"
+                            if zh_ctx
+                            else f"Version {req_ver} of that report was not found, and I will not silently substitute another version."
+                        ),
+                    }
                 names = [str(d["name"]) for d in art_meta]
+                ver_label = f"（第 {req_ver} 版）" if req_ver is not None else ""
                 reply = (
-                    ("這項工作的完整報告檔案：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無屬於此任務的報告附件。")
+                    (f"這項工作的完整報告檔案{ver_label}：" + "、".join(names) if names else f"這項工作目前狀態為「{state_txt}」，尚無屬於此任務的報告附件。")
                     if zh_ctx
-                    else ("Full report files for this task: " + ", ".join(names) if names else f"That task is {state_txt} with no report attachment scoped to this task yet.")
+                    else (f"Full report files for this task{(' (v' + str(req_ver) + ')') if req_ver is not None else ''}: " + ", ".join(names) if names else f"That task is {state_txt} with no report attachment scoped to this task yet.")
                 )
-                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "artifacts": names, "artifact_meta": art_meta, "deliver_attachments": bool(names), "reply": reply}
+                return {"ok": True, "action": "full_report", "project_id": pid, "task_id": tid, "resolved_by": how, "requested_version": req_ver, "artifacts": names, "artifact_meta": art_meta, "deliver_attachments": bool(names), "reply": reply}
             except Exception:
                 return {"ok": False, "error": "context_lookup_failed", "reply": "暫時無法讀取該任務資訊。" if zh_ctx else "I couldn't retrieve details for that task right now."}
 
