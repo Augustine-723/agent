@@ -255,7 +255,7 @@ def _has_verifiable_absence_provenance(
     checked_at = prov.get("checked_at")
     if not isinstance(checked_at, (int, float)) or isinstance(checked_at, bool) or checked_at <= 0:
         return False
-    if min_checked_at is not None and checked_at < min_checked_at:
+    if min_checked_at is not None and checked_at <= min_checked_at:
         return False
     scope = str(prov.get("scope") or "").strip()
     if not scope:
@@ -634,6 +634,8 @@ async def process_pending_deliveries(
                     min_checked_at = item.get("created_at")
                 if min_checked_at is None:
                     min_checked_at = item.get("updated_at")
+                if min_checked_at is not None:
+                    min_checked_at = float(min_checked_at)
                 status, mid = _parse_reconcile_outcome(
                     outcome,
                     expected_channel_id=item.get("channel_id"),
