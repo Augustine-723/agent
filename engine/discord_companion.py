@@ -995,9 +995,13 @@ class DiscordCompanion:
         return (s[: max_len - 3] + "...") if len(s) > max_len else s
 
     def _task_scoped_artifacts(self, task_row, project_delivs):
-        """Return only deliverables belonging to this specific task (never cross-task leakage)."""
+        """Return only deliverables demonstrably belonging to this exact task.
+
+        Rejects any deliverable carrying a conflicting task_id and never matches
+        filenames by substring (preventing cross-task leakage like `t-1` in `t-10_summary.md`).
+        """
         import json as _json
-        tid = str(task_row.get("task_id") or task_row.get("id") or "")
+        tid = str(task_row.get("task_id") or task_row.get("id") or "").strip()
         allowed = set()
         raw_exp = task_row.get("expected_artifacts")
         if isinstance(raw_exp, str) and raw_exp.strip():
@@ -1022,40 +1026,53 @@ class DiscordCompanion:
             name = str(d.get("name") or "")
             if not name or not self.rt._safe_deliverable_name(name):
                 continue
-            d_tid = str(d.get("task_id") or "")
-            if d_tid and tid and d_tid == tid:
-                scoped.append(name)
-            elif name in allowed or (tid and tid in name):
+            d_tid = str(d.get("task_id") or "").strip()
+            # Hard ownership check: if deliverable records a task_id, it MUST match exactly
+            if d_tid:
+                if tid and d_tid == tid:
+                    scoped.append(name)
+                continue
+            # Only when deliverable has no task_id metadata, allow exact listed expected/result artifact name
+            if name in allowed:
                 scoped.append(name)
         return scoped
 
     def _contextual_intent(self, msg):
-        """Safe contextual intent detection: delegates control safety against negation/ambiguity."""
-        low = str(msg or "").lower().strip()
-        # Hard negation / continue-override guard BEFORE any control action!
-        has_neg_pause = any(p in low for p in ("不要先停", "不要停", "別停", "別暫停", "先不要停", "don't pause", "do not pause", "not pause", "never pause"))
-        has_resume_override = any(p in low for p in ("繼續跑", "繼續執行", "讓它繼續", "keep running", "let it continue", "keep going"))
-        if has_neg_pause:
-            return "resume" if has_resume_override else "ambiguous_negated"
-        if self._classifier is not None:
-            try:
-                import semantic_router as sr
-                d = sr.decide(msg, authorized_policies=("RESEARCH", "EXECUTION"), classifier=self._classifier)
-                ca = d.get("control_action")
-                if ca == "pause_preferred":
-                    return "pause"
-                if ca == "resume":
-                    return "resume"
-                if ca == "explain":
-                    return "explain"
-                if ca == "full_report":
-                    return "full_report"
-            except Exception:
-                pass
+        """Strict, fail-safe contextual intent detection.
+
+        State-changing actions (`pause` / `resume`) are ONLY returned for clean,
+        unambiguous, single-clause affirmative utterances. Any negation, condition,
+        quotation, or multi-clause conflict returns `clarify_control` (zero side effects).
+        """
+        raw = str(msg or "").strip()
+        low = raw.lower().rstrip("。！.!? ")
+        # Exact unambiguous single-clause affirmative commands only
         if low in ("那個先停", "先停", "暫停那個", "pause that", "pause it", "hold that"):
             return "pause"
         if low in ("繼續剛剛的", "繼續那個", "恢復那個", "resume that", "continue that"):
             return "resume"
+        # Detect any negation, condition, conflict, or quotation involving control words -> clarify (never mutate state!)
+        if any(k in low for k in ("停", "暫停", "繼續", "恢復", "pause", "resume", "stop", "continue")):
+            if any(
+                m in low
+                for m in (
+                    "不", "別", "沒", "如果", "除非", "也", "但", "但是", "不過", "「", "」", '"', "'",
+                    "don't", "do not", "not ", "never", "unless", "if ", "except", "but ", "however",
+                )
+            ):
+                return "clarify_control"
+            if self._classifier is not None:
+                try:
+                    import semantic_router as sr
+                    d = sr.decide(raw, authorized_policies=("RESEARCH", "EXECUTION"), classifier=self._classifier)
+                    ca = d.get("control_action")
+                    if ca == "pause_preferred":
+                        return "pause"
+                    if ca == "resume":
+                        return "resume"
+                except Exception:
+                    pass
+            return "clarify_control"
         if any(k in low for k in ("為什麼會這樣", "這個結果為什麼", "why did this happen", "explain this result")):
             return "explain"
         if any(k in low for k in ("完整報告", "完整檔案", "full report", "send the report")):
@@ -1135,15 +1152,15 @@ class DiscordCompanion:
 
         # 3b. Contextual reply-to-task control and follow-up (never converts pause -> cancel; verifies state)
         ctx_intent = self._contextual_intent(msg)
-        if ctx_intent == "ambiguous_negated":
+        if ctx_intent in ("ambiguous_negated", "clarify_control"):
             zh_ctx = _is_zh(msg)
             return {
                 "ok": True,
                 "action": "no_op_negated",
                 "reply": (
-                    "收到，不會暫停該項工作。"
+                    "這句包含否定、條件或多重指令，我沒有變更任何任務狀態。請明確回覆要「暫停」或「繼續」哪一項工作。"
                     if zh_ctx
-                    else "Got it — I will NOT pause that task."
+                    else "That instruction includes negation, conditions, or multiple clauses, so I did not change any task state. Please confirm clearly whether to pause or resume a specific task."
                 ),
             }
         if ctx_intent in ("pause", "resume", "explain", "full_report"):
@@ -1192,7 +1209,15 @@ class DiscordCompanion:
                         else f"Confirmed {'paused' if ctx_intent == 'pause' else 'resumed'} that task (never converted to cancel)."
                     )
                     return {"ok": True, "action": ctx_intent, "project_id": pid, "task_id": tid, "resolved_by": how, "actual_state": actual_state, "result": res, "reply": reply}
-                except Exception:
+                except Exception as exc:
+                    err_s = str(exc)
+                    if ctx_intent == "pause":
+                        reply = (
+                            "執行中的任務目前無法直接暫停，我不會自動取消。請問你是否確定要取消這項工作？"
+                            if zh_ctx
+                            else "This task cannot be paused while actively running, and I will not cancel it automatically. Would you like me to cancel it instead?"
+                        )
+                        return {"ok": False, "error": "pause_unavailable_while_running", "detail": err_s[:160], "project_id": pid, "task_id": tid, "reply": reply}
                     return {"ok": False, "error": "control_failed", "reply": "暫時無法控制這項工作。" if zh_ctx else "I couldn't update that task right now."}
             try:
                 ws = self.rt.workspace(pid)

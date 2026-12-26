@@ -56,8 +56,11 @@ class HttpRuntimeClient:
             raise RuntimeError(str(body["error"]))
         return body.get("answer")
 
-    def workspace(self, project_id=None):
-        return self._call({"action": "workspace", "project_id": project_id})
+    def workspace(self, project_id=None, *, after_seq=None, limit=40):
+        payload = {"action": "workspace", "project_id": project_id, "limit": int(limit)}
+        if after_seq is not None:
+            payload["after_seq"] = int(after_seq)
+        return self._call(payload)
 
     def get_task(self, project_id, task_id):
         """Optional direct task lookup fallback when a task ages out of workspace()'s recent window."""
@@ -775,19 +778,26 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
     except Exception:
         pass
 
+    init_key = f"web_sync_initialized:{channel_id}"
+    already_initialized = watcher.get_meta(init_key) is not None
+
     for pid in seen_projects:
         cursor_key = f"web_sync_seq:{channel_id}:{pid}"
         raw_cursor = watcher.get_meta(cursor_key)
         if raw_cursor is None:
-            # Initial activation: record current high-water mark, register 0 historical tasks
-            try:
-                ws_init = _fetch_workspace_page(rt, pid, limit=page_size)
-            except Exception:
+            if not already_initialized:
+                # Initial activation ONLY: record current high-water mark, register 0 historical tasks
+                try:
+                    ws_init = _fetch_workspace_page(rt, pid, limit=page_size)
+                except Exception:
+                    continue
+                tasks_init = ws_init.get("tasks", []) if isinstance(ws_init, dict) else []
+                max_seq = max((int(t.get("task_seq") or 0) for t in tasks_init if isinstance(t, dict)), default=0)
+                watcher.set_meta(cursor_key, str(max_seq))
                 continue
-            tasks_init = ws_init.get("tasks", []) if isinstance(ws_init, dict) else []
-            max_seq = max((int(t.get("task_seq") or 0) for t in tasks_init if isinstance(t, dict)), default=0)
-            watcher.set_meta(cursor_key, str(max_seq))
-            continue
+            # New project created AFTER initial activation: start at 0 so its first tasks are NEVER dropped
+            watcher.set_meta(cursor_key, "0")
+            raw_cursor = "0"
 
         cursor = int(raw_cursor)
         while True:
@@ -812,6 +822,8 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
             watcher.set_meta(cursor_key, str(cursor))
             if len(batch) < page_size:
                 break
+    if not already_initialized:
+        watcher.set_meta(init_key, "1")
     return added
 
 
@@ -907,16 +919,26 @@ async def run_listener(base_url: str, db_path: Path):
                 watcher.watch(tid, pid, message.channel.id, message.id)
                 watcher.record_message_task(message.id, tid, pid)
             reply_files = []
+            reply_text = res["reply"]
             if res.get("ok") and res.get("deliver_attachments") and res.get("artifacts"):
                 pid = res.get("project_id", "system-inspection")
+                failed_files = []
                 for fname in res["artifacts"]:
                     try:
-                        blob = await asyncio.to_thread(rt.artifact, pid, fname)
+                        if hasattr(rt, "fetch_artifact_bytes"):
+                            blob = await asyncio.to_thread(rt.fetch_artifact_bytes, pid, fname)
+                        else:
+                            blob = await asyncio.to_thread(rt.artifact, pid, fname)
                         if isinstance(blob, (bytes, bytearray)) and blob:
                             reply_files.append(discord.File(io.BytesIO(bytes(blob)), filename=str(fname)))
-                    except Exception:
-                        pass
-            sent = await message.reply(res["reply"], files=reply_files, allowed_mentions=discord.AllowedMentions.none())
+                        else:
+                            failed_files.append(str(fname))
+                    except Exception as exc:
+                        print(f"attachment_fetch_error project={pid} file={fname}: {type(exc).__name__}: {exc}", flush=True)
+                        failed_files.append(str(fname))
+                if failed_files:
+                    reply_text += "\n(注意：無法附上部分檔案：" + ", ".join(failed_files) + ")"
+            sent = await message.reply(reply_text, files=reply_files, allowed_mentions=discord.AllowedMentions.none())
             if res.get("ok") and res.get("task_id") and getattr(sent, "id", None):
                 watcher.record_message_task(sent.id, res["task_id"], res.get("project_id", "system-inspection"))
 

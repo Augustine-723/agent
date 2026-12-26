@@ -639,9 +639,31 @@ def deliverable(project_id, name):
     }
 
 
+def get_task(project_id, task_id):
+    """Direct authorized task lookup by (project_id, task_id), independent of workspace() 40-row window."""
+    with store.transaction(write=False) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='dispatch17'").fetchone():
+            return None
+        row = db.execute(
+            """SELECT rowid AS task_seq,task_id,project_id,prompt,state,reason,agent_id,session_id,
+                      exit_code,attempts,approval_state,result,expected_artifacts,
+                      json_extract(context,'$.runtime19.role') AS role,
+                      json_extract(context,'$.runtime19.skill') AS skill,
+                      json_extract(context,'$.conversation_id') AS conversation_id
+               FROM dispatch17 WHERE project_id=? AND task_id=?""",
+            (project_id, task_id),
+        ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        if item.get("result"):
+            item["result"] = json.loads(item["result"])
+        return item
+
+
 def api(payload):
     action = payload.get("action", "workspace")
-    operations = {"workspace": workspace, "project": project, "submit": submit, "control": control,
+    operations = {"workspace": workspace, "get_task": get_task, "project": project, "submit": submit, "control": control,
                   "submit-tool": submit_tool, "artifact": artifact,
                   "deliverables": deliverables, "deliverable": deliverable,
                   "configure-models": configure_models, "models": discover_models}
