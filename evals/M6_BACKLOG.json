@@ -1,0 +1,38 @@
+{
+  "backlog_id": "m6-adaptive-intelligence-research",
+  "owner_constraints": {
+    "production_frozen_at": "e31024dde122d7caeafc3c75cb1c2b1853e9fca1",
+    "autodev_timer_frozen_at": "0802095c396ee4a92860b17c86eafc3c2c6211ed",
+    "live_db_unmodified": true,
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "items": [
+    {
+      "id": "m6-exp-01-selective-memory-counterfactual",
+      "status": "completed",
+      "priority": 1,
+      "result_artifact": "evals/exp_m6_adaptive_memory_v2_noleak_results.json",
+      "report": "evals/M6_REPORT.md",
+      "finding": "Clean v2 (empty cwd, 40 calls): adaptive_with_verify=100% (neg=0, unnec_ret=0) vs evidence_gated=50% (neg=3), adaptive_retrieval=50% (neg=2, unnec_ret=0), existing_unfiltered=50% (neg=2, unnec_ret=2), no_memory=25%. Missing probe_only control noted by Codex review."
+    },
+    {
+      "id": "m6-exp-02-probe-only-ablation-and-failures",
+      "status": "queued",
+      "priority": 2,
+      "hypothesis": "Comparing probe_only vs adaptive_with_verify vs memory_only under realistic probe latency/cost and probe-failure (timeout/unavailable) regimes isolates whether memory adds measurable net value beyond probing alone."
+    },
+    {
+      "id": "m6-exp-03-single-vs-cross-model-disagreement",
+      "status": "queued",
+      "priority": 3,
+      "hypothesis": "Cross-model independent review adds measurable error-detection value primarily on ambiguous/high-risk tasks with conflicting evidence, and adds unnecessary latency/cost on unambiguous tasks."
+    },
+    {
+      "id": "m6-exp-04-legacy-31-receipt-reverification",
+      "status": "queued",
+      "priority": 4,
+      "hypothesis": "Re-verifying the 31 legacy autodev_memory.sqlite rows that have matching autodev_receipts/<obj>.md files against objective checks recovers usable lessons without promoting the 81 <1s stubs."
+    }
+  ]
+}
