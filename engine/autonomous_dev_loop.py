@@ -659,8 +659,10 @@ def tick(
         pending = [o for o in backlog.get("objectives", []) if o.get("status") == "pending"]
 
         ok_res, res_reason = _check_host_headroom()
+        real_runner = agent_runner is _run_agent
+        enforce_quota = quota_provider is not None or available_providers is None or real_runner
         if owner_active is None:
-            eff_owner_active, owner_reason = qs.detect_owner_active() if available_providers is None else (False, "test_default")
+            eff_owner_active, owner_reason = qs.detect_owner_active() if available_providers is None or real_runner else (False, "test_default")
         else:
             eff_owner_active, owner_reason = bool(owner_active), "explicit"
         quota_source = quota_provider if quota_provider is not None else _default_quota_provider
@@ -669,7 +671,7 @@ def tick(
                 return quota_source() if callable(quota_source) else quota_source
             except Exception:
                 return None
-        q_raw = observe_quota() if quota_provider is not None or available_providers is None else None
+        q_raw = observe_quota() if enforce_quota else None
 
         decision = qs.recommend_schedule(
             q_raw,
@@ -685,7 +687,6 @@ def tick(
         if not ok_res:
             return {"status": "paused_resource_limit", "reason": res_reason, "llm_invoked": False, "schedule": decision}
 
-        enforce_quota = (quota_provider is not None) or (available_providers is None)
         if enforce_quota and pending and decision["action"] in ("defer_quota", "defer_quota_unknown", "defer_owner"):
             st_map = {
                 "defer_quota": "deferred_quota",
@@ -709,7 +710,7 @@ def tick(
         if available_providers is None:
             live_providers = [p for p in ("agy", "codex") if shutil.which(p)]
         else:
-            live_providers = list(available_providers)
+            live_providers = [p for p in available_providers if not real_runner or shutil.which(p)]
 
         # Authoritative admission gate: whenever quota enforcement is active (live mode or
         # explicit quota_provider), ALWAYS intersect with quota-eligible providers!
@@ -724,7 +725,7 @@ def tick(
         admissions = []
         spent_estimate = {}
         call_cost = qs._estimate_task_cost_pct(qs.rank_objectives(pending)[0] if pending else None)
-        lease_dir = Path(cli_leases_dir) if cli_leases_dir else (DEFAULT_CLI_LEASES if available_providers is None else lock_path.parent / "controlled-cli-leases")
+        lease_dir = Path(cli_leases_dir) if cli_leases_dir else (DEFAULT_CLI_LEASES if available_providers is None or real_runner else lock_path.parent / "controlled-cli-leases")
 
         def admitted_runner(provider, prompt, root, timeout_s):
             if not enforce_quota:
@@ -745,7 +746,7 @@ def tick(
                         return deny("provider_busy")
                     # Do not reacquire quota while an owner can simultaneously claim this provider.
                     active = eff_owner_active
-                    if owner_active is None and available_providers is None:
+                    if owner_active is None and (available_providers is None or real_runner):
                         active, _ = qs.detect_owner_active(ignore_lease=provider)
                     current = qs.parse_quota_snapshot(observe_quota(), now_ts=now_ts)
                     assessed = qs.assess_provider_capacity(
