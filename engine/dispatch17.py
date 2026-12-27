@@ -449,6 +449,51 @@ def _checkpoint_input_identity(project_id, task_id, prompt):
     return _hashlib.sha256(f"{project_id}|{task_id}|{prompt}".encode("utf-8")).hexdigest()
 
 
+def _task_checkpoint_dir(project_id, task_id):
+    """Return the authorized task-specific checkpoint directory (traversal-safe)."""
+    pid = str(project_id or "").strip()
+    tid = str(task_id or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", pid) or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", tid):
+        raise ValueError("invalid project or task identifier for checkpoint scope")
+    ws_root = (studio.ROOT / "workspaces").resolve()
+    target = (ws_root / pid / "checkpoints" / tid).resolve()
+    if not target.is_relative_to(ws_root):
+        raise ValueError("checkpoint directory escapes workspace root")
+    return target
+
+
+def _flush_cli_checkpoint_file(project_id, task_id, run_token, ckpt_dir):
+    """Read `<ckpt_dir>/progress.json` written by a live CLI worker and persist fenced progress."""
+    if not run_token or not ckpt_dir:
+        return None
+    pf = Path(ckpt_dir) / "progress.json"
+    if not pf.is_file() or pf.is_symlink():
+        return None
+    try:
+        if pf.stat().st_size > 65536:
+            return None
+        data = json.loads(pf.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None
+        raw_arts = data.get("intermediate_artifacts") or []
+        art_paths = []
+        for a in raw_arts:
+            if isinstance(a, str) and a.strip():
+                cand = Path(a)
+                art_paths.append(cand if cand.is_absolute() else (Path(ckpt_dir) / cand))
+        return record_checkpoint(
+            project_id,
+            task_id,
+            run_token,
+            completed_findings=data.get("completed_findings") if isinstance(data.get("completed_findings"), list) else None,
+            intermediate_artifacts=art_paths or None,
+            remaining_objectives=data.get("remaining_objectives") if isinstance(data.get("remaining_objectives"), list) else None,
+            stage=str(data.get("stage") or "in_progress")[:64],
+        )
+    except Exception:
+        return None
+
+
 def record_checkpoint(
     project_id,
     task_id,
@@ -480,13 +525,17 @@ def record_checkpoint(
                     findings.append(s)
         artifacts = list(prior.get("intermediate_artifacts") or [])
         if intermediate_artifacts:
+            allowed_dir = _task_checkpoint_dir(project_id, task_id)
             for ap in intermediate_artifacts:
                 p = Path(ap)
-                if not p.is_file() or p.is_symlink():
+                if p.is_symlink() or not p.is_file():
                     raise ValueError(f"intermediate artifact missing or symlink: {ap}")
-                raw = p.read_bytes()
+                rp = p.resolve()
+                if not rp.is_relative_to(allowed_dir):
+                    raise ValueError(f"intermediate artifact escapes task checkpoint scope: {ap}")
+                raw = rp.read_bytes()
                 sha = _hashlib.sha256(raw).hexdigest()
-                entry = {"name": p.name, "path": str(p.resolve()), "bytes": len(raw), "sha256": sha}
+                entry = {"name": rp.name, "path": str(rp), "bytes": len(raw), "sha256": sha}
                 if not any(a.get("name") == entry["name"] and a.get("sha256") == sha for a in artifacts):
                     artifacts.append(entry)
         remaining = list(remaining_objectives) if remaining_objectives is not None else list(prior.get("remaining_objectives") or [])
@@ -578,6 +627,15 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
         raise OSError("GNU timeout is required for independent CLI supervision")
     environment = os.environ.copy()
     environment.update(CUDA_VISIBLE_DEVICES="", NVIDIA_VISIBLE_DEVICES="void")
+    ckpt_dir = None
+    if row.get("project_id") and row.get("task_id"):
+        try:
+            ckpt_dir = _task_checkpoint_dir(row["project_id"], row["task_id"])
+            ckpt_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            environment["DUO_CHECKPOINT_DIR"] = str(ckpt_dir)
+            environment["DUO_CHECKPOINT_FILE"] = str(ckpt_dir / "progress.json")
+        except Exception:
+            ckpt_dir = None
     schema = json.dumps(response_schema)
     with tempfile.TemporaryDirectory(prefix="duo17-dispatch-") as tmp_cwd:
         cwd = str(ws_dir) if ws_dir is not None else tmp_cwd
@@ -643,13 +701,19 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
                                                (row["task_id"], row["run_token"])).fetchone()
                         cancelled = bool(state and state["reason"] == "execution cancellation requested")
                     if not cancelled and time.monotonic() < deadline:
+                        if ckpt_dir is not None and row.get("run_token"):
+                            _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
                         continue
                     try:
                         os.killpg(proc.pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
                     proc.communicate()
+                    if ckpt_dir is not None and row.get("run_token"):
+                        _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
                     return None, None, "execution cancelled" if cancelled else "CLI timed out", None
+            if ckpt_dir is not None and row.get("run_token"):
+                _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
             return parse_result(agent, stdout, stderr, proc.returncode, response_schema=response_schema)
 
 

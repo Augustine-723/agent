@@ -219,11 +219,21 @@ class TestMobileResearchSprint(unittest.TestCase):
             db.execute("UPDATE dispatch17 SET state='RUNNING', context=? WHERE task_id=?", (json.dumps(ctx), tid))
             r1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
 
-        # Persist real intermediate finding & artifact BEFORE timeout
-        step1_art = self.tmp / "step1_notes.md"
+        # Persist real intermediate finding & artifact inside AUTHORIZED task-specific checkpoint dir
+        task_ckpt_dir = dispatch17._task_checkpoint_dir("system-inspection", tid)
+        task_ckpt_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        step1_art = task_ckpt_dir / "step1_notes.md"
         orig_bytes = b"# Step 1 Findings\nVerified dispatch17 scope ceiling and owner priority.\n"
         step1_art.write_bytes(orig_bytes)
         expected_step1_sha = hashlib.sha256(orig_bytes).hexdigest()
+
+        # Artifact outside task-specific checkpoint scope MUST be rejected
+        outside_art = self.tmp / "outside.md"
+        outside_art.write_bytes(b"outside scope")
+        with self.assertRaises(ValueError):
+            dispatch17.record_checkpoint(
+                "system-inspection", tid, r1["run_token"], intermediate_artifacts=[outside_art]
+            )
 
         # Stale/wrong fencing token MUST be rejected
         bad_cp = dispatch17.record_checkpoint(
@@ -357,6 +367,87 @@ class TestMobileResearchSprint(unittest.TestCase):
         self.assertEqual(rep["action"], "full_report")
         self.assertEqual(rep["artifact_meta"][0]["sha256"], reg["sha256"])
         self.assertEqual(reg["sha256"], hashlib.sha256(report_txt.encode("utf-8")).hexdigest())
+
+    def test_execute_cli_auto_flushes_checkpoint_on_timeout_and_resumes_with_findings(self):
+        import os
+        import stat
+        prompt = (
+            "幫我研究如何提升 DuoAI 的自主問題發現。\n\n"
+            "檢查現有架構及過往實驗證據，找出最有價值的三項改善方向，提出可證偽假說與驗收方法。"
+        )
+        tid = runtime19.submit(
+            None, prompt, request_id="live-ckpt-auto-flush", system_inspection=True, allow_readonly_tools=True
+        )
+        # Create an isolated executable fake codex CLI that writes real progress.json + artifact
+        bin_dir = self.tmp / "fakebin"
+        bin_dir.mkdir()
+        seen_prompts = self.tmp / "seen_prompts.jsonl"
+        fake_codex = bin_dir / "codex"
+        fake_codex.write_text(
+            f"""#!/usr/bin/env python3
+import json, os, sys, time
+from pathlib import Path
+prompt = sys.stdin.read()
+with open({str(seen_prompts)!r}, "a", encoding="utf-8") as f:
+    f.write(json.dumps({{"prompt": prompt}}) + "\\n")
+ckpt_dir = Path(os.environ["DUO_CHECKPOINT_DIR"])
+ckpt_file = Path(os.environ["DUO_CHECKPOINT_FILE"])
+if "[Verified Checkpoint Resume]" not in prompt:
+    (ckpt_dir / "step1_notes.md").write_text("STEP1 VERIFIED FACTS", encoding="utf-8")
+    ckpt_file.write_text(json.dumps({{
+        "stage": "step1_complete",
+        "completed_findings": ["Step 1 completed before timeout"],
+        "intermediate_artifacts": ["step1_notes.md"],
+        "remaining_objectives": ["Complete Step 2 synthesis"],
+    }}), encoding="utf-8")
+    time.sleep(15)
+msg = json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": json.dumps({{"finding": "Step 2 resumed cleanly without repeating Step 1.", "next_step": "done"}})}}}})
+print(msg, flush=True)
+""",
+            encoding="utf-8",
+        )
+        fake_codex.chmod(fake_codex.stat().st_mode | stat.S_IEXEC)
+
+        # Attempt 1: run real _execute_cli with short 2s timeout -> auto-flushes progress.json before returning timeout!
+        t1 = dispatch17._take({"codex": True, "agy": False}, project_filter="system-inspection")
+        with store.transaction() as db:
+            db.execute("UPDATE dispatch17 SET state='RUNNING', timeout=2 WHERE task_id=?", (tid,))
+            r1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}):
+            res1, sess1, reason1, code1 = dispatch17._execute_cli(r1, response_schema=dispatch17.SCHEMA)
+        self.assertIsNone(res1)
+        self.assertEqual(reason1, "CLI timed out")
+
+        # _finish persists the automatically flushed checkpoint cleanly
+        fin1 = dispatch17._finish(r1, res1, sess1, reason1, code1)
+        self.assertEqual(fin1["state"], "QUEUED")
+        with store.transaction(write=False) as db:
+            after1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+        cp = dispatch17.load_verified_checkpoint(after1)
+        self.assertIsNotNone(cp)
+        self.assertEqual(cp["completed_findings"], ["Step 1 completed before timeout"])
+        self.assertEqual(cp["remaining_objectives"], ["Complete Step 2 synthesis"])
+        self.assertEqual(cp["intermediate_artifacts"][0]["name"], "step1_notes.md")
+        expected_sha = hashlib.sha256(b"STEP1 VERIFIED FACTS").hexdigest()
+        self.assertEqual(cp["intermediate_artifacts"][0]["sha256"], expected_sha)
+
+        # Attempt 2: real _take() + _execute_cli() receives verified checkpoint & completes WITHOUT repeating Step 1!
+        with store.transaction() as db:
+            db.execute("UPDATE dispatch17 SET retry_at=0, timeout=10 WHERE task_id=?", (tid,))
+        t2 = dispatch17._take({"codex": True, "agy": False}, project_filter="system-inspection")
+        with store.transaction() as db:
+            db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE task_id=?", (tid,))
+            r2 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}):
+            res2, sess2, reason2, code2 = dispatch17._execute_cli(r2, response_schema=dispatch17.SCHEMA)
+        self.assertIsNotNone(res2, f"Expected resumed completion, got reason={reason2}")
+        self.assertIn("resumed cleanly", res2["finding"])
+        prompts = [json.loads(line)["prompt"] for line in seen_prompts.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(prompts), 2)
+        self.assertNotIn("[Verified Checkpoint Resume]", prompts[0])
+        self.assertIn("[Verified Checkpoint Resume]", prompts[1])
+        self.assertIn("Step 1 completed before timeout", prompts[1])
+        self.assertIn(expected_sha[:12], prompts[1])
 
 
 if __name__ == "__main__":
