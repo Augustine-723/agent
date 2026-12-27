@@ -8,43 +8,20 @@
     "RI-002": "OPEN"
   },
   "items": [
+    { "id": "m6-exp-01-selective-memory-counterfactual", "status": "completed", "artifact": "evals/exp_m6_adaptive_memory_v2_noleak_results.json" },
+    { "id": "m6-exp-02-probe-only-ablation-and-failures", "status": "completed", "artifact": "evals/exp_m6_02_probe_ablation_results.json" },
+    { "id": "m6-exp-03-single-vs-cross-model-disagreement", "status": "completed", "artifact": "evals/exp_m6_03_cross_model_results.json" },
+    { "id": "m6-exp-04-legacy-31-receipt-reverification", "status": "completed", "artifact": "evals/exp_m6_04_legacy_31_results.json" },
+    { "id": "m7-exp-01-autonomous-problem-discovery", "status": "completed", "artifact": "evals/exp_m7_01_discovery_results.json" },
+    { "id": "m7-exp-02-reproduce-22-receipts", "status": "completed", "artifact": "evals/exp_m7_02_receipt_repro_results.json" },
+    { "id": "m8-exp-01-continuous-learning-transfer", "status": "completed", "artifact": "evals/exp_m8_01_learning_results.json" },
+    { "id": "m8-exp-02-unattended-cycle-demo", "status": "completed", "artifact": "evals/exp_m8_02_unattended_cycle_results.json" },
     {
-      "id": "m6-exp-01-selective-memory-counterfactual",
-      "status": "completed",
-      "artifact": "evals/exp_m6_adaptive_memory_v2_noleak_results.json"
-    },
-    {
-      "id": "m6-exp-02-probe-only-ablation-and-failures",
-      "status": "completed",
-      "artifact": "evals/exp_m6_02_probe_ablation_results.json"
-    },
-    {
-      "id": "m6-exp-03-single-vs-cross-model-disagreement",
-      "status": "completed",
-      "artifact": "evals/exp_m6_03_cross_model_results.json"
-    },
-    {
-      "id": "m6-exp-04-legacy-31-receipt-reverification",
-      "status": "completed",
-      "artifact": "evals/exp_m6_04_legacy_31_results.json"
-    },
-    {
-      "id": "m7-exp-01-autonomous-problem-discovery",
-      "status": "completed",
-      "artifact": "evals/exp_m7_01_discovery_results.json",
-      "note": "structured_scientific 5/6 (sci=1.00, 6 calls, 8.04s) matched unguided 5/6 (sci=0.00) and beat selective_cross_model on cost/latency (11 calls, 11.70s)"
-    },
-    {
-      "id": "m7-exp-02-reproduce-22-receipts",
-      "status": "completed",
-      "artifact": "evals/exp_m7_02_receipt_repro_results.json",
-      "note": "20/22 independently_reproduced_ok (16 unique unittest modules exit 0), 2/22 missing on branch, 0/22 failed"
-    },
-    {
-      "id": "m8-exp-01-continuous-learning-transfer",
+      "id": "m9-exp-01-content-matched-replication",
       "status": "queued",
+      "approved_for_autodev": false,
       "priority": 1,
-      "hypothesis": "Updating an agent solely from independently verified prior task feedback improves precision/recall on an unseen transfer set compared to an un-updated baseline, without increasing false positives."
+      "hypothesis": "With identical factual content (including counterexamples) available to unfiltered and verified arms, verified_contextual reduces negative transfer and prompt size without sacrificing holdout accuracy."
     }
   ]
 }

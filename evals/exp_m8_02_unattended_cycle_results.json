@@ -1,0 +1,55 @@
+{
+  "experiment": "m8-exp-02-unattended-cycle-demo",
+  "sandbox_isolated": true,
+  "live_db_touched": false,
+  "m7_sha256_ambiguity_resolved": "CONFIRMED_REAL_DEFECT",
+  "next_objective_selected": "demo-next-objective",
+  "trace": [
+    {
+      "step": "adapt_backlog",
+      "result": {
+        "dry_run": false,
+        "added_count": 2,
+        "added_ids": [
+          "demo-m7-sha256-nonascii-edge",
+          "demo-next-objective"
+        ],
+        "skipped": [],
+        "total_objectives": 2
+      }
+    },
+    {
+      "step": "select_objective",
+      "objective_id": "demo-m7-sha256-nonascii-edge"
+    },
+    {
+      "step": "execute_and_verify",
+      "receipt": {
+        "objective_id": "demo-m7-sha256-nonascii-edge",
+        "timestamp": 1798395722,
+        "test_input": "non_ascii_64_char_str",
+        "crashed": true,
+        "error_type": "TypeError",
+        "returned": null,
+        "verdict": "CONFIRMED_REAL_DEFECT",
+        "receipt_sha256": "070a6413cb7a03aba4b5e37ff0d9e18bf5c2ea9b6a701b8e8b53256f39375544"
+      }
+    },
+    {
+      "step": "update_candidate_knowledge",
+      "lesson": {
+        "source_objective_id": "demo-m7-sha256-nonascii-edge",
+        "evidence": "deterministic probe receipt sha256:070a6413cb7a03ab (TypeError)",
+        "applicability": "Python str inputs passed to hmac.compare_digest(hex_digest, untrusted_str)",
+        "counterexample": "ASCII hex strings or bytes inputs do not trigger TypeError",
+        "uncertainty": "Depends on Python hmac.compare_digest ASCII-only str contract",
+        "invalidation_condition": "validate hex charset or encode to bytes before compare_digest",
+        "promotion_status": "candidate_only_not_promoted"
+      }
+    },
+    {
+      "step": "select_next_objective",
+      "next_objective_id": "demo-next-objective"
+    }
+  ]
+}
