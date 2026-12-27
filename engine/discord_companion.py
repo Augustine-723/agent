@@ -1247,16 +1247,25 @@ class DiscordCompanion:
             return "clarify_control"
         if any(k in low for k in ("為什麼會這樣", "這個結果為什麼", "why did this happen", "explain this result")):
             return "explain"
-        if any(k in low for k in (
+        _new_research_intent = any(k in low for k in (
+            "寫一份", "產出", "生成", "建立", "幫我研究", "請研究", "分析一下", "調查",
+            "write a ", "create a ", "generate a ", "draft a ", "new research", "investigate ",
+        ))
+        _retrieve_report_intent = any(k in low for k in (
+            "給我", "傳給我", "把剛才", "取出", "調出", "下載", "send the", "send me",
+            "give me", "fetch the", "get the", "retrieve the", "full report", "完整報告", "完整檔案",
+        ))
+        _report_noun = any(k in low for k in (
             "完整報告", "完整檔案", "研究報告", "剛才的報告", "剛才的研究報告",
             "full report", "send the report", "latest report", "research report",
-        )):
+        ))
+        if _report_noun and _retrieve_report_intent and not _new_research_intent:
             return "full_report"
         if any(k in low for k in (
             "今天研究了什麼", "你今天研究了什麼", "目前在研究什麼", "你目前在研究什麼",
             "what did you research", "what are you researching",
         )):
-            return "explain"
+            return "autodev_status"
         return None
 
     def handle_message(self, *, user_id, channel_id, text, is_dm=False, request_id=None, approval_expectation=None, reply_to_message_id=None):

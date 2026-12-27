@@ -38,7 +38,9 @@ PROTECTED_PREFIXES = (
 )
 
 _NEGATE_INSPECT = re.compile(
-    r"(?:don't|do not|never|without)\s+(?:inspect|check|query|audit)|(?:不要|不用|無需|別)(?:檢查|查詢|查看)",
+    r"(?:don't|do not|never|without|no)\s+(?:inspect|check|query|audit|read|use\s+tools?|tools?)"
+    r"|\buse\s+no\s+tools?\b"
+    r"|(?:不要|不用|無需|別|禁止|不得|不可|不准)(?:檢查|查詢|查看|讀取|使用工具|用工具|工具)",
     re.I,
 )
 _NEGATE_MUTATE = re.compile(

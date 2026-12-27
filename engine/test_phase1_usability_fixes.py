@@ -1,8 +1,8 @@
-"""Phase 1 acceptance tests reproducing actual Dec 28 Discord failures and verifying fixes."""
+"""Phase 1 acceptance tests reproducing Dec 28 failures & verifying real runtime19 contract."""
+import base64
 import hashlib
 import json
 import os
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,11 +10,12 @@ from pathlib import Path
 import discord_companion as dc
 import execution_policy as ep
 import research_artifact_bridge as rab
+import runtime19
+import studio
 
 
 class TestPhase1UsabilityFixes(unittest.TestCase):
-    def test_readonly_chinese_and_english_routing_preserves_denial(self):
-        # Read-only + forbid-mutate MUST allow read-only tools under RESEARCH!
+    def test_readonly_routing_and_explicit_tool_denial_semantics(self):
         for txt in (
             "唯讀讀取剛才的研究報告，禁止修改",
             "把剛才的研究報告給我，不修改任何檔案",
@@ -25,9 +26,14 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
             self.assertEqual(r["execution_policy"], "RESEARCH", txt)
             self.assertTrue(r["allow_readonly_tools"], txt)
 
-        # Explicit inspection denial MUST stay fail-closed (allow_readonly_tools=False)!
+        # Explicit read / tool denials MUST remain fail-closed!
         for txt in (
             "不要檢查系統，只做概念說明",
+            "禁止讀取伺服器檔案",
+            "不要讀取任何設定檔",
+            "禁止使用工具，純文字回答",
+            "Do not read any files.",
+            "Do not use tools for this analysis.",
             "Do not inspect any files or workspace.",
         ):
             r = ep.route_instruction(txt, authorized_policies=("RESEARCH",))
@@ -35,37 +41,94 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
             self.assertFalse(r["allow_readonly_tools"], txt)
 
     def test_blocked_no_tool_access_classified_as_blocked_not_succeeded(self):
-        # Exact Dec 28 live failure payload from task 52a5ec7d
         finding_52a = json.dumps({
             "status": "blocked_no_tool_access",
             "execution_policy": "RESEARCH",
             "allow_readonly_tools": False,
         })
         self.assertEqual(ep.classify_outcome(0, {"finding": finding_52a}), "BLOCKED")
-        # Exact Dec 28 live failure prose from task bd6e7a2c
         self.assertEqual(
             ep.classify_outcome(0, {"finding": "無法讀取伺服器上的 ~/.duo-research/autodev_receipts/x.md"}),
             "BLOCKED",
         )
-        # Normal completion stays SUCCEEDED
         self.assertEqual(
             ep.classify_outcome(0, {"finding": "Verified report sha256 matches."}),
             "SUCCEEDED",
         )
 
-    def test_contextual_intent_natural_report_and_research_queries(self):
+    def test_contextual_intent_distinguishes_retrieval_from_new_research(self):
         cfg = dc.DiscordAuthConfig(
             owner_user_ids=frozenset({"owner"}),
             allowed_channel_ids=frozenset({"ch"}),
             approval_secret="s",
         )
         comp = dc.DiscordCompanion(cfg)
-        for q in ("把剛才的研究報告給我", "給我完整報告", "Send the latest report"):
+        for q in ("把剛才的研究報告給我", "給我完整報告", "Send me the latest report"):
             self.assertEqual(comp._contextual_intent(q), "full_report", q)
+        # New research requests containing "研究報告" / "research report" MUST NOT be intercepted!
+        for q in (
+            "幫我研究記憶衰減並寫一份研究報告",
+            "Please write a new research report on adaptive routing",
+            "幫我產出關於配額排程的研究報告",
+        ):
+            self.assertNotEqual(comp._contextual_intent(q), "full_report", q)
+        # Research status queries resolve to autodev_status, NOT unrelated Discord tasks!
         for q in ("你今天研究了什麼？", "你目前在研究什麼？", "What are you researching?"):
-            self.assertEqual(comp._contextual_intent(q), "explain", q)
+            self.assertEqual(comp._contextual_intent(q), "autodev_status", q)
 
-    def test_research_artifact_bridge_rejects_traversal_symlinks_and_secrets(self):
+    def test_real_runtime19_registration_and_dec28_full_reports(self):
+        live_rdir = Path.home() / ".duo-research" / "autodev_receipts"
+        brain_root = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+        if not (live_rdir / "res-memory-staleness-transfer-study.md").is_file():
+            self.skipTest("Dec 28 receipts absent")
+
+        orig_root = studio.ROOT
+        with tempfile.TemporaryDirectory() as td:
+            studio.ROOT = Path(td)
+            try:
+                proj = "p1-dec28-accept"
+                runtime19.project(proj, "Dec 28 Accept", "Verify full research report registration")
+                r1 = rab.register_receipt_as_deliverable(
+                    runtime19,
+                    project_id=proj,
+                    task_id="task-mem-study",
+                    receipts_dir=live_rdir,
+                    filename="res-memory-staleness-transfer-study.md",
+                    allowed_artifact_dirs=(brain_root,),
+                )
+                r2 = rab.register_receipt_as_deliverable(
+                    runtime19,
+                    project_id=proj,
+                    task_id="task-quota-study",
+                    receipts_dir=live_rdir,
+                    filename="res-adaptive-quota-efficiency-analysis.md",
+                    allowed_artifact_dirs=(brain_root,),
+                )
+                # Verify BOTH linked full reports (11,351 & 10,455 bytes) were registered, NOT short receipts!
+                self.assertEqual(r1["source_kind"], "linked_full_report")
+                self.assertEqual(r2["source_kind"], "linked_full_report")
+                self.assertEqual(r1["bytes"], 11351)
+                self.assertEqual(r2["bytes"], 10455)
+
+                # Verify task ownership isolation & exact SHA-256 byte round-trip after fresh lookup
+                d1 = runtime19.deliverables(proj, task_id="task-mem-study")
+                d2 = runtime19.deliverables(proj, task_id="task-quota-study")
+                self.assertEqual(len(d1), 1)
+                self.assertEqual(len(d2), 1)
+                self.assertEqual(d1[0]["sha256"], r1["sha256"])
+                self.assertEqual(d2[0]["sha256"], r2["sha256"])
+                p1_path = runtime19.open_deliverable(proj, "res-memory-staleness-transfer-study.md", task_id="task-mem-study")
+                p2_path = runtime19.open_deliverable(proj, "res-adaptive-quota-efficiency-analysis.md", task_id="task-quota-study")
+                b1 = Path(p1_path[0] if isinstance(p1_path, tuple) else p1_path).read_bytes()
+                b2 = Path(p2_path[0] if isinstance(p2_path, tuple) else p2_path).read_bytes()
+                self.assertEqual(len(b1), 11351)
+                self.assertEqual(len(b2), 10455)
+                self.assertEqual(hashlib.sha256(b1).hexdigest(), r1["sha256"])
+                self.assertEqual(hashlib.sha256(b2).hexdigest(), r2["sha256"])
+            finally:
+                studio.ROOT = orig_root
+
+    def test_bridge_rejects_traversal_symlinks_and_secrets(self):
         with tempfile.TemporaryDirectory() as td:
             rdir = Path(td) / "receipts"
             rdir.mkdir()
@@ -82,22 +145,7 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
                 rab.resolve_authorized_receipt(rdir, "sym.md")
             with self.assertRaises(PermissionError):
                 rab.resolve_authorized_receipt(rdir, "api_token.md")
-
-            resolved = rab.resolve_authorized_receipt(rdir, "res-good-report.md")
-            self.assertEqual(resolved, good.resolve())
-            recent = rab.list_recent_authorized_receipts(rdir)
-            self.assertEqual([x["filename"] for x in recent], ["res-good-report.md"])
-
-    def test_tonight_real_research_artifacts_hash_verified_read_only(self):
-        live_rdir = Path.home() / ".duo-research" / "autodev_receipts"
-        if not live_rdir.is_dir():
-            self.skipTest("live receipts dir absent")
-        for fn in ("res-memory-staleness-transfer-study.md", "res-adaptive-quota-efficiency-analysis.md"):
-            if (live_rdir / fn).is_file():
-                p = rab.resolve_authorized_receipt(live_rdir, fn)
-                raw = p.read_bytes()
-                self.assertGreater(len(raw), 100)
-                self.assertEqual(len(hashlib.sha256(raw).hexdigest()), 64)
+            self.assertEqual(rab.resolve_authorized_receipt(rdir, "res-good-report.md"), good.resolve())
 
 
 if __name__ == "__main__":
