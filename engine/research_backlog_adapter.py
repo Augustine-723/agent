@@ -109,8 +109,7 @@ def adapt_research_backlog(
     with open(src_path, "r", encoding="utf-8") as f:
         src = json.load(f)
 
-    ctl_lock = shared_ctl_lock_path(dst_path, worker_lock_path=worker_lock_path)
-    with _exclusive_lock(ctl_lock):
+    def _merge_under_lock_free() -> tuple[list[dict], list[dict], list[dict]]:
         _reject_symlink(dst_path)
         if dst_path.is_file():
             with open(dst_path, "r", encoding="utf-8") as f:
@@ -131,8 +130,8 @@ def adapt_research_backlog(
                 continue
             oid = str(item.get("id") or "").strip()
             oid_norm = oid.lower()
-            if not oid:
-                skipped.append({"id": None, "reason": "missing_id"})
+            if not oid or ".." in oid or "/" in oid or "\\" in oid:
+                skipped.append({"id": oid or None, "reason": "invalid_id"})
                 continue
             if item.get("status") != "queued":
                 skipped.append({"id": oid, "reason": f"status={item.get('status')}"})
@@ -165,6 +164,15 @@ def adapt_research_backlog(
 
         if not dry_run and added:
             _atomic_write_json(dst_path, dst)
+        return existing_objs, added, skipped
+
+    ctl_lock = shared_ctl_lock_path(dst_path, worker_lock_path=worker_lock_path)
+    if dry_run:
+        # Dry-run MUST make ZERO filesystem changes, including lock-file creation!
+        existing_objs, added, skipped = _merge_under_lock_free()
+    else:
+        with _exclusive_lock(ctl_lock):
+            existing_objs, added, skipped = _merge_under_lock_free()
 
     return {
         "dry_run": dry_run,

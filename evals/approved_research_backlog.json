@@ -1,5 +1,5 @@
 {
-  "backlog_id": "duo-approved-research-backlog-reconciled",
+  "backlog_id": "duo-approved-research-backlog-v2",
   "owner_constraints": {
     "production_rc3_frozen": "e31024dde122d7caeafc3c75cb1c2b1853e9fca1",
     "live_autodev_frozen": "0802095c396ee4a92860b17c86eafc3c2c6211ed",
@@ -8,22 +8,34 @@
   },
   "items": [
     {
-      "id": "rec-verify-ctl-lock-contract",
+      "id": "res-verify-ctl-lock-contract",
       "status": "queued",
       "priority": 1,
       "approved_for_autodev": true,
       "agent": "agy",
       "timeout_s": 90,
+      "notify_on_complete": true,
       "hypothesis": "Inspect engine/research_backlog_adapter.py and engine/autonomous_dev_loop.py read-only and verify both use _ctl_lock_path -> autodev_ctl.lock without acquiring the worker lock during import. Cite exact lines."
     },
     {
-      "id": "rec-verify-repo-pin-and-notify",
+      "id": "res-verify-memory-provenance-gate",
       "status": "queued",
       "priority": 2,
       "approved_for_autodev": true,
       "agent": "agy",
       "timeout_s": 90,
-      "hypothesis": "Inspect engine/autonomous_dev_loop.py read-only and verify DUO_AUTODEV_REPO_SHA pinning and isolated/dry-run notification suppression. Cite exact lines."
+      "notify_on_complete": true,
+      "hypothesis": "Inspect engine/autonomous_dev_loop.py read-only and verify reward=1.0 is awarded ONLY when exec_trace.get('objective_verified') is True, not for bare COMPLETED prose receipts. Cite exact lines."
+    },
+    {
+      "id": "res-verify-problem-discovery-safety",
+      "status": "queued",
+      "priority": 3,
+      "approved_for_autodev": true,
+      "agent": "agy",
+      "timeout_s": 90,
+      "notify_on_complete": true,
+      "hypothesis": "Inspect engine/autonomous_dev_loop.py read-only and verify _safe_receipt_path and _validated_notify_sink reject traversal and symlink escapes before writes. Cite exact lines."
     }
   ]
 }

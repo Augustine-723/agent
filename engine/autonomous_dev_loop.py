@@ -44,32 +44,85 @@ def _dry_run_mode():
     return os.environ.get("DUO_AUTODEV_DRY_RUN") == "1"
 
 
+_OBJ_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _safe_objective_id(obj_id) -> tuple[bool, str]:
+    oid = str(obj_id or "").strip()
+    if not oid or ".." in oid or not _OBJ_ID_RE.fullmatch(oid):
+        return False, "invalid_objective_id"
+    return True, oid
+
+
+def _safe_receipt_path(receipts_dir: Path, obj_id: str) -> tuple[Path | None, str | None]:
+    ok, oid = _safe_objective_id(obj_id)
+    if not ok:
+        return None, oid
+    base = receipts_dir.resolve()
+    candidate = base / f"{oid}.md"
+    if candidate.is_symlink():
+        return None, "receipt_symlink_rejected"
+    resolved = candidate.resolve()
+    if resolved == base or base not in resolved.parents:
+        return None, "receipt_path_escape"
+    return candidate, None
+
+
+def _check_repo_pin(repo_root, *, required: bool):
+    """Verify DUO_AUTODEV_REPO_SHA pin. Mandatory in isolated mode; enforced in live mode when set."""
+    pin = os.environ.get("DUO_AUTODEV_REPO_SHA", "").strip()
+    if not pin:
+        return "isolated_repo_pin_required" if required else None
+    if not re.fullmatch(r"[0-9a-f]{40}", pin):
+        return "repo_pin_invalid_format"
+    root = Path(repo_root).resolve()
+    try:
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, text=True, timeout=5).strip()
+        if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
+            return "isolated_repo_not_root" if required else "live_repo_not_root"
+        if git("rev-parse", "HEAD") != pin:
+            return "isolated_repo_pin_mismatch" if required else "live_repo_pin_mismatch"
+        if git("status", "--porcelain"):
+            return "isolated_repo_dirty" if required else "live_repo_dirty"
+    except (OSError, subprocess.SubprocessError):
+        return "isolated_repo_unavailable" if required else "live_repo_unavailable"
+    return None
+
+
+def _validated_notify_sink(state_dir: Path | None = None) -> tuple[Path | None, str | None]:
+    """Bind DUO_NOTIFY_SINK_FILE strictly inside the authorized state directory (reject symlinks/escapes)."""
+    raw = os.environ.get("DUO_NOTIFY_SINK_FILE", "").strip()
+    if not raw:
+        return None, None
+    state_root = Path(state_dir if state_dir is not None else DEFAULT_STATE_DIR).resolve()
+    cand = Path(raw)
+    if cand.is_symlink():
+        return None, "notify_sink_symlink_rejected"
+    resolved = cand.resolve()
+    if resolved == state_root or state_root not in resolved.parents:
+        return None, "notify_sink_outside_state_dir"
+    return resolved, None
+
+
 def _isolated_preflight(repo_root, paths):
     """Check scheduler-owned paths before any mutation; not an OS sandbox."""
-    root = Path(repo_root).resolve()
     state_root = DEFAULT_STATE_DIR.resolve()
     live = _PRODUCTION_STATE_DIR.resolve()
     if state_root == live or live in state_root.parents or state_root in live.parents:
         return "isolated_state_overlaps_production"
     for path in paths:
-        resolved = Path(path).resolve()
+        p = Path(path)
+        resolved = p.resolve()
         if resolved == state_root or state_root not in resolved.parents:
             return "isolated_path_outside_state_dir"
-    pin = os.environ.get("DUO_AUTODEV_REPO_SHA", "")
-    if not re.fullmatch(r"[0-9a-f]{40}", pin):
-        return "isolated_repo_pin_required"
-    try:
-        def git(*args):
-            return subprocess.check_output(["git", *args], cwd=root, text=True, timeout=5).strip()
-        if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
-            return "isolated_repo_not_root"
-        if git("rev-parse", "HEAD") != pin:
-            return "isolated_repo_pin_mismatch"
-        if git("status", "--porcelain"):
-            return "isolated_repo_dirty"
-    except (OSError, subprocess.SubprocessError):
-        return "isolated_repo_unavailable"
-    return None
+        if p.is_symlink():
+            return "isolated_symlink_rejected"
+    sink, sink_err = _validated_notify_sink(state_root)
+    if sink_err:
+        return sink_err
+    return _check_repo_pin(repo_root, required=True)
 
 DEFAULT_STATE_DIR = Path(os.environ.get("DUO_AUTODEV_STATE_DIR", str(Path.home() / ".duo-research")))
 DEFAULT_CLI_LEASES = Path.home() / ".duo-research" / "cli-leases"
@@ -161,13 +214,15 @@ def _fetch_origin(repo_root: Path):
 
 
 def _notify_discord(level, event_key, summary, *, repo_root=None):
-    sink = os.environ.get("DUO_NOTIFY_SINK_FILE", "").strip()
-    if sink and not _dry_run_mode():
-        Path(sink).parent.mkdir(parents=True, exist_ok=True)
+    sink_path, sink_err = _validated_notify_sink()
+    if sink_err:
+        return {"ok": False, "suppressed": sink_err}
+    if sink_path is not None and not _dry_run_mode():
+        sink_path.parent.mkdir(parents=True, exist_ok=True)
         rec = {"ts": round(time.time(), 2), "level": level, "event_key": event_key, "summary": str(summary)[:500], "isolated_sink": True}
-        with open(sink, "a", encoding="utf-8") as sf:
+        with open(sink_path, "a", encoding="utf-8") as sf:
             sf.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        return {"ok": True, "suppressed": "isolated_sink", "sink_file": sink}
+        return {"ok": True, "suppressed": "isolated_sink", "sink_file": str(sink_path)}
     if _dry_run_mode() or _isolated_mode():
         return {"ok": False, "suppressed": "isolated_or_dry_run"}
     repo_root = Path(repo_root) if repo_root is not None else DEFAULT_ROOT
@@ -738,9 +793,19 @@ def tick(
             return {"status": "blocked_isolation", "reason": why, "llm_invoked": False}
         # Git fetch would mutate the common Git directory of a linked worktree.
         check_git = False
-        notify_fn = lambda *a: {"ok": False, "suppressed": "isolated"}
-    elif notify_fn is _notify_discord:
-        notify_fn = lambda *a: _notify_discord(*a, repo_root=repo_root)
+        sink_ok, sink_err = _validated_notify_sink(DEFAULT_STATE_DIR)
+        if sink_err:
+            return {"status": "blocked_isolation", "reason": sink_err, "llm_invoked": False}
+        if sink_ok is not None:
+            notify_fn = lambda *a: _notify_discord(*a, repo_root=repo_root)
+        else:
+            notify_fn = lambda *a: {"ok": False, "suppressed": "isolated"}
+    else:
+        live_pin_err = _check_repo_pin(repo_root, required=False)
+        if live_pin_err:
+            return {"status": "blocked_repo_pin", "reason": live_pin_err, "llm_invoked": False}
+        if notify_fn is _notify_discord:
+            notify_fn = lambda *a: _notify_discord(*a, repo_root=repo_root)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "a+") as lf:
@@ -748,6 +813,20 @@ def tick(
             fcntl.flock(lf.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return {"status": "skipped_locked", "llm_invoked": False}
+
+        # Optional lifecycle replenishment from approved research backlog via shared autodev_ctl.lock.
+        rbl_env = os.environ.get("DUO_AUTODEV_RESEARCH_BACKLOG", "").strip()
+        if rbl_env and Path(rbl_env).is_file():
+            try:
+                import research_backlog_adapter as _rba
+                _rba.adapt_research_backlog(
+                    rbl_env,
+                    backlog_path,
+                    worker_lock_path=lock_path,
+                    max_new=int(os.environ.get("DUO_AUTODEV_RESEARCH_MAX_NEW", "2")),
+                )
+            except Exception:
+                pass
 
         with _ctl_lock(lock_path, fcntl.LOCK_SH):
             state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
@@ -993,6 +1072,10 @@ def tick(
 
         session_id = f"autodev-{uuid.uuid4().hex[:12]}"
         started_at = time.time()
+        out_md, rp_err = _safe_receipt_path(receipts_dir, obj_id)
+        if rp_err:
+            sc.release_objective(obj_id, owner="autodev-worker", status="RELEASED", db_path=memory_db_path)
+            return {"status": "blocked_invalid_receipt_path", "reason": rp_err, "objective_id": obj_id, "llm_invoked": False}
         head_before = _git_head(repo_root)
         ctl_lock = _ctl_lock_path(lock_path)
         try:
@@ -1009,7 +1092,10 @@ def tick(
             sc.release_objective(obj_id, owner="autodev-worker", status="RELEASED", db_path=memory_db_path)
         finished_at = time.time()
 
-        out_md = receipts_dir / f"{obj_id}.md"
+        # Objective completion guard: never treat bare prose receipts as objectively verified.
+        if obj.get("requires_objective_verification") and outcome in ("COMPLETED", "COMPLETED_PEER_AGREED") and not exec_trace.get("objective_verified"):
+            outcome = "COMPLETED_UNREVIEWED"
+
         if outcome in ("COMPLETED", "COMPLETED_PEER_AGREED", "COMPLETED_UNREVIEWED", "DISPUTED"):
             rev_section = ""
             if exec_trace.get("peer_review"):
