@@ -1,0 +1,43 @@
+{
+  "backlog_id": "duo-phase2-external-research-v1",
+  "owner_constraints": {
+    "production_rc3_frozen": "437bdb4b582529a595b70a53772973bb856612f7",
+    "live_autodev_pinned": "86a33c1623815d622198c84a6ea95233c9e326cb",
+    "execute_downloaded_code": false,
+    "artifact_storage": "task-scoped ~/.duo-research/autodev_receipts/<objective_id>.md",
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "items": [
+    {
+      "id": "p2-ext-arxiv-agent-memory-staleness",
+      "status": "queued",
+      "priority": 10,
+      "approved_for_autodev": true,
+      "agent": "agy",
+      "timeout_s": 120,
+      "notify_on_complete": true,
+      "hypothesis": "Design a minimal H2-1 experiment protocol comparing soft staleness warnings vs hard-drop filtering under imperfect staleness resolvers (inspired by 2026 STALE / CURATOR literature), outputting exact evidence, limitations, falsifiable predictions, and acceptance criteria directly in this response (no downloaded code, no file edits)."
+    },
+    {
+      "id": "p2-ext-shared-evidence-peer-review",
+      "status": "queued",
+      "priority": 20,
+      "approved_for_autodev": true,
+      "agent": "agy",
+      "timeout_s": 120,
+      "notify_on_complete": true,
+      "hypothesis": "Design a minimal H2-2 experiment protocol comparing same-evidence cross-model review vs diverse-evidence review (deterministic AST/test output given to second reviewer) to test whether shared-evidence failure explains DuoAI m6-exp-03 (5/6 vs 5/6). Output complete Markdown report directly in this response (read-only, no file edits)."
+    },
+    {
+      "id": "p2-ext-autonomous-discovery-rubric",
+      "status": "queued",
+      "priority": 30,
+      "approved_for_autodev": true,
+      "agent": "agy",
+      "timeout_s": 120,
+      "notify_on_complete": true,
+      "hypothesis": "Synthesize a minimal dual-gate evaluation rubric separating Discovery Gate (meaningful verified finding) from Learning Gate (held-out transfer) aligned with Open-SSI/autonomous-science-bench and DuoAI RI-001/RI-002 constraints. Output complete Markdown report directly in this response (read-only, no file edits)."
+    }
+  ]
+}
