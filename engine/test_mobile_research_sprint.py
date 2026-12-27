@@ -465,7 +465,7 @@ print(msg, flush=True)
         seen_prompts = self.tmp / "seen_ro.jsonl"
         fake_agy = bin_dir / "agy"
         # Read-only stub: NEVER writes to DUO_CHECKPOINT_DIR or DUO_CHECKPOINT_FILE!
-        # Emits structured stream-json stage event to stdout, then sleeps until timeout.
+        # Emits TWO sequential structured stream-json stage events to stdout, then sleeps until timeout.
         fake_agy.write_text(
             f"""#!/usr/bin/env python3
 import json, sys, time
@@ -474,8 +474,10 @@ with open({str(seen_prompts)!r}, "a", encoding="utf-8") as f:
     f.write(json.dumps({{"prompt": prompt}}) + "\\n")
 if "[Verified Checkpoint Resume]" not in prompt:
     print(json.dumps({{"event": "stage", "text": "RO Stage 1: identified autodev replan length gap"}}), flush=True)
+    time.sleep(0.5)
+    print(json.dumps({{"event": "stage", "text": "RO Stage 2: drafted immutable checkpoint fix"}}), flush=True)
     time.sleep(15)
-out = {{"event": "result", "result": {{"status": "SUCCESS", "conversation_id": "ro-s2", "structured_output": {{"finding": "RO Stage 2 completed from parent-captured checkpoint.", "next_step": "done"}}}}}}
+out = {{"event": "result", "result": {{"status": "SUCCESS", "conversation_id": "ro-s2", "structured_output": {{"finding": "RO Stage 3 completed from parent-captured checkpoint.", "next_step": "done"}}}}}}
 print(json.dumps(out), flush=True)
 """,
             encoding="utf-8",
@@ -484,9 +486,9 @@ print(json.dumps(out), flush=True)
 
         dispatch17._take({"agy": True, "codex": False}, project_filter="system-inspection")
         with store.transaction() as db:
-            db.execute("UPDATE dispatch17 SET state='RUNNING', timeout=2 WHERE task_id=?", (tid,))
+            db.execute("UPDATE dispatch17 SET state='RUNNING', timeout=3 WHERE task_id=?", (tid,))
             r1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
-        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}):
+        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}", "DUO_ENABLE_STREAM_CHECKPOINT": "1"}):
             res1, sess1, reason1, code1 = dispatch17._execute_cli(r1, response_schema=dispatch17.SCHEMA)
         self.assertIsNone(res1)
         self.assertEqual(reason1, "CLI timed out")
@@ -499,22 +501,26 @@ print(json.dumps(out), flush=True)
         self.assertIsNotNone(cp)
         self.assertEqual(cp["generation"], 1)
         self.assertIn("RO Stage 1: identified autodev replan length gap", cp["completed_findings"])
-        self.assertEqual(cp["intermediate_artifacts"][0]["name"], "stream_stages.txt")
+        self.assertIn("RO Stage 2: drafted immutable checkpoint fix", cp["completed_findings"])
+        # BOTH immutable content-addressed stage artifacts must remain valid with matching SHA-256!
+        self.assertEqual(len(cp["intermediate_artifacts"]), 2)
+        self.assertTrue(all(a["name"].startswith("stream_stage_") for a in cp["intermediate_artifacts"]))
 
-        # Attempt 2 consumes the parent-captured verified checkpoint without repeating Stage 1!
+        # Attempt 2 consumes the parent-captured verified checkpoint without repeating Stages 1-2!
         with store.transaction() as db:
             db.execute("UPDATE dispatch17 SET retry_at=0, timeout=10 WHERE task_id=?", (tid,))
         dispatch17._take({"agy": True, "codex": False}, project_filter="system-inspection")
         with store.transaction() as db:
             db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE task_id=?", (tid,))
             r2 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
-        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}):
+        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}", "DUO_ENABLE_STREAM_CHECKPOINT": "1"}):
             res2, sess2, reason2, code2 = dispatch17._execute_cli(r2, response_schema=dispatch17.SCHEMA)
         self.assertIsNotNone(res2, f"Expected resumed completion, got reason={reason2}")
-        self.assertIn("RO Stage 2 completed", res2["finding"])
+        self.assertIn("RO Stage 3 completed", res2["finding"])
         prompts = [json.loads(line)["prompt"] for line in seen_prompts.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(prompts), 2)
         self.assertIn("RO Stage 1: identified autodev replan length gap", prompts[1])
+        self.assertIn("RO Stage 2: drafted immutable checkpoint fix", prompts[1])
 
 
 if __name__ == "__main__":

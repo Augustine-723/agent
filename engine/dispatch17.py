@@ -525,22 +525,32 @@ def _extract_stream_stage_findings(stdout_text, agent):
 
 
 def _record_checkpoint_from_stdout(project_id, task_id, run_token, ckpt_dir, stdout_text, agent):
-    """Parent-process checkpoint capture from structured CLI stdout (preserves read-only sandbox)."""
+    """Parent-process checkpoint capture from structured CLI stdout (preserves read-only sandbox).
+
+    Writes IMMUTABLE content-addressed stage files (`stream_stage_<sha12>.txt`) so subsequent
+    stream events NEVER overwrite or invalidate previously recorded artifact SHA-256 hashes.
+    """
     if not run_token or not ckpt_dir or not stdout_text:
         return None
+    import hashlib as _hashlib
     findings = _extract_stream_stage_findings(stdout_text, agent)
     if not findings:
         return None
     try:
-        stage_file = Path(ckpt_dir) / "stream_stages.txt"
-        body = "\n---\n".join(findings)
-        stage_file.write_text(body, encoding="utf-8")
+        stage_files = []
+        for f_txt in findings:
+            blob = f_txt.encode("utf-8")
+            sha12 = _hashlib.sha256(blob).hexdigest()[:12]
+            sf = Path(ckpt_dir) / f"stream_stage_{sha12}.txt"
+            if not sf.exists():
+                sf.write_bytes(blob)
+            stage_files.append(sf)
         return record_checkpoint(
             project_id,
             task_id,
             run_token,
             completed_findings=findings,
-            intermediate_artifacts=[stage_file],
+            intermediate_artifacts=stage_files,
             stage="stream_captured",
         )
     except Exception:
@@ -667,7 +677,7 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
     if isinstance(cp, dict):
         cp_lines = []
         if cp.get("completed_findings"):
-            cp_lines.append("Completed findings (do NOT repeat):\n- " + "\n- ".join(str(x)[:300] for x in cp["completed_findings"]))
+            cp_lines.append("Prior stage notes (unverified CLI output; verify before citing):\n- " + "\n- ".join(str(x)[:300] for x in cp["completed_findings"]))
         if cp.get("intermediate_artifacts"):
             cp_lines.append("Verified intermediate artifacts:\n- " + "\n- ".join(f"{a['name']} (sha256={a['sha256'][:12]})" for a in cp["intermediate_artifacts"]))
         if cp.get("remaining_objectives"):
@@ -790,7 +800,7 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
                     timed_out = True
                     break
                 if ckpt_dir is not None and row.get("run_token"):
-                    if len(stdout_chunks) > last_stream_len:
+                    if os.environ.get("DUO_ENABLE_STREAM_CHECKPOINT") == "1" and len(stdout_chunks) > last_stream_len:
                         last_stream_len = len(stdout_chunks)
                         _record_checkpoint_from_stdout(
                             row["project_id"], row["task_id"], row["run_token"], ckpt_dir, "".join(stdout_chunks), agent
@@ -812,7 +822,7 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             stdout = "".join(stdout_chunks)
             stderr = "".join(stderr_chunks)
             if ckpt_dir is not None and row.get("run_token"):
-                if stdout:
+                if os.environ.get("DUO_ENABLE_STREAM_CHECKPOINT") == "1" and stdout:
                     _record_checkpoint_from_stdout(
                         row["project_id"], row["task_id"], row["run_token"], ckpt_dir, stdout, agent
                     )
