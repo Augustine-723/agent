@@ -494,6 +494,59 @@ def _flush_cli_checkpoint_file(project_id, task_id, run_token, ckpt_dir):
         return None
 
 
+def _extract_stream_stage_findings(stdout_text, agent):
+    """Extract concise verified stage findings from CLI JSON-lines stdout (read-only child safe)."""
+    found = []
+    for line in (stdout_text or "").splitlines():
+        s = line.strip()
+        if not s or not s.startswith("{"):
+            continue
+        try:
+            item = json.loads(s)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        text = None
+        if agent == "codex" and item.get("type") == "item.completed":
+            msg = item.get("item") or {}
+            if isinstance(msg, dict) and msg.get("type") == "agent_message":
+                text = msg.get("text")
+        elif item.get("event") in ("stage", "step_completed", "assistant", "message"):
+            text = item.get("text") or item.get("content") or (item.get("message") if isinstance(item.get("message"), str) else None)
+            if text is None and isinstance(item.get("data"), dict):
+                text = item["data"].get("text") or item["data"].get("finding")
+        if isinstance(text, str) and text.strip():
+            # Never duplicate identical entries or store unbounded blobs
+            cleaned = text.strip()[:400]
+            if cleaned not in found:
+                found.append(cleaned)
+    return found
+
+
+def _record_checkpoint_from_stdout(project_id, task_id, run_token, ckpt_dir, stdout_text, agent):
+    """Parent-process checkpoint capture from structured CLI stdout (preserves read-only sandbox)."""
+    if not run_token or not ckpt_dir or not stdout_text:
+        return None
+    findings = _extract_stream_stage_findings(stdout_text, agent)
+    if not findings:
+        return None
+    try:
+        stage_file = Path(ckpt_dir) / "stream_stages.txt"
+        body = "\n---\n".join(findings)
+        stage_file.write_text(body, encoding="utf-8")
+        return record_checkpoint(
+            project_id,
+            task_id,
+            run_token,
+            completed_findings=findings,
+            intermediate_artifacts=[stage_file],
+            stage="stream_captured",
+        )
+    except Exception:
+        return None
+
+
 def record_checkpoint(
     project_id,
     task_id,
@@ -690,33 +743,82 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
                     pass
             cancellable = row.get("task_id") and (context.get("runtime19") or {}).get("cli_restricted191")
             deadline = time.monotonic() + timeout + 6
-            while True:
+            stdout_chunks = []
+            stderr_chunks = []
+            import threading as _threading
+
+            def _drain(stream, bucket):
                 try:
-                    remaining = max(0.01, deadline - time.monotonic())
-                    stdout, stderr = proc.communicate(input_text, timeout=min(remaining, 0.5) if cancellable else remaining)
-                    break
-                except subprocess.TimeoutExpired:
-                    input_text = None
-                    cancelled = False
-                    if cancellable:
-                        with store.transaction(write=False) as db:
-                            state = db.execute("SELECT reason FROM dispatch17 WHERE task_id=? AND run_token=?",
-                                               (row["task_id"], row["run_token"])).fetchone()
-                        cancelled = bool(state and state["reason"] == "execution cancellation requested")
-                    if not cancelled and time.monotonic() < deadline:
-                        if ckpt_dir is not None and row.get("run_token"):
-                            _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
-                        continue
+                    for line in iter(stream.readline, ""):
+                        bucket.append(line)
+                except Exception:
+                    pass
+                finally:
                     try:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    except ProcessLookupError:
+                        stream.close()
+                    except Exception:
                         pass
-                    proc.communicate()
-                    if ckpt_dir is not None and row.get("run_token"):
-                        _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
-                    return None, None, "execution cancelled" if cancelled else "CLI timed out", None
+
+            if input_text is not None and proc.stdin is not None:
+                try:
+                    proc.stdin.write(input_text)
+                    proc.stdin.flush()
+                except Exception:
+                    pass
+            if proc.stdin is not None:
+                try:
+                    proc.stdin.close()
+                except Exception:
+                    pass
+            t_out = _threading.Thread(target=_drain, args=(proc.stdout, stdout_chunks), daemon=True)
+            t_err = _threading.Thread(target=_drain, args=(proc.stderr, stderr_chunks), daemon=True)
+            t_out.start()
+            t_err.start()
+
+            timed_out = False
+            cancelled = False
+            last_stream_len = 0
+            while proc.poll() is None:
+                if cancellable:
+                    with store.transaction(write=False) as db:
+                        state = db.execute("SELECT reason FROM dispatch17 WHERE task_id=? AND run_token=?",
+                                           (row["task_id"], row["run_token"])).fetchone()
+                    if state and state["reason"] == "execution cancellation requested":
+                        cancelled = True
+                        break
+                if time.monotonic() >= deadline:
+                    timed_out = True
+                    break
+                if ckpt_dir is not None and row.get("run_token"):
+                    if len(stdout_chunks) > last_stream_len:
+                        last_stream_len = len(stdout_chunks)
+                        _record_checkpoint_from_stdout(
+                            row["project_id"], row["task_id"], row["run_token"], ckpt_dir, "".join(stdout_chunks), agent
+                        )
+                    _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
+                time.sleep(0.25)
+
+            if cancelled or timed_out:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    proc.wait(timeout=3)
+                except Exception:
+                    pass
+            t_out.join(timeout=2)
+            t_err.join(timeout=2)
+            stdout = "".join(stdout_chunks)
+            stderr = "".join(stderr_chunks)
             if ckpt_dir is not None and row.get("run_token"):
+                if stdout:
+                    _record_checkpoint_from_stdout(
+                        row["project_id"], row["task_id"], row["run_token"], ckpt_dir, stdout, agent
+                    )
                 _flush_cli_checkpoint_file(row["project_id"], row["task_id"], row["run_token"], ckpt_dir)
+            if cancelled or timed_out:
+                return None, None, "execution cancelled" if cancelled else "CLI timed out", None
             return parse_result(agent, stdout, stderr, proc.returncode, response_schema=response_schema)
 
 

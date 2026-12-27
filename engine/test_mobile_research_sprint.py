@@ -450,6 +450,72 @@ print(msg, flush=True)
         self.assertIn("Step 1 completed before timeout", prompts[1])
         self.assertIn(expected_sha[:12], prompts[1])
 
+    def test_parent_process_captures_stream_json_checkpoints_from_readonly_cli(self):
+        import os
+        import stat
+        prompt = (
+            "幫我研究如何提升 DuoAI 的自主問題發現。\n\n"
+            "檢查現有架構及過往實驗證據，找出最有價值的三項改善方向，提出可證偽假說與驗收方法。"
+        )
+        tid = runtime19.submit(
+            None, prompt, request_id="readonly-stream-ckpt", system_inspection=True, allow_readonly_tools=True
+        )
+        bin_dir = self.tmp / "fakebin_ro"
+        bin_dir.mkdir()
+        seen_prompts = self.tmp / "seen_ro.jsonl"
+        fake_agy = bin_dir / "agy"
+        # Read-only stub: NEVER writes to DUO_CHECKPOINT_DIR or DUO_CHECKPOINT_FILE!
+        # Emits structured stream-json stage event to stdout, then sleeps until timeout.
+        fake_agy.write_text(
+            f"""#!/usr/bin/env python3
+import json, sys, time
+prompt = sys.argv[-1]
+with open({str(seen_prompts)!r}, "a", encoding="utf-8") as f:
+    f.write(json.dumps({{"prompt": prompt}}) + "\\n")
+if "[Verified Checkpoint Resume]" not in prompt:
+    print(json.dumps({{"event": "stage", "text": "RO Stage 1: identified autodev replan length gap"}}), flush=True)
+    time.sleep(15)
+out = {{"event": "result", "result": {{"status": "SUCCESS", "conversation_id": "ro-s2", "structured_output": {{"finding": "RO Stage 2 completed from parent-captured checkpoint.", "next_step": "done"}}}}}}
+print(json.dumps(out), flush=True)
+""",
+            encoding="utf-8",
+        )
+        fake_agy.chmod(fake_agy.stat().st_mode | stat.S_IEXEC)
+
+        dispatch17._take({"agy": True, "codex": False}, project_filter="system-inspection")
+        with store.transaction() as db:
+            db.execute("UPDATE dispatch17 SET state='RUNNING', timeout=2 WHERE task_id=?", (tid,))
+            r1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}):
+            res1, sess1, reason1, code1 = dispatch17._execute_cli(r1, response_schema=dispatch17.SCHEMA)
+        self.assertIsNone(res1)
+        self.assertEqual(reason1, "CLI timed out")
+
+        fin1 = dispatch17._finish(r1, res1, sess1, reason1, code1)
+        self.assertEqual(fin1["state"], "QUEUED")
+        with store.transaction(write=False) as db:
+            after1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+        cp = dispatch17.load_verified_checkpoint(after1)
+        self.assertIsNotNone(cp)
+        self.assertEqual(cp["generation"], 1)
+        self.assertIn("RO Stage 1: identified autodev replan length gap", cp["completed_findings"])
+        self.assertEqual(cp["intermediate_artifacts"][0]["name"], "stream_stages.txt")
+
+        # Attempt 2 consumes the parent-captured verified checkpoint without repeating Stage 1!
+        with store.transaction() as db:
+            db.execute("UPDATE dispatch17 SET retry_at=0, timeout=10 WHERE task_id=?", (tid,))
+        dispatch17._take({"agy": True, "codex": False}, project_filter="system-inspection")
+        with store.transaction() as db:
+            db.execute("UPDATE dispatch17 SET state='RUNNING' WHERE task_id=?", (tid,))
+            r2 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+        with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}):
+            res2, sess2, reason2, code2 = dispatch17._execute_cli(r2, response_schema=dispatch17.SCHEMA)
+        self.assertIsNotNone(res2, f"Expected resumed completion, got reason={reason2}")
+        self.assertIn("RO Stage 2 completed", res2["finding"])
+        prompts = [json.loads(line)["prompt"] for line in seen_prompts.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("RO Stage 1: identified autodev replan length gap", prompts[1])
+
 
 if __name__ == "__main__":
     unittest.main()
