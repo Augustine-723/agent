@@ -199,6 +199,165 @@ class TestMobileResearchSprint(unittest.TestCase):
         self.assertTrue(res_stale["quota_stale"])
         self.assertIn("已過期", res_stale["reply"])
 
+    def test_mid_execution_checkpoint_fencing_tamper_rejection_and_resume_consumption(self):
+        prompt = (
+            "幫我研究如何提升 DuoAI 的自主問題發現、適應性多代理協作、長期記憶與持續學習能力。\n\n"
+            "檢查現有架構及過往實驗證據，找出最有價值的三項改善方向，提出可證偽假說與驗收方法。"
+        )
+        tid = runtime19.submit(
+            None,
+            prompt,
+            request_id="dec27-cp-midrun",
+            system_inspection=True,
+            allow_readonly_tools=True,
+        )
+        t1 = dispatch17._take({"agy": True, "codex": True}, project_filter="system-inspection")
+        worker_id = {"pid": 42424, "host": "host-a", "boot_id": "boot-x"}
+        with store.transaction() as db:
+            ctx = json.loads(t1["context"])
+            ctx["worker_identity"] = worker_id
+            db.execute("UPDATE dispatch17 SET state='RUNNING', context=? WHERE task_id=?", (json.dumps(ctx), tid))
+            r1 = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+
+        # Persist real intermediate finding & artifact BEFORE timeout
+        step1_art = self.tmp / "step1_notes.md"
+        orig_bytes = b"# Step 1 Findings\nVerified dispatch17 scope ceiling and owner priority.\n"
+        step1_art.write_bytes(orig_bytes)
+        expected_step1_sha = hashlib.sha256(orig_bytes).hexdigest()
+
+        # Stale/wrong fencing token MUST be rejected
+        bad_cp = dispatch17.record_checkpoint(
+            "system-inspection", tid, "wrong-token", completed_findings=["should not save"]
+        )
+        self.assertFalse(bad_cp["ok"])
+        self.assertEqual(bad_cp["reason"], "fenced_out_or_not_running")
+
+        # Valid fenced mid-execution checkpoint succeeds
+        ok_cp = dispatch17.record_checkpoint(
+            "system-inspection",
+            tid,
+            r1["run_token"],
+            completed_findings=["Audited dispatch17.scope() and runtime19.submit()"],
+            intermediate_artifacts=[step1_art],
+            remaining_objectives=["Synthesize 3 falsifiable hypotheses"],
+            stage="step1_complete",
+        )
+        self.assertTrue(ok_cp["ok"])
+        self.assertEqual(ok_cp["checkpoint"]["worker_identity"], worker_id)
+        self.assertEqual(ok_cp["checkpoint"]["intermediate_artifacts"][0]["sha256"], expected_step1_sha)
+
+        # Simulate timeout after meaningful progress -> checkpoint fields MUST survive!
+        fin1 = dispatch17._finish(r1, None, None, "CLI timed out", None)
+        self.assertEqual(fin1["state"], "QUEUED")
+        with store.transaction(write=False) as db:
+            row_queued = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
+
+        # Tampered artifact MUST fail verification (fail closed -> None)
+        step1_art.write_bytes(b"TAMPERED")
+        self.assertIsNone(dispatch17.load_verified_checkpoint(row_queued))
+
+        # Restored exact bytes pass verification with intact findings & worker identity
+        step1_art.write_bytes(orig_bytes)
+        verified = dispatch17.load_verified_checkpoint(row_queued)
+        self.assertIsNotNone(verified)
+        self.assertEqual(verified["completed_findings"], ["Audited dispatch17.scope() and runtime19.submit()"])
+        self.assertEqual(verified["remaining_objectives"], ["Synthesize 3 falsifiable hypotheses"])
+        self.assertEqual(verified["intermediate_artifacts"][0]["sha256"], expected_step1_sha)
+        self.assertEqual(verified["worker_identity"], worker_id)
+
+        # Mismatched prompt/input_identity MUST fail closed
+        tampered_row = {**row_queued, "prompt": row_queued["prompt"] + " INJECTED"}
+        self.assertIsNone(dispatch17.load_verified_checkpoint(tampered_row))
+
+    def test_cross_system_owner_priority_defers_autodev_worker(self):
+        prompt = "幫我研究如何提升 DuoAI 的自主問題發現。\n\n檢查現有架構及過往實驗證據，提出可證偽假說。"
+        runtime19.submit(
+            None, prompt, request_id="owner-prio-cross", system_inspection=True, allow_readonly_tools=True
+        )
+        accel_engine = Path("/home/augustine/DuoAI-quota-accel/engine")
+        if not accel_engine.is_dir():
+            self.skipTest("DuoAI-quota-accel worktree not present")
+        sys.path.insert(0, str(accel_engine))
+        try:
+            import quota_scheduler as qs
+            db_path = studio.ROOT / "studio.sqlite"
+            active, reason = qs.detect_owner_active(studio_db_path=db_path, cli_leases_dir=self.tmp / "empty-leases")
+            self.assertTrue(active)
+            self.assertEqual(reason, "dispatch17_active:1")
+            now = time.time()
+            q = {
+                "at": now,
+                "available": {"o": True, "g": True},
+                "snapshot": {
+                    "at": now,
+                    "o": {"rows": [
+                        {"group": "codex", "window": "5 h", "unit": "%", "left": 24.0, "exhausted": False, "reset": (now + 7200) * 1000},
+                        {"group": "codex", "window": "168 h", "unit": "%", "left": 50.0, "exhausted": False, "reset": (now + 86400) * 1000},
+                    ]},
+                    "g": {"rows": [
+                        {"group": "Gemini Models", "bucket": "gemini-5h", "window": "5h", "unit": "%", "left": 24.0, "exhausted": False, "reset": (now + 7200) * 1000},
+                        {"group": "Gemini Models", "bucket": "gemini-weekly", "window": "weekly", "unit": "%", "left": 50.0, "exhausted": False, "reset": (now + 86400) * 1000},
+                    ]},
+                },
+            }
+            dec = qs.recommend_schedule(
+                q, [{"id": "bg-exp", "status": "pending", "category": "experiment"}], now_ts=now, owner_active=active
+            )
+            self.assertEqual(dec["action"], "defer_owner")
+            self.assertEqual(dec["idle_reason"], "owner_reserved_capacity")
+        finally:
+            if str(accel_engine) in sys.path:
+                sys.path.remove(str(accel_engine))
+
+    def test_contextual_discord_progress_and_final_report_delivery(self):
+        tid = runtime19.submit(
+            None,
+            "幫我研究如何提升 DuoAI 的自主問題發現。\n\n檢查現有架構及過往實驗證據，提出可證偽假說。",
+            request_id="ctx-prog-1",
+            system_inspection=True,
+            allow_readonly_tools=True,
+        )
+        db_path = self.tmp / "companion.sqlite"
+        watcher = dc.SQLiteWatchedTasks(db_path)
+        watcher.watch(tid, "system-inspection", "chan-1", "msg-req-1")
+        watcher.record_message_task("msg-ack-1", tid, "system-inspection")
+        cfg = dc.DiscordAuthConfig(
+            owner_user_ids=frozenset({"owner-1"}),
+            allowed_channel_ids=frozenset({"chan-1"}),
+            approval_secret="secret",
+            allow_dm=False,
+            default_project_id="system-inspection",
+        )
+        comp = dc.DiscordCompanion(cfg, runtime_mod=runtime19, watched_tasks=watcher)
+
+        # 1. Contextual progress query while task is QUEUED
+        prog = comp.handle_message(
+            user_id="owner-1",
+            channel_id="chan-1",
+            text="目前進度如何",
+            is_dm=False,
+            reply_to_message_id="msg-ack-1",
+        )
+        self.assertTrue(prog["ok"], prog)
+        self.assertEqual(prog["task_id"], tid)
+
+        # 2. Register final report artifact & verify contextual full-report retrieval SHA-256
+        report_txt = "# Final Verified Report\nAll acceptance gates passed.\n"
+        rsrc = self.tmp / "report.md"
+        rsrc.write_text(report_txt, encoding="utf-8")
+        reg = runtime19.register_deliverable("system-inspection", str(rsrc), task_id=tid)
+        rep = comp.handle_message(
+            user_id="owner-1",
+            channel_id="chan-1",
+            text="把完整報告給我",
+            is_dm=False,
+            reply_to_message_id="msg-ack-1",
+        )
+        self.assertTrue(rep["ok"], rep)
+        self.assertEqual(rep["action"], "full_report")
+        self.assertEqual(rep["artifact_meta"][0]["sha256"], reg["sha256"])
+        self.assertEqual(reg["sha256"], hashlib.sha256(report_txt.encode("utf-8")).hexdigest())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -444,6 +444,94 @@ def execute_cli(row, *, response_schema=SCHEMA):
         return _execute_cli(row, response_schema=response_schema, lease_fd=lock.fileno())
 
 
+def _checkpoint_input_identity(project_id, task_id, prompt):
+    import hashlib as _hashlib
+    return _hashlib.sha256(f"{project_id}|{task_id}|{prompt}".encode("utf-8")).hexdigest()
+
+
+def record_checkpoint(
+    project_id,
+    task_id,
+    run_token,
+    *,
+    completed_findings=None,
+    intermediate_artifacts=None,
+    remaining_objectives=None,
+    stage="in_progress",
+):
+    """Durably persist fenced mid-execution research progress before a timeout occurs."""
+    import hashlib as _hashlib
+    with store.transaction() as db:
+        init(db)
+        row = db.execute(
+            "SELECT * FROM dispatch17 WHERE project_id=? AND task_id=? AND run_token=? AND state='RUNNING'",
+            (project_id, task_id, run_token),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "reason": "fenced_out_or_not_running"}
+        ctx = json.loads(row["context"])
+        prior = ctx.get("checkpoint") if isinstance(ctx.get("checkpoint"), dict) else {}
+        input_id = _checkpoint_input_identity(project_id, task_id, row["prompt"])
+        findings = list(prior.get("completed_findings") or [])
+        if completed_findings:
+            for item in completed_findings:
+                s = str(item).strip()
+                if s and s not in findings:
+                    findings.append(s)
+        artifacts = list(prior.get("intermediate_artifacts") or [])
+        if intermediate_artifacts:
+            for ap in intermediate_artifacts:
+                p = Path(ap)
+                if not p.is_file() or p.is_symlink():
+                    raise ValueError(f"intermediate artifact missing or symlink: {ap}")
+                raw = p.read_bytes()
+                sha = _hashlib.sha256(raw).hexdigest()
+                entry = {"name": p.name, "path": str(p.resolve()), "bytes": len(raw), "sha256": sha}
+                if not any(a.get("name") == entry["name"] and a.get("sha256") == sha for a in artifacts):
+                    artifacts.append(entry)
+        remaining = list(remaining_objectives) if remaining_objectives is not None else list(prior.get("remaining_objectives") or [])
+        ctx["checkpoint"] = {
+            **prior,
+            "schema_version": 1,
+            "input_identity": input_id,
+            "completed_findings": findings,
+            "intermediate_artifacts": artifacts,
+            "remaining_objectives": remaining,
+            "worker_identity": ctx.get("worker_identity"),
+            "last_run_token": run_token,
+            "stage": str(stage),
+            "checkpoint_at": round(time.time(), 2),
+        }
+        db.execute(
+            "UPDATE dispatch17 SET context=? WHERE project_id=? AND task_id=? AND run_token=?",
+            (json.dumps(ctx), project_id, task_id, run_token),
+        )
+        return {"ok": True, "checkpoint": dict(ctx["checkpoint"])}
+
+
+def load_verified_checkpoint(row):
+    """Validate checkpoint input_identity and intermediate artifact SHA-256 digests."""
+    import hashlib as _hashlib
+    ctx = json.loads(row["context"]) if isinstance(row.get("context"), str) else (row.get("context") or {})
+    cp = ctx.get("checkpoint")
+    if not isinstance(cp, dict):
+        return None
+    expected_id = _checkpoint_input_identity(row["project_id"], row["task_id"], row["prompt"])
+    if cp.get("input_identity") != expected_id:
+        return None
+    verified_arts = []
+    for art in (cp.get("intermediate_artifacts") or []):
+        if not isinstance(art, dict) or not art.get("path") or not art.get("sha256"):
+            return None
+        p = Path(art["path"])
+        if not p.is_file() or p.is_symlink():
+            return None
+        if _hashlib.sha256(p.read_bytes()).hexdigest() != art["sha256"]:
+            return None
+        verified_arts.append(art)
+    return {**cp, "intermediate_artifacts": verified_arts}
+
+
 def _execute_cli(row, *, response_schema, lease_fd=None):
     agent = row["agent_id"]
     exe = shutil.which(executable(agent))
@@ -470,9 +558,19 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             context.get("authorized_workspace"),
             context.get("allowed_root") or str(Path(context.get("authorized_workspace", "")).parent),
         )
-    cp = context.get("checkpoint")
-    if isinstance(cp, dict) and cp.get("resume_hint"):
-        row = row | {"prompt": row["prompt"] + "\n\n[Checkpoint Resume]\n" + str(cp["resume_hint"])[:600]}
+    cp = load_verified_checkpoint(row)
+    if isinstance(cp, dict):
+        cp_lines = []
+        if cp.get("completed_findings"):
+            cp_lines.append("Completed findings (do NOT repeat):\n- " + "\n- ".join(str(x)[:300] for x in cp["completed_findings"]))
+        if cp.get("intermediate_artifacts"):
+            cp_lines.append("Verified intermediate artifacts:\n- " + "\n- ".join(f"{a['name']} (sha256={a['sha256'][:12]})" for a in cp["intermediate_artifacts"]))
+        if cp.get("remaining_objectives"):
+            cp_lines.append("Remaining objectives:\n- " + "\n- ".join(str(x)[:240] for x in cp["remaining_objectives"]))
+        if cp.get("resume_hint"):
+            cp_lines.append(str(cp["resume_hint"])[:600])
+        if cp_lines:
+            row = row | {"prompt": row["prompt"] + "\n\n[Verified Checkpoint Resume]\n" + "\n".join(cp_lines)}
     prompt = execution_policy.prompt_for_policy(policy, row["prompt"], context, workspace_dir=ws_dir)
     timeout = row["timeout"]
     supervisor = shutil.which("timeout")
@@ -791,7 +889,7 @@ def _finish(row, result, session, reason, code):
         ).fetchone()
         if not current:
             return {"state": "STALE", "task": task}
-        context = json.loads(row["context"])
+        context = json.loads(current["context"])
         deferred = (context.get("peer181") or context.get("runtime19")) and reason in {
             "agent busy", "quota exhausted", "tool resource unavailable"}
         cancelled = current["reason"] == "execution cancellation requested"

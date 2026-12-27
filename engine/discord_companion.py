@@ -1221,6 +1221,8 @@ class DiscordCompanion:
             return "pause"
         if low in ("繼續剛剛的", "繼續那個", "恢復那個", "resume that", "continue that"):
             return "resume"
+        if low in ("目前進度如何", "現在進度如何", "進度如何", "進度呢", "跑完了嗎", "完成了嗎", "好了嗎", "what's the status", "any progress", "how is it going"):
+            return "explain"
         # Detect any negation, condition, conflict, or quotation involving control words -> clarify (never mutate state!)
         if any(k in low for k in ("停", "暫停", "繼續", "恢復", "pause", "resume", "stop", "continue")):
             if any(
