@@ -101,6 +101,17 @@ class CanaryAdmissionTests(unittest.TestCase):
         self.assertEqual(rc,124)
         self.assertLess(time.monotonic()-t,5)
 
+    def test_explicit_provider_list_cannot_bypass_real_runner_quota(self):
+        self.backlog(self.objective())
+        p=self.root
+        with patch.object(adl, "_default_quota_provider", return_value=None), patch.object(adl.shutil,"which",return_value="/fake/model"):
+            r=adl.tick(repo_root=p,state_path=p/"state.json",backlog_path=p/"backlog.json",
+                       lock_path=p/"tick.lock",receipts_dir=p/"receipts",memory_db_path=p/"memory.sqlite",
+                       quota_ledger_path=p/"quota.json",check_git=False,enable_replan=False,
+                       available_providers=["agy"],owner_active=False,cli_leases_dir=p/"cli-leases")
+        self.assertEqual(r["status"],"deferred_quota_unknown")
+        self.assertFalse(r["llm_invoked"])
+
     def test_missing_reset_not_spendable(self):
         q=_make_quota(now_s=self.now)
         q['snapshot']['o']['rows'][0]['reset']=None
