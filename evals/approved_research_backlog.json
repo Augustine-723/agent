@@ -1,5 +1,5 @@
 {
-  "backlog_id": "duo-approved-research-backlog-v2",
+  "backlog_id": "duo-approved-research-backlog-v3",
   "owner_constraints": {
     "production_rc3_frozen": "e31024dde122d7caeafc3c75cb1c2b1853e9fca1",
     "live_autodev_frozen": "0802095c396ee4a92860b17c86eafc3c2c6211ed",
@@ -8,34 +8,35 @@
   },
   "items": [
     {
-      "id": "res-verify-ctl-lock-contract",
+      "id": "res-verify-isolation-regression-suite",
       "status": "queued",
       "priority": 1,
       "approved_for_autodev": true,
       "agent": "agy",
       "timeout_s": 90,
       "notify_on_complete": true,
-      "hypothesis": "Inspect engine/research_backlog_adapter.py and engine/autonomous_dev_loop.py read-only and verify both use _ctl_lock_path -> autodev_ctl.lock without acquiring the worker lock during import. Cite exact lines."
+      "verification_cmd": ["python3", "-m", "unittest", "engine/test_operational_blockers.py"],
+      "hypothesis": "All operational blocker negative controls (live/isolated repo pin, receipt path traversal, notify sink binding, zero-write adapter dry-run, and unverified prose downgrade) pass deterministically."
     },
     {
-      "id": "res-verify-memory-provenance-gate",
+      "id": "res-memory-staleness-transfer-study",
       "status": "queued",
       "priority": 2,
       "approved_for_autodev": true,
       "agent": "agy",
       "timeout_s": 90,
       "notify_on_complete": true,
-      "hypothesis": "Inspect engine/autonomous_dev_loop.py read-only and verify reward=1.0 is awarded ONLY when exec_trace.get('objective_verified') is True, not for bare COMPLETED prose receipts. Cite exact lines."
+      "hypothesis": "Analyze engine/experience_memory_bridge.py read-only and identify the smallest falsifiable change to prevent stale or FAILED episodic lessons from being injected under the 'Prior verified lessons' header without deleting audit rows."
     },
     {
-      "id": "res-verify-problem-discovery-safety",
+      "id": "res-adaptive-quota-efficiency-analysis",
       "status": "queued",
       "priority": 3,
       "approved_for_autodev": true,
       "agent": "agy",
       "timeout_s": 90,
       "notify_on_complete": true,
-      "hypothesis": "Inspect engine/autonomous_dev_loop.py read-only and verify _safe_receipt_path and _validated_notify_sink reject traversal and symlink escapes before writes. Cite exact lines."
+      "hypothesis": "Analyze engine/quota_scheduler.py read-only and identify one measurable heuristic gap where surplus pre-reset quota could be allocated to higher-value pending objectives without weakening emergency reserves or owner priority."
     }
   ]
 }

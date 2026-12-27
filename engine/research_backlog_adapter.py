@@ -155,9 +155,12 @@ def adapt_research_backlog(
                 "notify_on_complete": bool(item.get("notify_on_complete", False)),
                 "prompt": _build_prompt(item),
                 "source_backlog": src_path.name,
+                "requires_objective_verification": True,
                 "requires_objective_receipt": True,
                 "updated_at": now,
             }
+            if item.get("verification_cmd"):
+                obj["verification_cmd"] = list(item["verification_cmd"]) if isinstance(item["verification_cmd"], list) else str(item["verification_cmd"])
             existing_objs.append(obj)
             existing_ids.add(oid_norm)
             added.append(obj)

@@ -273,7 +273,7 @@ def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease
         exe = shutil.which("agy")
         if not exe:
             return 127, "", "agy_not_found"
-        cmd = [exe, "--mode", "plan", "-p", prompt] if _isolated_mode() else [exe, "-p", prompt]
+        cmd = [exe, "--mode", "plan", "-p", prompt] if (_isolated_mode() or os.environ.get("DUO_AUTODEV_READONLY", "1") == "1") else [exe, "-p", prompt]
     else:
         return 2, "", f"unsupported_agent:{agent}"
     p = subprocess.Popen(cmd, cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -815,6 +815,7 @@ def tick(
             return {"status": "skipped_locked", "llm_invoked": False}
 
         # Optional lifecycle replenishment from approved research backlog via shared autodev_ctl.lock.
+        research_import_error = None
         rbl_env = os.environ.get("DUO_AUTODEV_RESEARCH_BACKLOG", "").strip()
         if rbl_env and Path(rbl_env).is_file():
             try:
@@ -825,8 +826,8 @@ def tick(
                     worker_lock_path=lock_path,
                     max_new=int(os.environ.get("DUO_AUTODEV_RESEARCH_MAX_NEW", "2")),
                 )
-            except Exception:
-                pass
+            except Exception as _imp_exc:
+                research_import_error = f"{type(_imp_exc).__name__}:{str(_imp_exc)[:160]}"
 
         with _ctl_lock(lock_path, fcntl.LOCK_SH):
             state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
@@ -1030,16 +1031,20 @@ def tick(
         else:
             obj = pending[0]
         obj_id = obj["id"]
-        if isolated:
-            for ident in (obj_id, obj.get("depends_on")):
-                if ident is None:
-                    continue
-                path = receipts_dir / f"{ident}.md"
-                if (not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", ident)
-                        or path.is_symlink() or path.resolve().parent != receipts_dir.resolve()):
-                    if own_mem_db:
-                        mem_con.close()
-                    return {"status": "blocked_isolation", "reason": "invalid_receipt_path", "llm_invoked": False}
+        # Validate objective ID and dependency receipt paths in BOTH live and isolated modes.
+        for ident in (obj_id, obj.get("depends_on")):
+            if ident is None:
+                continue
+            _rp_chk, _rp_err = _safe_receipt_path(receipts_dir, ident)
+            if _rp_err:
+                if own_mem_db:
+                    mem_con.close()
+                return {
+                    "status": "blocked_isolation" if isolated else "blocked_invalid_receipt_path",
+                    "reason": _rp_err,
+                    "objective_id": str(ident),
+                    "llm_invoked": False,
+                }
         agent = obj.get("agent", "agy")
         prompt = obj["prompt"]
         # Coordinate shared task ownership so interactive AGY & scheduled autodev never duplicate work
@@ -1058,8 +1063,8 @@ def tick(
             return {"status": "skipped_claimed_by_other", "objective_id": obj_id, "reason": claim_reason, "llm_invoked": False}
         branch_stale = sc.is_branch_stale(repo_root) if check_git else False
         if obj.get("depends_on"):
-            dep_path = receipts_dir / f"{obj['depends_on']}.md"
-            if dep_path.is_file():
+            dep_path, dep_err = _safe_receipt_path(receipts_dir, obj["depends_on"])
+            if dep_path is not None and not dep_err and dep_path.is_file():
                 prior_txt = dep_path.read_text(encoding="utf-8")[:1800]
                 prompt = f"Prior session receipt ({obj['depends_on']}):\n{prior_txt}\n\nTask:\n{prompt}"
 
@@ -1092,8 +1097,12 @@ def tick(
             sc.release_objective(obj_id, owner="autodev-worker", status="RELEASED", db_path=memory_db_path)
         finished_at = time.time()
 
-        # Objective completion guard: never treat bare prose receipts as objectively verified.
-        if obj.get("requires_objective_verification") and outcome in ("COMPLETED", "COMPLETED_PEER_AGREED") and not exec_trace.get("objective_verified"):
+        # Objective completion guard (unified contract): never treat bare prose receipts as objectively verified.
+        if (
+            (obj.get("requires_objective_verification") or obj.get("requires_objective_receipt"))
+            and outcome in ("COMPLETED", "COMPLETED_PEER_AGREED")
+            and not exec_trace.get("objective_verified")
+        ):
             outcome = "COMPLETED_UNREVIEWED"
 
         if outcome in ("COMPLETED", "COMPLETED_PEER_AGREED", "COMPLETED_UNREVIEWED", "DISPUTED"):
@@ -1168,6 +1177,7 @@ def tick(
             "organization": exec_trace["organization"],
             "schedule_org_hint": decision.get("organization_hint"),
             "objective_verified": bool(exec_trace.get("objective_verified")),
+            "research_import_error": research_import_error,
             "quota_admissions": admissions,
             "leases": exec_trace["leases"],
             "failover": exec_trace["failover"],

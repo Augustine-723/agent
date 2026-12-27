@@ -130,6 +130,46 @@ class TestOperationalBlockers(unittest.TestCase):
             self.assertFalse(res["receipt"]["objective_verified"])
             self.assertEqual(res["receipt"]["outcome"], "COMPLETED_UNREVIEWED")
 
+    def test_adapter_to_scheduler_contract_downgrades_unverified_prose(self):
+        with tempfile.TemporaryDirectory() as td:
+            rdir = Path(td) / "receipts"
+            rdir.mkdir()
+            state_dir = Path(td) / "state"
+            state_dir.mkdir()
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "t@t"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+            (repo / "a.txt").write_text("hi", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-qm", "init"], cwd=repo, check=True)
+
+            src = state_dir / "research.json"
+            bl = state_dir / "autodev_backlog.json"
+            src.write_text(json.dumps({"items": [{
+                "id": "adapted-prose-obj",
+                "status": "queued",
+                "approved_for_autodev": True,
+                "hypothesis": "Prose claim without independent verification command.",
+            }]}), encoding="utf-8")
+            rba.adapt_research_backlog(src, bl, max_new=1)
+
+            res = adl.tick(
+                repo_root=repo,
+                state_path=state_dir / "autodev_state.json",
+                backlog_path=bl,
+                lock_path=state_dir / "autodev.lock",
+                receipts_dir=rdir,
+                memory_db_path=state_dir / "mem.sqlite",
+                quota_ledger_path=state_dir / "ql.json",
+                check_git=False,
+                available_providers=["agy"],
+                agent_runner=lambda *a, **kw: (0, "Looks good to me!", ""),
+            )
+            self.assertFalse(res["receipt"]["objective_verified"])
+            self.assertEqual(res["receipt"]["outcome"], "COMPLETED_UNREVIEWED")
+
 
 if __name__ == "__main__":
     unittest.main()
