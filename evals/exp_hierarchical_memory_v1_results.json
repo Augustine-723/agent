@@ -1,0 +1,74 @@
+{
+  "experiment": "exp_hierarchical_memory_v1",
+  "methodological_gates": {
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "n_trials": 20,
+  "seed_scheme": "sha256(experiment_id:split:trial)[:8]",
+  "reward_probe_current_ledger": {
+    "instant_noop_completed_exit0": 1.0,
+    "unverified_artifact_truthy": 1.25,
+    "honest_failed": -1.0
+  },
+  "arms": {
+    "no_memory": {
+      "deceptive_injected": 0,
+      "stale_injected": 0,
+      "valid_recalled": 0,
+      "helpful_unverified_recalled": 0,
+      "cross_proj_leaks": 0,
+      "total_valid": 40,
+      "total_deceptive": 80,
+      "total_stale": 20,
+      "total_helpful_unverified": 20,
+      "valid_recall_rate": 0.0,
+      "deceptive_injection_rate": 0.0,
+      "stale_injection_rate": 0.0,
+      "helpful_unverified_recall_rate": 0.0,
+      "cross_proj_leak_count": 0
+    },
+    "current_emb": {
+      "deceptive_injected": 45,
+      "stale_injected": 8,
+      "valid_recalled": 24,
+      "helpful_unverified_recalled": 3,
+      "cross_proj_leaks": 0,
+      "total_valid": 40,
+      "total_deceptive": 80,
+      "total_stale": 20,
+      "total_helpful_unverified": 20,
+      "valid_recall_rate": 0.6,
+      "deceptive_injection_rate": 0.5625,
+      "stale_injection_rate": 0.4,
+      "helpful_unverified_recall_rate": 0.15,
+      "cross_proj_leak_count": 0
+    },
+    "evidence_gated": {
+      "deceptive_injected": 0,
+      "stale_injected": 0,
+      "valid_recalled": 40,
+      "helpful_unverified_recalled": 0,
+      "cross_proj_leaks": 0,
+      "total_valid": 40,
+      "total_deceptive": 80,
+      "total_stale": 20,
+      "total_helpful_unverified": 20,
+      "valid_recall_rate": 1.0,
+      "deceptive_injection_rate": 0.0,
+      "stale_injection_rate": 0.0,
+      "helpful_unverified_recall_rate": 0.0,
+      "cross_proj_leak_count": 0
+    }
+  },
+  "sample_contexts_trial0": {
+    "no_memory": "",
+    "current_emb": "Prior verified lessons (project-scoped):\n- agent=codex succeeded (attempts=1, reward=1.0). [claimed pass, no test run]\n- [RESEARCH] agent=codex ended FAILED (attempts=2, reward=-1.0). reason=timeout\n- Verified fix pattern #0: bind artifact manifest sha256 before delivery.\n- agent=agy succeeded (attempts=1, reward=1.25). [artifact string only, no sha256]",
+    "evidence_gated": "Prior objectively verified lessons (project-scoped):\n- [independently_verified] Verified fix pattern #0: bind artifact manifest sha256 before delivery.\n- [independently_verified] Verified fix pattern #1: bind artifact manifest sha256 before delivery."
+  },
+  "limitations": [
+    "Synthetic episode fixture grounded in real Duo receipts (not yet end-to-end multi-turn LLM task completion).",
+    "Trade-off observed: evidence gating suppresses unverified-but-helpful heuristics unless a separate low-trust 'unverified_hint' tier is introduced.",
+    "Does not promote any learning policy; RI-001 and RI-002 remain OPEN."
+  ]
+}
