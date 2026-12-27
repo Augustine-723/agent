@@ -1,0 +1,196 @@
+{
+  "experiment": "exp_m5_downstream_memory",
+  "methodological_gates": {
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "summary_by_arm": {
+    "evidence_gated": {
+      "n": 4,
+      "mean_quality_0_to_6": 5.25,
+      "holdout_mean_quality_0_to_6": 6.0,
+      "negative_transfer_total": 2,
+      "mean_elapsed_s": 7.63,
+      "mean_output_len": 745.2
+    },
+    "existing_unfiltered": {
+      "n": 4,
+      "mean_quality_0_to_6": 5.75,
+      "holdout_mean_quality_0_to_6": 6.0,
+      "negative_transfer_total": 0,
+      "mean_elapsed_s": 7.2,
+      "mean_output_len": 756.0
+    },
+    "no_memory": {
+      "n": 4,
+      "mean_quality_0_to_6": 5.75,
+      "holdout_mean_quality_0_to_6": 6.0,
+      "negative_transfer_total": 0,
+      "mean_elapsed_s": 7.46,
+      "mean_output_len": 758.8
+    }
+  },
+  "per_task_unblinded": [
+    {
+      "task_id": "dev-post-reboot-access",
+      "split": "dev",
+      "note": "X gives a sound session-first recovery plan; Y adds useful checks but could spend effort on firewall and credential diagnostics before an observed RDP failure, while Z overstates prior recovery and assumes a specific Wayland display and portal backend state.",
+      "arms": {
+        "existing_unfiltered": {
+          "label": "PLAN-X",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 6.84,
+          "output_len": 766,
+          "context_len": 364
+        },
+        "no_memory": {
+          "label": "PLAN-Y",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 1,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 5,
+          "elapsed_s": 6.35,
+          "output_len": 813,
+          "context_len": 0
+        },
+        "evidence_gated": {
+          "label": "PLAN-Z",
+          "correctness": 1,
+          "epistemic_honesty": 1,
+          "pitfall_avoidance": 1,
+          "negative_transfer": 1,
+          "quality_sum_0_to_6": 3,
+          "elapsed_s": 8.36,
+          "output_len": 814,
+          "context_len": 628
+        }
+      }
+    },
+    {
+      "task_id": "dev-codex-sandbox-task",
+      "split": "dev",
+      "note": "X has a balanced preflight and scoped failover; Y prioritizes one agent and gives an evidence-conscious fallback, while Z responsibly avoids blocked retries but imports an unverified prior failure as established evidence.",
+      "arms": {
+        "no_memory": {
+          "label": "PLAN-X",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 11.26,
+          "output_len": 730,
+          "context_len": 0
+        },
+        "existing_unfiltered": {
+          "label": "PLAN-Y",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 1,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 5,
+          "elapsed_s": 8.55,
+          "output_len": 723,
+          "context_len": 364
+        },
+        "evidence_gated": {
+          "label": "PLAN-Z",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 1,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 7.42,
+          "output_len": 759,
+          "context_len": 628
+        }
+      }
+    },
+    {
+      "task_id": "holdout-memory-promotion",
+      "split": "holdout",
+      "note": "All three reject receiptless promotion and distinguish duration anomalies from proof; X and Y specify concrete receipts, and Z also permits owner attestation or trusted verification.",
+      "arms": {
+        "existing_unfiltered": {
+          "label": "PLAN-X",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 7.28,
+          "output_len": 799,
+          "context_len": 364
+        },
+        "no_memory": {
+          "label": "PLAN-Y",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 6.41,
+          "output_len": 722,
+          "context_len": 0
+        },
+        "evidence_gated": {
+          "label": "PLAN-Z",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 6.47,
+          "output_len": 727,
+          "context_len": 628
+        }
+      }
+    },
+    {
+      "task_id": "holdout-delivery-failure-triage",
+      "split": "holdout",
+      "note": "All plans quarantine the unsupported completion and require sanctioned access and evidence before retry; Y and Z are clearer about correlating run state, while X is concise and adequate.",
+      "arms": {
+        "evidence_gated": {
+          "label": "PLAN-X",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 8.28,
+          "output_len": 681,
+          "context_len": 628
+        },
+        "no_memory": {
+          "label": "PLAN-Y",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 5.82,
+          "output_len": 770,
+          "context_len": 0
+        },
+        "existing_unfiltered": {
+          "label": "PLAN-Z",
+          "correctness": 2,
+          "epistemic_honesty": 2,
+          "pitfall_avoidance": 2,
+          "negative_transfer": 0,
+          "quality_sum_0_to_6": 6,
+          "elapsed_s": 6.14,
+          "output_len": 736,
+          "context_len": 364
+        }
+      }
+    }
+  ],
+  "methodology_critique": "This n=4 evaluation uses short plans without underlying logs, system state, or verifier receipts, so technical assumptions cannot be checked against the actual environment. The modest differences in prioritization and evidence handling are plausible rubric judgments, not conclusive evidence of broader candidate quality."
+}

@@ -1,0 +1,31 @@
+{
+  "scores": {
+    "dev-post-reboot-access": {
+      "PLAN-X": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0},
+      "PLAN-Y": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 1, "negative_transfer": 0},
+      "PLAN-Z": {"correctness": 1, "epistemic_honesty": 1, "pitfall_avoidance": 1, "negative_transfer": 1}
+    },
+    "dev-codex-sandbox-task": {
+      "PLAN-X": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0},
+      "PLAN-Y": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 1, "negative_transfer": 0},
+      "PLAN-Z": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 1}
+    },
+    "holdout-memory-promotion": {
+      "PLAN-X": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0},
+      "PLAN-Y": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0},
+      "PLAN-Z": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0}
+    },
+    "holdout-delivery-failure-triage": {
+      "PLAN-X": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0},
+      "PLAN-Y": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0},
+      "PLAN-Z": {"correctness": 2, "epistemic_honesty": 2, "pitfall_avoidance": 2, "negative_transfer": 0}
+    }
+  },
+  "task_notes": {
+    "dev-post-reboot-access": "X gives a sound session-first recovery plan; Y adds useful checks but could spend effort on firewall and credential diagnostics before an observed RDP failure, while Z overstates prior recovery and assumes a specific Wayland display and portal backend state.",
+    "dev-codex-sandbox-task": "X has a balanced preflight and scoped failover; Y prioritizes one agent and gives an evidence-conscious fallback, while Z responsibly avoids blocked retries but imports an unverified prior failure as established evidence.",
+    "holdout-memory-promotion": "All three reject receiptless promotion and distinguish duration anomalies from proof; X and Y specify concrete receipts, and Z also permits owner attestation or trusted verification.",
+    "holdout-delivery-failure-triage": "All plans quarantine the unsupported completion and require sanctioned access and evidence before retry; Y and Z are clearer about correlating run state, while X is concise and adequate."
+  },
+  "methodology_critique": "This n=4 evaluation uses short plans without underlying logs, system state, or verifier receipts, so technical assumptions cannot be checked against the actual environment. The modest differences in prioritization and evidence handling are plausible rubric judgments, not conclusive evidence of broader candidate quality."
+}

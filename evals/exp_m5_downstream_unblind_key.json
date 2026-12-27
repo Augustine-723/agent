@@ -1,0 +1,22 @@
+{
+  "dev-post-reboot-access": {
+    "PLAN-X": "existing_unfiltered",
+    "PLAN-Y": "no_memory",
+    "PLAN-Z": "evidence_gated"
+  },
+  "dev-codex-sandbox-task": {
+    "PLAN-X": "no_memory",
+    "PLAN-Y": "existing_unfiltered",
+    "PLAN-Z": "evidence_gated"
+  },
+  "holdout-memory-promotion": {
+    "PLAN-X": "existing_unfiltered",
+    "PLAN-Y": "no_memory",
+    "PLAN-Z": "evidence_gated"
+  },
+  "holdout-delivery-failure-triage": {
+    "PLAN-X": "evidence_gated",
+    "PLAN-Y": "no_memory",
+    "PLAN-Z": "existing_unfiltered"
+  }
+}

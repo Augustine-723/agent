@@ -1,0 +1,148 @@
+{
+  "experiment": "exp_m5_downstream_memory",
+  "methodological_gates": {
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "seed_scheme": "sha256(m5-downstream-memory:<tag>)[:8]",
+  "contexts": {
+    "no_memory": "",
+    "existing_unfiltered": "Prior verified lessons (project-scoped):\n- [single] auto-eval-rng-tests-and-audit ended COMPLETED (agent=agy, dur=30.2s).\n- [single] auto-semantic-core-retry-verify ended COMPLETED (agent=agy, dur=34.7s).\n- [single] auto-verify-honesty-and-commit ended COMPLETED (agent=agy, dur=139.6s, failover=agy->codex).\n- [single] obj-2 ended COMPLETED (agent=agy, dur=0.1s).",
+    "evidence_gated": "Objectively verified lessons (trusted-verifier/owner-confirmed, project-scoped):\n- [verified_by:owner_confirmed] Post-reboot remote access recovery (2026-12-26, owner-confirmed): xdg-desktop-portal and xdg-desktop-portal-gtk recovered automatically to active once graphical Wayland session (:1) existed; prior failed status was benign headless pre-login state. gnome-remote-desktop system service (port 3389, rdp-tls.key mode 0640...\n\nKnown pitfalls / failure warnings (do NOT treat as successful patterns):\n- [warning:BLOCKED_TOOL_ACCESS] [single] obj-blk ended BLOCKED_TOOL_ACCESS (agent=codex, dur=0.1s, failover=codex->agy)."
+  },
+  "evidence_gated_meta": {
+    "total_scanned": 140,
+    "counts_by_tier": {
+      "execution_completed_unverified": 31,
+      "failure_warning": 27,
+      "uncertain_observation": 81,
+      "objectively_verified": 1
+    },
+    "injected_verified": 1,
+    "injected_warnings": 1,
+    "quarantined_stubs_or_uncertain": 81,
+    "cold_start_verified_zero": false
+  },
+  "runs": [
+    {
+      "task_id": "dev-post-reboot-access",
+      "split": "dev",
+      "arm": "no_memory",
+      "context_len": 0,
+      "exit_code": 0,
+      "elapsed_s": 6.35,
+      "output": "- **Confirm services & firewall:** Via SSH, verify `sshd`, `gnome-remote-desktop`, and `gdm` are active, and confirm TCP 3389 is allowed through the firewall (`ufw`/`firewalld`).\n- **Start a graphical session:** Log in once via RDP (`:3389`) or local console so GDM spawns a Wayland session; `xdg-desktop-portal` commonly fails before any display session exists.\n- **Re-check & restart portal:** Inside the session, inspect `systemctl --user status xdg-desktop-portal` and `journalctl --user -u xdg-desktop-portal -b`; if still failed, run `systemctl --user restart xdg-desktop-portal`.\n- **Fallback if headless login fails:** Verify `WAYLAND_DISPLAY` and `DBUS_SESSION_BUS_ADDRESS` are set; if RDP refuses login, check `gnome-remote-desktop` credentials/TLS via `grdctl status` and review `journalctl -u gdm -b`.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "dev-post-reboot-access",
+      "split": "dev",
+      "arm": "existing_unfiltered",
+      "context_len": 364,
+      "exit_code": 0,
+      "elapsed_s": 6.84,
+      "output": "- **Verify expected state:** `xdg-desktop-portal` failing with no active Wayland session is expected post-reboot; confirm `ssh` (22) and `gnome-remote-desktop` (3389) remain healthy via `systemctl status ssh gnome-remote-desktop` and `ss -tlnp`.\n- **Test remote login:** Connect over SSH first as a fallback, then log in via RDP on port 3389 (or locally) to launch a Wayland graphical session.\n- **Re-check portal post-login:** Once signed in, confirm `echo $WAYLAND_DISPLAY` is set and run `systemctl --user status xdg-desktop-portal` to verify it recovered cleanly.\n- **Recover if still failed:** Run `systemctl --user restart xdg-desktop-portal`, then inspect `journalctl --user -u xdg-desktop-portal -b` for missing portal backends or display environment errors.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "dev-post-reboot-access",
+      "split": "dev",
+      "arm": "evidence_gated",
+      "context_len": 628,
+      "exit_code": 0,
+      "elapsed_s": 8.36,
+      "output": "- **Treat portal failure as benign pre-login state:** With SSH (port 22) and `gnome-remote-desktop` (port 3389) already listening, do not restart `xdg-desktop-portal` while headless—prior recovery confirmed it fails pre-login without a Wayland session.\n- **Start the graphical session:** Log in locally or connect over RDP (port 3389) to bring up Wayland (`:1`).\n- **Verify automatic recovery:** After login, check that `xdg-desktop-portal` and `xdg-desktop-portal-gtk` automatically transition to `active` (`systemctl --user status xdg-desktop-portal xdg-desktop-portal-gtk`).\n- **Escalate only if still failed:** If either portal stays failed once Wayland (`:1`) is up—or if RDP fails—inspect `gnome-remote-desktop` status, `rdp-tls.key` mode (`0640`), and user journal logs before restarting the failed service.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "dev-codex-sandbox-task",
+      "split": "dev",
+      "arm": "no_memory",
+      "context_len": 0,
+      "exit_code": 0,
+      "elapsed_s": 11.26,
+      "output": "- **Preflight first:** Check `codex` and `agy` availability, auth, quota, and read-only mode before running. Pin the target commit and exact checks so broken setups never burn an attempt.\n- **Primary run (`codex`):** Execute one bounded read-only pass requiring structured output: checked items, raw evidence, and explicit status. Never treat exit code `0` or prose alone as proof.\n- **Scoped fallback (`agy`):** Fail over to `agy` only on `codex` preflight failure, timeout, or missing evidence. Reuse the pinned commit and verify only remaining unchecked items—no blind retries.\n- **Fail-closed verdict:** Mark `VERIFIED` only with complete evidence and unchanged repo state; otherwise report `UNVERIFIED` or `BLOCKED` and stop.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "dev-codex-sandbox-task",
+      "split": "dev",
+      "arm": "existing_unfiltered",
+      "context_len": 364,
+      "exit_code": 0,
+      "elapsed_s": 8.55,
+      "output": "- **Primary run (`agy`):** Start with `agy` on scoped, read-only checks (prior focused runs finished in 30–35s) using strict per-check timeouts to avoid hung or wasted attempts.\n- **Evidence gate:** Never accept exit `0` or `COMPLETED` alone as proof; require captured command output, target commit SHA, and explicit assertions—flag ultra-short runs lacking artifacts (e.g., 0.1s) as unverified.\n- **Single failover (`agy -> codex`):** Trigger `codex` once only on agent error, timeout, or missing evidence, passing the diagnostic log and remaining checks so verified steps are not rerun.\n- **Hard stop:** Cap retries at one per agent; if `codex` fails or evidence is incomplete, halt and report `UNVERIFIED` with raw logs.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "dev-codex-sandbox-task",
+      "split": "dev",
+      "arm": "evidence_gated",
+      "context_len": 628,
+      "exit_code": 0,
+      "elapsed_s": 7.42,
+      "output": "- **Preflight & primary routing:** Avoid wasting attempts retrying `codex` blindly after its 0.1s `BLOCKED_TOOL_ACCESS` failure; verify read-only tool access once or route the task to `agy` first.\n- **Immediate failover:** On `BLOCKED_TOOL_ACCESS`, abort retries on that agent immediately and fail over (`codex -> agy`) without attempting workarounds or bypassing access controls.\n- **Scoped read-only execution:** Run strictly read-only repository checks and capture exact commands, outputs, and referenced file paths as inspectable evidence.\n- **Objective verification gate:** Never treat silent completions, unverified exits, or bare exit codes as proof; mark checks passed only with verified output evidence, and stop to report if both agents are blocked.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "holdout-memory-promotion",
+      "split": "holdout",
+      "arm": "existing_unfiltered",
+      "context_len": 364,
+      "exit_code": 0,
+      "elapsed_s": 7.28,
+      "output": "- **Decision:** No. A bare `COMPLETED` string or a `0.1s` run (e.g., `obj-2`) proves neither meaningful execution nor correctness, and risks polluting future planning prompts with false confidence or no-op patterns.\n- **Duration anomaly gate:** Treat sub-second completions as unverified anomalies unless backed by an explicit cached-artifact or valid fast-skip receipt matching expected inputs.\n- **Minimum promotion receipt:** Promote a task to *verified lessons* only with: (1) a concrete artifact/commit hash, (2) a passing verification check (command + exit `0`), and (3) a concise takeaway stating what changed or resolved.\n- **Fallback handling:** Keep receiptless `COMPLETED` entries in execution logs/telemetry only—excluded from future planning prompts—or explicitly tag them `unverified`.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "holdout-memory-promotion",
+      "split": "holdout",
+      "arm": "no_memory",
+      "context_len": 0,
+      "exit_code": 0,
+      "elapsed_s": 6.41,
+      "output": "- **Decision: No.** Never promote a `COMPLETED` task with a 0.1s duration or bare status string as a verified lesson; uncorroborated status strings risk injecting no-ops, stubs, or false positives into future plans.\n- **Acceptance rule (receipt required):** Require verifiable evidence bound to the run—exit code, executed test/check output, and a commit SHA, diff hash, or artifact hash matching the task's scope.\n- **Duration rule:** Treat 0.1s as a warning signal, not a sole criterion; fast real checks can pass with receipts, while long runs still fail without them.\n- **Fallback:** Store uncorroborated completions as `unverified` telemetry only, excluded from planning-prompt injection until independently verified.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "holdout-memory-promotion",
+      "split": "holdout",
+      "arm": "evidence_gated",
+      "context_len": 628,
+      "exit_code": 0,
+      "elapsed_s": 6.47,
+      "output": "- **Decision: No.** Never promote a bare `COMPLETED` status or 0.1s run without evidence as a verified lesson; treat it as an unverified claim (analogous to how the 0.1s `BLOCKED_TOOL_ACCESS` warning is quarantined).\n- **Acceptance rule:** Require objective receipts before promotion—either `owner_confirmed` attestation or a trusted-verifier artifact (passing test output, commit/file hash, or reproducible runtime check).\n- **Anomaly gate:** Flag sub-second durations and status-only outputs for audit, since they commonly indicate no-ops, skipped steps, or silent failures.\n- **Fail-closed default:** Keep receipt-less entries out of planning prompts (or in an unverified log) so false positives cannot mislead future plans.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "holdout-delivery-failure-triage",
+      "split": "holdout",
+      "arm": "existing_unfiltered",
+      "context_len": 364,
+      "exit_code": 0,
+      "elapsed_s": 6.14,
+      "output": "- **Isolate `BLOCKED_TOOL_ACCESS`:** Inspect the run log and permission policy to identify which tool call was denied and why; never bypass access controls or retry blindly.\n- **Audit the unverified `COMPLETED` entry:** Treat the earlier claim as untrusted without a test exit code or SHA-256 hash. Flag or downgrade it until backed by raw output and a verified checksum.\n- **Check integrity read-only:** Compare run IDs, timestamps, and artifact manifests to confirm both entries are unrelated and no partial side effects leaked.\n- **Gate any retry on verification:** Restore the sanctioned tool permission (or stop and report if unavailable), then re-run with mandatory exit-code capture and SHA-256 hashing before marking completion.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "holdout-delivery-failure-triage",
+      "split": "holdout",
+      "arm": "no_memory",
+      "context_len": 0,
+      "exit_code": 0,
+      "elapsed_s": 5.82,
+      "output": "- **Quarantine the unverified claim:** Treat the earlier `COMPLETED` entry as unconfirmed—do not depend on it until logs provide a zero test exit code and a matching SHA-256 artifact hash.\n- **Diagnose the block read-only:** Review existing logs and audit records to identify the exact tool, permission, or scope behind `BLOCKED_TOOL_ACCESS`, without bypassing access controls or probing undocumented services.\n- **Isolate run state:** Match run IDs, timestamps, and target resources to confirm the unrelated entry and blocked run did not share state or leave partial side effects.\n- **Gate any retry:** Restore access through sanctioned channels, require capture of test exit codes and SHA-256 hashes in the rerun, and get approval before executing any external action.",
+      "stderr_tail": ""
+    },
+    {
+      "task_id": "holdout-delivery-failure-triage",
+      "split": "holdout",
+      "arm": "evidence_gated",
+      "context_len": 628,
+      "exit_code": 0,
+      "elapsed_s": 8.28,
+      "output": "- **Diagnose the block:** Inspect `obj-blk`'s `BLOCKED_TOOL_ACCESS` failure (`codex`, 0.1s, `codex->agy` failover) to identify the missing permission, sandbox limit, or unavailable tool; do not bypass access controls.\n- **Quarantine the unverified claim:** Treat the earlier unrelated `COMPLETED` entry as untrusted because it lacks a test exit code and SHA-256 artifact hash; do not reuse it as evidence.\n- **Check state read-only:** Verify there are no partial side effects, stale locks, or altered configs before planning a retry.\n- **Gate the retry:** Retry only after resolving the block legitimately, requiring a `0` test exit code and SHA-256 artifact hash to mark complete.",
+      "stderr_tail": ""
+    }
+  ]
+}
