@@ -31,7 +31,46 @@ import experience_memory_bridge as emb
 import quota_scheduler as qs
 import swarm_coord as sc
 
-DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_ROOT", "/home/augustine/DuoAI-semantic-core"))
+DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_REPO") or os.environ.get("DUO_AUTODEV_ROOT") or "/home/augustine/DuoAI-semantic-core")
+_PRODUCTION_STATE_DIR = Path.home() / ".duo-research"
+
+
+def _isolated_mode():
+    return (os.environ.get("DUO_AUTODEV_ISOLATED") == "1"
+            or DEFAULT_STATE_DIR.resolve() != _PRODUCTION_STATE_DIR.resolve())
+
+
+def _dry_run_mode():
+    return os.environ.get("DUO_AUTODEV_DRY_RUN") == "1"
+
+
+def _isolated_preflight(repo_root, paths):
+    """Check scheduler-owned paths before any mutation; not an OS sandbox."""
+    root = Path(repo_root).resolve()
+    state_root = DEFAULT_STATE_DIR.resolve()
+    live = _PRODUCTION_STATE_DIR.resolve()
+    if state_root == live or live in state_root.parents or state_root in live.parents:
+        return "isolated_state_overlaps_production"
+    for path in paths:
+        resolved = Path(path).resolve()
+        if resolved == state_root or state_root not in resolved.parents:
+            return "isolated_path_outside_state_dir"
+    pin = os.environ.get("DUO_AUTODEV_REPO_SHA", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", pin):
+        return "isolated_repo_pin_required"
+    try:
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, text=True, timeout=5).strip()
+        if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
+            return "isolated_repo_not_root"
+        if git("rev-parse", "HEAD") != pin:
+            return "isolated_repo_pin_mismatch"
+        if git("status", "--porcelain"):
+            return "isolated_repo_dirty"
+    except (OSError, subprocess.SubprocessError):
+        return "isolated_repo_unavailable"
+    return None
+
 DEFAULT_STATE_DIR = Path(os.environ.get("DUO_AUTODEV_STATE_DIR", str(Path.home() / ".duo-research")))
 DEFAULT_CLI_LEASES = Path.home() / ".duo-research" / "cli-leases"
 DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
@@ -105,6 +144,15 @@ def _git_head(repo_root: Path):
         return "unknown"
 
 
+def _git_branch(repo_root: Path):
+    try:
+        p = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=repo_root,
+                           capture_output=True, text=True, timeout=5)
+        return p.stdout.strip() if p.returncode == 0 else "detached"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
 def _fetch_origin(repo_root: Path):
     try:
         subprocess.run(["git", "fetch", "origin", "--prune"], cwd=repo_root, capture_output=True, text=True, timeout=20)
@@ -112,18 +160,21 @@ def _fetch_origin(repo_root: Path):
         pass
 
 
-def _notify_discord(level, event_key, summary):
+def _notify_discord(level, event_key, summary, *, repo_root=None):
+    if _dry_run_mode() or _isolated_mode():
+        return {"ok": False, "suppressed": "isolated_or_dry_run"}
+    repo_root = Path(repo_root) if repo_root is not None else DEFAULT_ROOT
     # Fail-safe: never deliver live Discord messages from unit/integration test runners.
     if os.environ.get("DUO_DISABLE_DISCORD_NOTIFY") == "1" or "unittest" in sys.modules or "pytest" in sys.modules:
         return {"ok": False, "suppressed": "test_env"}
     luna_py = Path("/home/augustine/midnight-luna/.venv/bin/python")
-    notifier = DEFAULT_ROOT / "engine" / "discord_notify.py"
+    notifier = repo_root / "engine" / "discord_notify.py"
     if not luna_py.is_file() or not notifier.is_file():
         return {"ok": False, "reason": "notifier_unavailable"}
     try:
         p = subprocess.run(
             [str(luna_py), str(notifier), "--level", level, "--event-key", event_key, "--summary", summary],
-            cwd=str(DEFAULT_ROOT / "engine"),
+            cwd=str(repo_root / "engine"),
             capture_output=True,
             text=True,
             timeout=40,
@@ -160,7 +211,7 @@ def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease
         exe = shutil.which("agy")
         if not exe:
             return 127, "", "agy_not_found"
-        cmd = [exe, "-p", prompt]
+        cmd = [exe, "--mode", "plan", "-p", prompt] if _isolated_mode() else [exe, "-p", prompt]
     else:
         return 2, "", f"unsupported_agent:{agent}"
     p = subprocess.Popen(cmd, cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -209,7 +260,7 @@ def _is_safe_generated_objective(obj: dict, existing_ids: set):
     prompt = str(obj.get("prompt") or "").strip()
     if not oid or not re.fullmatch(r"[a-z0-9][a-z0-9-]{3,63}", oid):
         return False, "invalid_id"
-    if oid in existing_ids:
+    if oid.casefold() in existing_ids:
         return False, "duplicate_id"
     if len(prompt) < 20 or len(prompt) > 1500:
         return False, "invalid_prompt_length"
@@ -248,7 +299,7 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, 
     memory_ctx = _load_planning_context(memory_db, project_id)
     memory_section = f"\n{memory_ctx}\n" if memory_ctx else ""
     return (
-        "You are DuoAI's goal-driven replanner on isolated branch feat/semantic-decision-core.\n"
+        f"You are DuoAI's goal-driven replanner for repository {repo_root.resolve()}.\n"
         "Production release/duo-autonomy-rc1 @ 22685a4 is FROZEN. Do NOT propose deploys, restarts, DB mutations, or secret access.\n"
         "Select ONE concrete, valuable, non-duplicate next engineering or verification objective grounded in the state below, "
         "OR return has_work=false if no meaningful authorized work remains.\n"
@@ -341,7 +392,7 @@ def _try_replan(
         replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "no_work", "reason": str(parsed.get("rationale", ""))[:200]})
         return None, "dormant_no_meaningful_work"
 
-    existing_ids = {str(o.get("id")) for o in backlog.get("objectives", [])}
+    existing_ids = {str(o.get("id")).casefold() for o in backlog.get("objectives", [])}
     ok_safe, safe_reason = _is_safe_generated_objective(parsed, existing_ids)
     if not ok_safe:
         replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": f"rejected:{safe_reason}"})
@@ -465,7 +516,7 @@ def _merge_replan_updates(
 
     merged_backlog = dict(fresh_backlog) if isinstance(fresh_backlog, dict) else {}
     objectives = list(merged_backlog.get("objectives", []))
-    if new_obj is not None and not any(o.get("id") == new_obj.get("id") for o in objectives):
+    if new_obj is not None and not any(str(o.get("id")).casefold() == str(new_obj.get("id")).casefold() for o in objectives):
         objectives.append(dict(new_obj))
     merged_backlog["objectives"] = objectives
     return merged_state, merged_backlog
@@ -668,6 +719,21 @@ def tick(
     now_ts=None,
     cli_leases_dir=None,
 ):
+    if _dry_run_mode():
+        return {"status": "dry_run", "llm_invoked": False}
+    isolated = _isolated_mode()
+    if isolated:
+        if memory_db is not None:
+            return {"status": "blocked_isolation", "reason": "external_memory_connection", "llm_invoked": False}
+        why = _isolated_preflight(repo_root, (state_path, backlog_path, lock_path,
+            _ctl_lock_path(lock_path), receipts_dir, memory_db_path, quota_ledger_path))
+        if why:
+            return {"status": "blocked_isolation", "reason": why, "llm_invoked": False}
+        # Git fetch would mutate the common Git directory of a linked worktree.
+        check_git = False
+        notify_fn = lambda *a: {"ok": False, "suppressed": "isolated"}
+    elif notify_fn is _notify_discord:
+        notify_fn = lambda *a: _notify_discord(*a, repo_root=repo_root)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "a+") as lf:
@@ -824,6 +890,15 @@ def tick(
             with _ctl_lock(lock_path, fcntl.LOCK_EX):
                 fresh_state = _read_json(state_path, {"paused": False, "sessions": [], "last_head": None})
                 fresh_backlog = _read_json(backlog_path, {"objectives": []})
+                # A concurrent authorized import can reserve an ID while the model is planning.
+                # Never execute the discarded model proposal under that objective's identity.
+                if new_obj is not None and any(
+                    str(o.get("id")).casefold() == str(new_obj["id"]).casefold()
+                    for o in fresh_backlog.get("objectives", [])
+                ):
+                    new_obj = None
+                    rep_status = "replan_concurrent_id_conflict"
+                    new_replans[-1]["outcome"] = rep_status
                 merged_state, merged_backlog = _merge_replan_updates(
                     fresh_state,
                     fresh_backlog,
@@ -869,6 +944,16 @@ def tick(
         else:
             obj = pending[0]
         obj_id = obj["id"]
+        if isolated:
+            for ident in (obj_id, obj.get("depends_on")):
+                if ident is None:
+                    continue
+                path = receipts_dir / f"{ident}.md"
+                if (not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", ident)
+                        or path.is_symlink() or path.resolve().parent != receipts_dir.resolve()):
+                    if own_mem_db:
+                        mem_con.close()
+                    return {"status": "blocked_isolation", "reason": "invalid_receipt_path", "llm_invoked": False}
         agent = obj.get("agent", "agy")
         prompt = obj["prompt"]
         # Coordinate shared task ownership so interactive AGY & scheduled autodev never duplicate work
@@ -877,7 +962,7 @@ def tick(
             obj_id,
             owner="autodev-worker",
             worktree=str(repo_root),
-            branch="feat/autodev-worker" if "autodev-worker" in str(repo_root) else "feat/semantic-decision-core",
+            branch=_git_branch(repo_root),
             base_sha=_git_head(repo_root),
             db_path=memory_db_path,
         )
@@ -1003,6 +1088,8 @@ def tick(
             "exit_code": rc,
             "outcome": outcome,
             "head_sha": head_before,
+            "repo_root": str(repo_root.resolve()),
+            "repo_branch": _git_branch(repo_root),
             "receipt_file": str(out_md) if outcome in ("COMPLETED", "COMPLETED_UNREVIEWED", "DISPUTED") else None,
             "stdout_preview": out[:400],
             "stderr_tail": err[-240:] if rc != 0 else "",
@@ -1093,12 +1180,24 @@ def cancel_objective(obj_id: str, backlog_path: Path = DEFAULT_BACKLOG, lock_pat
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--tick", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="No mutations or model invocation")
     ap.add_argument("--wake", action="store_true", help="Respect dynamic next_tick_at before running a tick (zero LLM calls when sleeping)")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--pause", action="store_true")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--cancel", default=None)
     args = ap.parse_args()
+    if args.dry_run or _dry_run_mode():
+        print(json.dumps({"status": "dry_run", "llm_invoked": False,
+                          "repo": str(DEFAULT_ROOT.resolve()), "state_dir": str(DEFAULT_STATE_DIR.resolve())}))
+        return
+    if _isolated_mode():
+        why = _isolated_preflight(DEFAULT_ROOT, (DEFAULT_STATE, DEFAULT_BACKLOG,
+            DEFAULT_LOCK, _ctl_lock_path(DEFAULT_LOCK), DEFAULT_RECEIPTS,
+            DEFAULT_MEMORY_DB, DEFAULT_QUOTA_LEDGER))
+        if why:
+            print(json.dumps({"status": "blocked_isolation", "reason": why, "llm_invoked": False}))
+            return
     if args.pause:
         print(json.dumps(set_paused(True), indent=2))
     elif args.resume:
@@ -1127,3 +1226,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
