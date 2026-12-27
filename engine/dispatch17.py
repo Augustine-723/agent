@@ -543,6 +543,7 @@ def record_checkpoint(
             **prior,
             "schema_version": 1,
             "input_identity": input_id,
+            "generation": int(row["attempts"] or 0),
             "completed_findings": findings,
             "intermediate_artifacts": artifacts,
             "remaining_objectives": remaining,
@@ -607,6 +608,8 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             context.get("authorized_workspace"),
             context.get("allowed_root") or str(Path(context.get("authorized_workspace", "")).parent),
         )
+    # Never leak raw/unverified checkpoint content into the serialized prompt context.
+    context.pop("checkpoint", None)
     cp = load_verified_checkpoint(row)
     if isinstance(cp, dict):
         cp_lines = []

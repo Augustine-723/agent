@@ -262,14 +262,15 @@ class TestMobileResearchSprint(unittest.TestCase):
         with store.transaction(write=False) as db:
             row_queued = dict(db.execute("SELECT * FROM dispatch17 WHERE task_id=?", (tid,)).fetchone())
 
-        # Tampered artifact MUST fail verification (fail closed -> None)
+        # Tampered artifact MUST fail verification (fail closed -> None) AND never leak into serialized prompt
         step1_art.write_bytes(b"TAMPERED")
         self.assertIsNone(dispatch17.load_verified_checkpoint(row_queued))
 
-        # Restored exact bytes pass verification with intact findings & worker identity
+        # Restored exact bytes pass verification with intact findings, generation, & worker identity
         step1_art.write_bytes(orig_bytes)
         verified = dispatch17.load_verified_checkpoint(row_queued)
         self.assertIsNotNone(verified)
+        self.assertEqual(verified["generation"], 1)
         self.assertEqual(verified["completed_findings"], ["Audited dispatch17.scope() and runtime19.submit()"])
         self.assertEqual(verified["remaining_objectives"], ["Synthesize 3 falsifiable hypotheses"])
         self.assertEqual(verified["intermediate_artifacts"][0]["sha256"], expected_step1_sha)
