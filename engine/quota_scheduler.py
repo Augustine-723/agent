@@ -168,8 +168,8 @@ def parse_quota_snapshot(
             wkind = _classify_window(r)
             if wkind is None:
                 continue
-            unit = str(r.get("unit") or "%").strip()
-            if unit and unit != "%":
+            unit = str(r.get("unit") or "").strip()
+            if unit != "%":
                 continue
             raw_left = r.get("left")
             if isinstance(raw_left, bool):
@@ -178,11 +178,13 @@ def parse_quota_snapshot(
                 left_val = float(raw_left)
             except (TypeError, ValueError):
                 continue
-            if not math.isfinite(left_val):
+            if not math.isfinite(left_val) or not 0 <= left_val <= 100:
                 continue
             left_pct = max(0.0, min(100.0, left_val))
             reset_s = _to_epoch_s(r.get("reset"))
-            if reset_s is not None and reset_s <= now:
+            if reset_s is None:
+                continue
+            if reset_s <= now:
                 reset_elapsed = True
             hours_to_reset = max(0.0, (reset_s - now) / 3600.0) if reset_s is not None else None
             info = {
@@ -621,6 +623,8 @@ def update_ledger(
     reset_log = ledger.setdefault("last_observed_before_reset", [])
 
     for prov, info in (decision.get("providers") or {}).items():
+        if not info.get("known"):
+            continue
         ps = prov_state.setdefault(prov, {"windows": {}})
         wins = ps.setdefault("windows", {})
         for wkind in ("short", "weekly"):
@@ -725,50 +729,42 @@ def detect_owner_active(
     cli_leases_dir: Optional[Path] = None,
     now_ts: Optional[float] = None,
     lease_max_age_s: float = 300.0,
+    ignore_lease: Optional[str] = None,
 ) -> Tuple[bool, str]:
-    """Privacy-safe, read-only detection of active owner workloads.
+    """Read-only task check; probe real dispatch17 flock leases, not file mtime.
 
-    Checks ONLY:
-      1. Running/queued tasks in `dispatch17` (read-only SQLite URI `?mode=ro`).
-      2. Fresh non-autodev interactive CLI leases under `cli_leases_dir`.
-    Never inspects desktop windows, games, or keystrokes.
+    dispatch17.owner is 'duo' even for user submissions, so all active runtime
+    work is treated conservatively as owner workload. Unknown is protective.
+    ignore_lease is solely for a lease already held by the current caller.
     """
     import sqlite3
-
-    now = float(time.time() if now_ts is None else now_ts)
-    db_p = Path(studio_db_path) if studio_db_path else (Path.home() / ".duo-research" / "studio.sqlite")
-    if db_p.is_file():
-        try:
-            con = sqlite3.connect(f"file:{db_p}?mode=ro", uri=True, timeout=2.0)
+    import fcntl
+    from contextlib import closing
+    db_p = Path(studio_db_path) if studio_db_path else Path.home() / ".duo-research" / "studio.sqlite"
+    leases_p = Path(cli_leases_dir) if cli_leases_dir else Path.home() / ".duo-research" / "cli-leases"
+    try:
+        with closing(sqlite3.connect(db_p.resolve().as_uri() + "?mode=ro", uri=True, timeout=2.0)) as con:
+            count = con.execute("SELECT COUNT(*) FROM dispatch17 WHERE state IN ('RUNNING','QUEUED','DISPATCHED')").fetchone()[0]
+        if count:
+            return True, f"dispatch17_active:{count}"
+    except (sqlite3.Error, OSError):
+        return True, "owner_unknown_database"
+    try:
+        for entry in leases_p.iterdir():
+            if entry.name == ignore_lease:
+                continue
+            if entry.is_symlink() or not entry.is_file():
+                return True, "owner_unknown_lease"
             try:
-                cur = con.execute(
-                    "SELECT COUNT(*) FROM dispatch17 WHERE state IN ('RUNNING', 'QUEUED', 'DISPATCHED')"
-                )
-                row = cur.fetchone()
-                if row and int(row[0] or 0) > 0:
-                    return True, f"dispatch17_active:{int(row[0])}"
-            finally:
-                con.close()
-        except Exception:
-            pass
-
-    leases_p = Path(cli_leases_dir) if cli_leases_dir else (Path.home() / ".duo-research" / "cli-leases")
-    if leases_p.is_dir():
-        try:
-            for entry in leases_p.iterdir():
-                if not entry.is_file():
-                    continue
-                if "autodev" in entry.name.lower():
-                    continue
-                try:
-                    age = now - entry.stat().st_mtime
-                    if 0 <= age <= float(lease_max_age_s):
+                with entry.open("rb") as lease:
+                    try:
+                        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
                         return True, f"interactive_lease:{entry.name}"
-                except OSError:
-                    continue
-        except OSError:
-            pass
-
+            except OSError:
+                return True, "owner_unknown_lease"
+    except OSError:
+        return True, "owner_unknown_leases"
     return False, "owner_idle"
 
 
@@ -807,7 +803,10 @@ def format_quota_summary(ledger_path: Path, *, zh: bool = True) -> str:
                 continue
             left = w.get("left_pct")
             delta = w.get("observed_provider_delta_pct")
-            w_bits.append(f"{wk} 剩 {left}% (Δ {delta}%)" if zh else f"{wk} {left}% left (Δ {delta}%)")
+            obs = w.get("at")
+            age = max(0, int(time.time() - obs)) if isinstance(obs, (int, float)) else None
+            age_txt = f"{age}s" if age is not None else "unknown"
+            w_bits.append(f"{wk} 上次觀測 {left}% (Δ {delta}%, age {age_txt})" if zh else f"{wk} last observed {left}% (Δ {delta}%, age {age_txt})")
         if w_bits:
             parts.append(f"{prov}: {', '.join(w_bits)}")
     prod_s = round(float(ledger.get("productive_seconds") or 0.0), 1)
@@ -819,13 +818,13 @@ def format_quota_summary(ledger_path: Path, *, zh: bool = True) -> str:
     if zh:
         lines = [
             f"- **配額觀測（provider 整體，非單一歸因）**：{' ｜ '.join(parts) if parts else '尚無觀測'}",
-            f"- **有效執行時間**：{prod_s}s｜完成回合：{comp_n}｜客觀驗證：{ver_n}｜重置前觀測紀錄：{pre_resets} 筆（重置瞬間未用額度標示未知）",
+            f"- **累計執行時間（非本日限定）**：{prod_s}s｜完成回合：{comp_n}｜客觀驗證：{ver_n}｜重置前觀測紀錄：{pre_resets} 筆（重置瞬間未用額度標示未知）",
             f"- **閒置/暫緩原因分布**：{idle_txt}",
         ]
     else:
         lines = [
             f"- **Quota (provider-wide, not autodev-only)**: {' | '.join(parts) if parts else 'no observation'}",
-            f"- **Productive time**: {prod_s}s | completed: {comp_n} | verified: {ver_n} | pre-reset records: {pre_resets} (exact unused-at-reset unknown)",
+            f"- **Cumulative execution time (not daily-only)**: {prod_s}s | completed: {comp_n} | verified: {ver_n} | pre-reset records: {pre_resets} (exact unused-at-reset unknown)",
             f"- **Idle/defer reasons**: {idle_txt}",
         ]
     return "\n".join(lines)
