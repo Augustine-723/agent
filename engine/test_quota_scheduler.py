@@ -292,9 +292,9 @@ class TestQuotaScheduler(unittest.TestCase):
             leases_d.mkdir()
             now = 1_700_000_000.0
 
-            # Absent DB/empty leases -> idle
+            # Absent DB/empty leases -> unknown and protected
             act, _ = qs.detect_owner_active(studio_db_path=root / "missing.sqlite", cli_leases_dir=leases_d, now_ts=now)
-            self.assertFalse(act)
+            self.assertTrue(act)
 
             # Running dispatch17 task -> active
             con = sqlite3.connect(str(db_p))
@@ -306,7 +306,7 @@ class TestQuotaScheduler(unittest.TestCase):
             self.assertTrue(act)
             self.assertEqual(reason, "dispatch17_active:1")
 
-            # Cleared DB + fresh interactive lease -> active
+            # Cleared DB + real flock, even if old mtime -> active
             con = sqlite3.connect(str(db_p))
             con.execute("DELETE FROM dispatch17")
             con.commit()
@@ -314,10 +314,14 @@ class TestQuotaScheduler(unittest.TestCase):
             import os
             lease = leases_d / "owner-session.lock"
             lease.write_text("pid=123", encoding="utf-8")
-            os.utime(lease, (now - 10, now - 10))
-            act, reason = qs.detect_owner_active(studio_db_path=db_p, cli_leases_dir=leases_d, now_ts=now)
-            self.assertTrue(act)
-            self.assertTrue(reason.startswith("interactive_lease:"))
+            os.utime(lease, (now - 10000, now - 10000))
+            import fcntl
+            with lease.open("rb") as locked:
+                fcntl.flock(locked, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                act, reason = qs.detect_owner_active(studio_db_path=db_p, cli_leases_dir=leases_d, now_ts=now)
+                self.assertTrue(act)
+                self.assertTrue(reason.startswith("interactive_lease:"))
+            self.assertEqual(qs.detect_owner_active(studio_db_path=db_p, cli_leases_dir=leases_d), (False, "owner_idle"))
 
     def test_adaptive_replan_cap_prompt_constraint_and_digest_summary(self):
         with tempfile.TemporaryDirectory() as td:
