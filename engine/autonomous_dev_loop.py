@@ -161,6 +161,13 @@ def _fetch_origin(repo_root: Path):
 
 
 def _notify_discord(level, event_key, summary, *, repo_root=None):
+    sink = os.environ.get("DUO_NOTIFY_SINK_FILE", "").strip()
+    if sink and not _dry_run_mode():
+        Path(sink).parent.mkdir(parents=True, exist_ok=True)
+        rec = {"ts": round(time.time(), 2), "level": level, "event_key": event_key, "summary": str(summary)[:500], "isolated_sink": True}
+        with open(sink, "a", encoding="utf-8") as sf:
+            sf.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return {"ok": True, "suppressed": "isolated_sink", "sink_file": sink}
     if _dry_run_mode() or _isolated_mode():
         return {"ok": False, "suppressed": "isolated_or_dry_run"}
     repo_root = Path(repo_root) if repo_root is not None else DEFAULT_ROOT
