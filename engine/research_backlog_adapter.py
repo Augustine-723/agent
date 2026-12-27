@@ -89,7 +89,8 @@ def adapt_research_backlog(
     with open(research_backlog_path, "r", encoding="utf-8") as f:
         src = json.load(f)
 
-    lock_path = f"{target_autodev_backlog_path}.lock"
+    # Coordinate with autonomous_dev_loop.py using the exact same autodev.lock mutex.
+    lock_path = os.path.join(os.path.dirname(os.path.abspath(target_autodev_backlog_path)), "autodev.lock")
     with _exclusive_lock(lock_path):
         if os.path.isfile(target_autodev_backlog_path):
             with open(target_autodev_backlog_path, "r", encoding="utf-8") as f:

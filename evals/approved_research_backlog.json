@@ -1,0 +1,29 @@
+{
+  "backlog_id": "duo-approved-research-backlog-v1",
+  "owner_constraints": {
+    "production_rc3_frozen": "e31024dde122d7caeafc3c75cb1c2b1853e9fca1",
+    "live_autodev_frozen": "0802095c396ee4a92860b17c86eafc3c2c6211ed",
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "items": [
+    {
+      "id": "res-verify-autodev-repo-isolation",
+      "status": "queued",
+      "priority": 1,
+      "approved_for_autodev": true,
+      "agent": "agy",
+      "timeout_s": 90,
+      "hypothesis": "Inspect engine/autonomous_dev_loop.py read-only and verify DUO_AUTODEV_REPO overrides DUO_AUTODEV_ROOT and isolated state dirs suppress live Discord notifications unless redirected to DUO_NOTIFY_SINK_FILE. Provide exact line evidence."
+    },
+    {
+      "id": "res-verify-adapter-shared-lock",
+      "status": "queued",
+      "priority": 2,
+      "approved_for_autodev": true,
+      "agent": "agy",
+      "timeout_s": 90,
+      "hypothesis": "Inspect engine/research_backlog_adapter.py read-only and verify it shares autodev.lock with autonomous_dev_loop.py and rejects non-hex SHA-256 digests. Provide exact line evidence."
+    }
+  ]
+}

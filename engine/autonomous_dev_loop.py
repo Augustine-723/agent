@@ -31,8 +31,13 @@ import experience_memory_bridge as emb
 import quota_scheduler as qs
 import swarm_coord as sc
 
-DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_ROOT", "/home/augustine/DuoAI-semantic-core"))
-DEFAULT_STATE_DIR = Path(os.environ.get("DUO_AUTODEV_STATE_DIR", str(Path.home() / ".duo-research")))
+DEFAULT_ROOT = Path(
+    os.environ.get("DUO_AUTODEV_REPO")
+    or os.environ.get("DUO_AUTODEV_ROOT")
+    or "/home/augustine/DuoAI-semantic-core"
+)
+_PROD_DEFAULT_STATE_DIR = Path.home() / ".duo-research"
+DEFAULT_STATE_DIR = Path(os.environ.get("DUO_AUTODEV_STATE_DIR", str(_PROD_DEFAULT_STATE_DIR)))
 DEFAULT_CLI_LEASES = Path.home() / ".duo-research" / "cli-leases"
 DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
 DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
@@ -112,10 +117,33 @@ def _fetch_origin(repo_root: Path):
         pass
 
 
+def _is_isolated_state_dir() -> bool:
+    try:
+        return DEFAULT_STATE_DIR.resolve() != _PROD_DEFAULT_STATE_DIR.resolve()
+    except Exception:
+        return str(DEFAULT_STATE_DIR) != str(_PROD_DEFAULT_STATE_DIR)
+
+
 def _notify_discord(level, event_key, summary):
-    # Fail-safe: never deliver live Discord messages from unit/integration test runners.
+    # Redirect to isolated JSONL sink if configured (canary verification without live Discord writes).
+    sink = os.environ.get("DUO_NOTIFY_SINK_FILE", "").strip()
+    if sink:
+        Path(sink).parent.mkdir(parents=True, exist_ok=True)
+        rec = {
+            "ts": round(time.time(), 2),
+            "level": level,
+            "event_key": event_key,
+            "summary": str(summary)[:500],
+            "isolated_sink": True,
+        }
+        with open(sink, "a", encoding="utf-8") as sf:
+            sf.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return {"ok": True, "suppressed": "isolated_sink", "sink_file": sink}
+    # Fail-safe: never deliver live Discord messages from test runners, dry-run, or isolated state dirs.
     if os.environ.get("DUO_DISABLE_DISCORD_NOTIFY") == "1" or "unittest" in sys.modules or "pytest" in sys.modules:
         return {"ok": False, "suppressed": "test_env"}
+    if _is_isolated_state_dir() and os.environ.get("DUO_ALLOW_ISOLATED_NOTIFY") != "1":
+        return {"ok": False, "suppressed": "isolated_state_dir"}
     luna_py = Path("/home/augustine/midnight-luna/.venv/bin/python")
     notifier = DEFAULT_ROOT / "engine" / "discord_notify.py"
     if not luna_py.is_file() or not notifier.is_file():
