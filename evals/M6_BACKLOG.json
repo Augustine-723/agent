@@ -1,5 +1,5 @@
 {
-  "backlog_id": "m6-adaptive-intelligence-research",
+  "backlog_id": "m6-m7-autonomous-intelligence-research",
   "owner_constraints": {
     "production_frozen_at": "e31024dde122d7caeafc3c75cb1c2b1853e9fca1",
     "autodev_timer_frozen_at": "0802095c396ee4a92860b17c86eafc3c2c6211ed",
@@ -11,28 +11,31 @@
     {
       "id": "m6-exp-01-selective-memory-counterfactual",
       "status": "completed",
-      "priority": 1,
-      "result_artifact": "evals/exp_m6_adaptive_memory_v2_noleak_results.json",
-      "report": "evals/M6_REPORT.md",
-      "finding": "Clean v2 (empty cwd, 40 calls): adaptive_with_verify=100% (neg=0, unnec_ret=0) vs evidence_gated=50% (neg=3), adaptive_retrieval=50% (neg=2, unnec_ret=0), existing_unfiltered=50% (neg=2, unnec_ret=2), no_memory=25%. Missing probe_only control noted by Codex review."
+      "artifact": "evals/exp_m6_adaptive_memory_v2_noleak_results.json"
     },
     {
       "id": "m6-exp-02-probe-only-ablation-and-failures",
-      "status": "queued",
-      "priority": 2,
-      "hypothesis": "Comparing probe_only vs adaptive_with_verify vs memory_only under realistic probe latency/cost and probe-failure (timeout/unavailable) regimes isolates whether memory adds measurable net value beyond probing alone."
+      "status": "completed",
+      "artifact": "evals/exp_m6_02_probe_ablation_results.json",
+      "note": "memory_then_probe & adaptive_policy corrected 10/10 vs memory_only 8/10 vs probe_only 7/10; canary=0/40"
     },
     {
       "id": "m6-exp-03-single-vs-cross-model-disagreement",
-      "status": "queued",
-      "priority": 3,
-      "hypothesis": "Cross-model independent review adds measurable error-detection value primarily on ambiguous/high-risk tasks with conflicting evidence, and adds unnecessary latency/cost on unambiguous tasks."
+      "status": "completed",
+      "artifact": "evals/exp_m6_03_cross_model_results.json",
+      "note": "NEGATIVE RESULT: single 5/6 (6 calls, 6.09s) vs cross-model 5/6 (12 calls, 10.48s), fixed=1 broke=1"
     },
     {
       "id": "m6-exp-04-legacy-31-receipt-reverification",
+      "status": "completed",
+      "artifact": "evals/exp_m6_04_legacy_31_results.json",
+      "note": "22/31 regex-matched test receipts, 9/31 prose-only unverified, 0/31 blocked; live DB untouched"
+    },
+    {
+      "id": "m7-exp-01-autonomous-problem-discovery",
       "status": "queued",
-      "priority": 4,
-      "hypothesis": "Re-verifying the 31 legacy autodev_memory.sqlite rows that have matching autodev_receipts/<obj>.md files against objective checks recovers usable lessons without promoting the 81 <1s stubs."
+      "priority": 1,
+      "hypothesis": "Preregistered paired evaluation of Duo's autonomous problem discovery on fresh isolated code finds independently verified actionable defects without excessive false alarms on clean controls."
     }
   ]
 }
