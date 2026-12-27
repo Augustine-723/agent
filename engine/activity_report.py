@@ -277,7 +277,7 @@ def collect_activity(
     st = _read_json(sd / "autodev_state.json", {"paused": False, "sessions": [], "replans": []})
     bl = _read_json(sd / "autodev_backlog.json", {"objectives": []})
 
-    sessions = [s for s in st.get("sessions", []) if float(s.get("started_at") or 0) >= start_ts]
+    sessions = [s for s in st.get("sessions", []) if start_ts <= float(s.get("started_at") or 0) <= end_ts]
     completed_sessions = [s for s in sessions if s.get("outcome") in ("COMPLETED", "COMPLETED_PEER_AGREED")]
     tested_sessions = []
     indep_verified_sessions = []
@@ -506,7 +506,7 @@ def format_report(data, *, zh=True):
                 lines.append("• 配額與自主排程：")
                 lines.append(qs.format_quota_summary(Path(data["quota_ledger_path"]), zh=True))
             except Exception:
-                pass
+                lines.append("  - 配額帳本目前無法讀取。")
         if data.get("recent_commits"):
             lines.append("• 近期實作提交（不代表已獨立驗證）：")
             for c in data["recent_commits"][:3]:
@@ -544,6 +544,13 @@ def format_report(data, *, zh=True):
     if data.get("dispatch17_snapshot"):
         d17 = ", ".join(f"{k}:{v}" for k, v in sorted(data["dispatch17_snapshot"].items()))
         lines.append(f"  - Runtime task snapshot (`dispatch17`, not double-counted): {d17}")
+    if data.get("quota_ledger_path"):
+        try:
+            import quota_scheduler as qs
+            lines.append("• Quota and autonomous scheduling:")
+            lines.append(qs.format_quota_summary(Path(data["quota_ledger_path"]), zh=False))
+        except Exception:
+            lines.append("  - Quota ledger unavailable.")
     if data.get("recent_commits"):
         lines.append("• Recent implemented commits (not yet independently verified):")
         for c in data["recent_commits"][:3]:
