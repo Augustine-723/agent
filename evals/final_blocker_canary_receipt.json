@@ -1,0 +1,73 @@
+{
+  "candidate_code_commit": "36e2b02da704159982a2c79b3053e33dc1710b3a",
+  "branch": "feat/autodev-isolation-reconciled",
+  "regression_tests": "43/43 OK in 5.702s (test_operational_blockers, test_autodev_operational_isolation, test_research_backlog_adapter, test_autonomous_dev_loop, test_quota_scheduler)",
+  "canary_runner": "systemd-run --user --wait --collect (3 consecutive ticks)",
+  "manual_import_used": false,
+  "lifecycle_replenishment_verified": true,
+  "max_new_per_tick": 2,
+  "shared_ctl_lock_verified": true,
+  "live_discord_sent": false,
+  "sink_notifications_via_real_tick": [
+    {
+      "event_key": "autodev-autodev-cac8c2a270ea",
+      "objective_id": "res-verify-ctl-lock-contract",
+      "isolated_sink": true
+    },
+    {
+      "event_key": "autodev-autodev-50e0504515d5",
+      "objective_id": "res-verify-memory-provenance-gate",
+      "isolated_sink": true
+    },
+    {
+      "event_key": "autodev-autodev-ec0add51f30e",
+      "objective_id": "res-verify-problem-discovery-safety",
+      "isolated_sink": true
+    }
+  ],
+  "extra_sink_note": "Agent-side probe event_key='should-not-send' was also safely redirected to isolated_sink=true (zero live Discord traffic).",
+  "sessions": [
+    {
+      "objective_id": "res-verify-ctl-lock-contract",
+      "outcome": "COMPLETED",
+      "duration_s": 21.45,
+      "head_sha": "36e2b02",
+      "objective_verified": false,
+      "systemd_runtime_s": 25.355,
+      "exit_code": 0
+    },
+    {
+      "objective_id": "res-verify-memory-provenance-gate",
+      "outcome": "COMPLETED",
+      "duration_s": 32.32,
+      "head_sha": "36e2b02",
+      "objective_verified": false,
+      "systemd_runtime_s": 35.536,
+      "exit_code": 0
+    },
+    {
+      "objective_id": "res-verify-problem-discovery-safety",
+      "outcome": "COMPLETED",
+      "duration_s": 22.18,
+      "head_sha": "36e2b02",
+      "objective_verified": false,
+      "systemd_runtime_s": 25.684,
+      "exit_code": 0
+    }
+  ],
+  "backlog_statuses": {
+    "res-verify-ctl-lock-contract": "completed",
+    "res-verify-memory-provenance-gate": "completed",
+    "res-verify-problem-discovery-safety": "completed"
+  },
+  "live_services_unchanged": {
+    "duo_engine_rc3": "e31024dde122d7caeafc3c75cb1c2b1853e9fca1",
+    "duo_autodev_timer": "0802095c396ee4a92860b17c86eafc3c2c6211ed",
+    "live_autodev_last_tick": "skipped_wake (waiting_next_tick:3518s, llm_invoked=false)",
+    "sentinel_note": "PRE_STUDIO != POST_STUDIO only due to normal live duo-engine background activity; live autodev_backlog.json and unit file untouched."
+  },
+  "methodological_gates": {
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  }
+}
