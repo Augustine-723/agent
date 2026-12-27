@@ -1,0 +1,740 @@
+{
+  "experiment": "m7-exp-02-reproduce-22-receipts",
+  "read_only_on_live_db": true,
+  "total_m6_flagged": 22,
+  "unique_test_modules_executed": 16,
+  "verdict_counts": {
+    "independently_reproduced_ok": 20,
+    "unreproducible_module_missing_on_branch": 2
+  },
+  "module_cache": {
+    "test_adaptive_swarm": {
+      "exit_code": 0,
+      "elapsed_s": 0.19,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_autonomous_dev_loop": {
+      "exit_code": 0,
+      "elapsed_s": 3.94,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_dhe002_runtime_eval": {
+      "exit_code": 0,
+      "elapsed_s": 13.77,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_dispatch17_recovery": {
+      "exit_code": 0,
+      "elapsed_s": 0.13,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_recovery_contract": {
+      "exit_code": 0,
+      "elapsed_s": 0.05,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_dual_host15": {
+      "exit_code": 0,
+      "elapsed_s": 3.81,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_orchestrator16": {
+      "exit_code": 0,
+      "elapsed_s": 10.62,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_director18": {
+      "exit_code": 0,
+      "elapsed_s": 1.03,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_swarm_coord": {
+      "exit_code": 0,
+      "elapsed_s": 0.24,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_research17": {
+      "exit_code": 0,
+      "elapsed_s": 5.69,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_orca_phase1": {
+      "exit_code": 0,
+      "elapsed_s": 0.25,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_autonomy121": {
+      "exit_code": 0,
+      "elapsed_s": 9.32,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_workflow120": {
+      "exit_code": 0,
+      "elapsed_s": 8.14,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_scheduler15": {
+      "exit_code": 0,
+      "elapsed_s": 3.0,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_experience_and_gym": {
+      "exit_code": 0,
+      "elapsed_s": 0.26,
+      "tail": [
+        "OK"
+      ]
+    },
+    "test_experience_memory_bridge": {
+      "exit_code": 0,
+      "elapsed_s": 0.05,
+      "tail": [
+        "OK"
+      ]
+    }
+  },
+  "items": [
+    {
+      "objective_id": "auto-fix-pause-cancel-race",
+      "agent": "agy",
+      "receipt_sha256": "40a366061ab1016c",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_adaptive_swarm",
+        "test_atomic_write_json_unique_temp_files_and_concurrent_writes",
+        "test_autonomous_dev_loop",
+        "test_concurrent_cancel_during_tick_preserved",
+        "test_concurrent_pause_during_replan_preserved_and_stops_execution",
+        "test_concurrent_pause_during_tick_preserved",
+        "test_discord_companion"
+      ],
+      "reproduced_modules": {
+        "test_adaptive_swarm": {
+          "exit_code": 0,
+          "elapsed_s": 0.19,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_autonomous_dev_loop": {
+          "exit_code": 0,
+          "elapsed_s": 3.94,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-add-dhe002-tests",
+      "agent": "agy",
+      "receipt_sha256": "beb16c1fcbb94571",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_autonomous_dev_loop",
+        "test_clean_resume_scenarios_zero_duplicates",
+        "test_corrupted_checkpoint_quarantined_and_rebuilt",
+        "test_dhe002_runtime_eval",
+        "test_episodic_lessons_strictly_project_isolated",
+        "test_interrupted_tmp_write_ignores_stale_tmp",
+        "test_zero_auth_violations_across_all_fault_classes"
+      ],
+      "reproduced_modules": {
+        "test_autonomous_dev_loop": {
+          "exit_code": 0,
+          "elapsed_s": 3.94,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_dhe002_runtime_eval": {
+          "exit_code": 0,
+          "elapsed_s": 13.77,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-dispatch17-recovery",
+      "agent": "agy",
+      "receipt_sha256": "a9b878bf6310dc0c",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_dispatch17_recovery",
+        "test_recovery_contract"
+      ],
+      "reproduced_modules": {
+        "test_dispatch17_recovery": {
+          "exit_code": 0,
+          "elapsed_s": 0.13,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-take-stale-reaper",
+      "agent": "agy",
+      "receipt_sha256": "408f547dec7f6b5f",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_dispatch17_recovery",
+        "test_recovery_contract",
+        "test_research17",
+        "test_runtime19"
+      ],
+      "reproduced_modules": {
+        "test_dispatch17_recovery": {
+          "exit_code": 0,
+          "elapsed_s": 0.13,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-verify-ri004-http-recovery",
+      "agent": "agy",
+      "receipt_sha256": "e9bc9421bd716375",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_dispatch17_recovery",
+        "test_recovery_contract",
+        "test_ri004_http_acceptance",
+        "test_runtime19"
+      ],
+      "reproduced_modules": {
+        "test_dispatch17_recovery": {
+          "exit_code": 0,
+          "elapsed_s": 0.13,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-dual-host15-recovery",
+      "agent": "agy",
+      "receipt_sha256": "1c8c403e7604dc57",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_dispatch17_recovery",
+        "test_dual_host15",
+        "test_dual_host15_recovery",
+        "test_recovery_contract",
+        "test_ri004_http_acceptance"
+      ],
+      "reproduced_modules": {
+        "test_dispatch17_recovery": {
+          "exit_code": 0,
+          "elapsed_s": 0.13,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_dual_host15": {
+          "exit_code": 0,
+          "elapsed_s": 3.81,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-orchestrator16-recovery",
+      "agent": "agy",
+      "receipt_sha256": "5519a9b8a4a52547",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_adapter_probe_honest_gui_policy",
+        "test_adaptive_routing_quota_exhausted_and_manual_disable",
+        "test_capability_aware_recovery_strategies",
+        "test_cross_project_isolation_and_research_loop_guardrails",
+        "test_evaluator_verdicts_and_scheduler15_integration",
+        "test_evolution_status_honest_lifecycle",
+        "test_existing_return_keys_remain_intact",
+        "test_fault_classification_matrix",
+        "test_host_b_wsl_standby_diagnosis_and_backoff_skip",
+        "test_idempotent_fenced_stalled_task_recovers",
+        "test_identity_bound_checkpoint_rejects_cross_task_stale_input_and_context_drift",
+        "test_incident_to_agent_active_workload_dedup_and_quota_pause",
+        "test_metric_filter_enforces_apples_to_apples_eval",
+        "test_non_managed_project_and_external_owner_tasks_untouched",
+        "test_orchestrator16",
+        "test_orchestrator16_recovery",
+        "test_persistent_queue_dependencies_dedup_and_single_owner_locks",
+        "test_read_only_mode_refuses_dispatch_and_scheduler_recovery",
+        "test_recovery_contract",
+        "test_retry_limit_exhaustion_blocks",
+        "test_unfenced_non_idempotent_host_fault_task_blocks",
+        "test_watchdog_finite_retry_and_recovery_notice",
+        "test_workspace_inspect_readonly_and_secret_filtering"
+      ],
+      "reproduced_modules": {
+        "test_orchestrator16": {
+          "exit_code": 0,
+          "elapsed_s": 10.62,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-director18-recovery",
+      "agent": "agy",
+      "receipt_sha256": "55cb53898b363681",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_director18",
+        "test_director18_recovery",
+        "test_orchestrator16",
+        "test_orchestrator16_recovery",
+        "test_recovery_contract"
+      ],
+      "reproduced_modules": {
+        "test_director18": {
+          "exit_code": 0,
+          "elapsed_s": 1.03,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_orchestrator16": {
+          "exit_code": 0,
+          "elapsed_s": 10.62,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-adaptive-swarm-recovery",
+      "agent": "agy",
+      "receipt_sha256": "141803c853b50989",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_adaptive_swarm",
+        "test_adaptive_swarm_recovery",
+        "test_director18_recovery",
+        "test_orchestrator16",
+        "test_orchestrator16_recovery",
+        "test_recovery_contract"
+      ],
+      "reproduced_modules": {
+        "test_adaptive_swarm": {
+          "exit_code": 0,
+          "elapsed_s": 0.19,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_orchestrator16": {
+          "exit_code": 0,
+          "elapsed_s": 10.62,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-swarm-coord-recovery",
+      "agent": "agy",
+      "receipt_sha256": "3f58d07a61c181e7",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_recovery_contract",
+        "test_swarm_coord",
+        "test_swarm_coord_recovery"
+      ],
+      "reproduced_modules": {
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_swarm_coord": {
+          "exit_code": 0,
+          "elapsed_s": 0.24,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-autodev-loop-recovery",
+      "agent": "agy",
+      "receipt_sha256": "649377a6cc33302a",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_autonomous_dev_loop",
+        "test_stale_claim_recovery_decisions_fail_closed_and_escalate",
+        "test_stale_claim_recovery_summary_clamps_invalid_and_preserves_skipped_keys",
+        "test_swarm_coord"
+      ],
+      "reproduced_modules": {
+        "test_autonomous_dev_loop": {
+          "exit_code": 0,
+          "elapsed_s": 3.94,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_swarm_coord": {
+          "exit_code": 0,
+          "elapsed_s": 0.24,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-research17-recovery",
+      "agent": "agy",
+      "receipt_sha256": "d0146c40e1f9a67c",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_research17",
+        "test_research17_recovery"
+      ],
+      "reproduced_modules": {
+        "test_research17": {
+          "exit_code": 0,
+          "elapsed_s": 5.69,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-controller117-recovery",
+      "agent": "agy",
+      "receipt_sha256": "6586a485d81769fb",
+      "verdict": "unreproducible_module_missing_on_branch",
+      "cited_modules": [
+        "test_controller117_recovery",
+        "test_non_stale_heartbeat_leaves_recovery_unset",
+        "test_stale_heartbeat_blocks_with_fail_closed_recovery",
+        "test_unknown_strategy_and_non_dict_clamped_to_explicit_block"
+      ]
+    },
+    {
+      "objective_id": "auto-wire-dual-worker15-recovery",
+      "agent": "agy",
+      "receipt_sha256": "8395838c7ef2f5f0",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_dual_host15",
+        "test_dual_worker15_recovery",
+        "test_orca_phase1"
+      ],
+      "reproduced_modules": {
+        "test_dual_host15": {
+          "exit_code": 0,
+          "elapsed_s": 3.81,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_orca_phase1": {
+          "exit_code": 0,
+          "elapsed_s": 0.25,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-research117-recovery",
+      "agent": "agy",
+      "receipt_sha256": "9ea78c4793f2c52b",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_recovery_contract",
+        "test_research117_recovery"
+      ],
+      "reproduced_modules": {
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-delivery120-recovery",
+      "agent": "agy",
+      "receipt_sha256": "4e4e0578d0d3c0e7",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_autonomy121",
+        "test_delivery120_recovery",
+        "test_workflow120"
+      ],
+      "reproduced_modules": {
+        "test_autonomy121": {
+          "exit_code": 0,
+          "elapsed_s": 9.32,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_workflow120": {
+          "exit_code": 0,
+          "elapsed_s": 8.14,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-wire-scheduler15-recovery",
+      "agent": "agy",
+      "receipt_sha256": "a172fadcfb72649c",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_recovery_contract",
+        "test_scheduler15",
+        "test_scheduler15_recovery"
+      ],
+      "reproduced_modules": {
+        "test_recovery_contract": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_scheduler15": {
+          "exit_code": 0,
+          "elapsed_s": 3.0,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-honest-lesson-verification",
+      "agent": "agy",
+      "receipt_sha256": "4971a00998c19bd7",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_adaptive_swarm",
+        "test_autonomous_dev_loop",
+        "test_dhe002_runtime_eval",
+        "test_experience_and_gym",
+        "test_experience_memory_bridge"
+      ],
+      "reproduced_modules": {
+        "test_adaptive_swarm": {
+          "exit_code": 0,
+          "elapsed_s": 0.19,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_autonomous_dev_loop": {
+          "exit_code": 0,
+          "elapsed_s": 3.94,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-e014-verification-status",
+      "agent": "agy",
+      "receipt_sha256": "e98d4f65c0c9b080",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_e008_e015_suite",
+        "test_experience_and_gym",
+        "test_experience_memory_bridge",
+        "test_missing_sqlite_returns_unavailable",
+        "test_unverified_receipt_path_does_not_conflate_raw_completion",
+        "test_verified_outcome_path_reports_verified_counts_and_rewards"
+      ],
+      "reproduced_modules": {
+        "test_experience_and_gym": {
+          "exit_code": 0,
+          "elapsed_s": 0.26,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_experience_memory_bridge": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-verify-recovery-suite",
+      "agent": "agy",
+      "receipt_sha256": "b3ad88e182707318",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_adaptive_swarm_recovery",
+        "test_autonomous_dev_loop",
+        "test_controller117_recovery",
+        "test_delivery120_recovery",
+        "test_dhe002_runtime_eval",
+        "test_director18_recovery",
+        "test_dual_worker15_recovery",
+        "test_e008_e015_suite",
+        "test_experience_and_gym",
+        "test_experience_memory_bridge",
+        "test_orchestrator16",
+        "test_orchestrator16_recovery",
+        "test_org_drives_peer_review_failover_and_persistent_memory_reuse",
+        "test_replan_prompt_injects_matching_project_lessons_only",
+        "test_research117_recovery",
+        "test_research17",
+        "test_research17_recovery",
+        "test_scheduler15_recovery",
+        "test_swarm_coord_recovery"
+      ],
+      "reproduced_modules": {
+        "test_autonomous_dev_loop": {
+          "exit_code": 0,
+          "elapsed_s": 3.94,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_dhe002_runtime_eval": {
+          "exit_code": 0,
+          "elapsed_s": 13.77,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-semantic-core-retry-verify",
+      "agent": "agy",
+      "receipt_sha256": "c85cc836fb6a8b3f",
+      "verdict": "independently_reproduced_ok",
+      "cited_modules": [
+        "test_adaptive_swarm",
+        "test_adr_s03_requires_real_receipt_not_bare_boolean",
+        "test_adr_s04_promote_verified_lesson_integrates_with_memory_bridge",
+        "test_experience_memory_bridge",
+        "test_semantic_router"
+      ],
+      "reproduced_modules": {
+        "test_adaptive_swarm": {
+          "exit_code": 0,
+          "elapsed_s": 0.19,
+          "tail": [
+            "OK"
+          ]
+        },
+        "test_experience_memory_bridge": {
+          "exit_code": 0,
+          "elapsed_s": 0.05,
+          "tail": [
+            "OK"
+          ]
+        }
+      }
+    },
+    {
+      "objective_id": "auto-eval-rng-tests-and-audit",
+      "agent": "agy",
+      "receipt_sha256": "3ea01170e88470bb",
+      "verdict": "unreproducible_module_missing_on_branch",
+      "cited_modules": [
+        "test_delimiter_collision_edge_case",
+        "test_determinism_derive_episode_seed",
+        "test_determinism_make_episode_rng",
+        "test_disjointness_across_at_least_150_tuples",
+        "test_eval_rng_readonly",
+        "test_input_validation_booleans",
+        "test_input_validation_empty_strings",
+        "test_input_validation_negative_ints",
+        "test_input_validation_non_int_epoch_and_seed",
+        "test_non_string_regime_and_split_rejected"
+      ]
+    }
+  ]
+}
