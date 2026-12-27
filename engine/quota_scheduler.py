@@ -401,6 +401,8 @@ def recommend_schedule(
     reserve_short_pct: float = DEFAULT_RESERVE_SHORT_PCT,
     reserve_weekly_pct: float = DEFAULT_RESERVE_WEEKLY_PCT,
     owner_reserve_pct: float = DEFAULT_OWNER_RESERVE_PCT,
+    allow_replan_accel: bool = False,
+    surplus_dormant_interval_s: int = 900,
 ) -> dict:
     """Compute a strict, fail-closed quota-aware scheduling decision (zero LLM calls)."""
     now = float(time.time() if now_ts is None else now_ts)
@@ -443,17 +445,23 @@ def recommend_schedule(
         }
 
     if not ranked:
-        interval = int(max_interval_s)
+        has_surplus = any(a["pre_reset_surplus"] for a in eligible)
+        if allow_replan_accel and has_surplus and not owner_active:
+            interval = min(int(max_interval_s), max(int(min_interval_s), int(surplus_dormant_interval_s)))
+            idle_reason = "no_pending_work_surplus_replan"
+        else:
+            interval = int(max_interval_s)
+            idle_reason = "no_pending_work"
         return {
             "action": "dormant",
-            "idle_reason": "no_pending_work",
+            "idle_reason": idle_reason,
             "selected_objective_id": None,
             "selected_provider": None,
             "eligible_providers": eligible_names,
             "organization_hint": None,
             "recommended_interval_s": interval,
             "next_tick_at": round(now + interval, 2),
-            "pre_reset_surplus": any(a["pre_reset_surplus"] for a in eligible),
+            "pre_reset_surplus": has_surplus,
             "owner_active": bool(owner_active),
             "quota_known": any_known,
             "providers": assessed,

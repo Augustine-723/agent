@@ -262,6 +262,32 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, 
     )
 
 
+def _can_accelerate_empty_replan(
+    repo_root: Path,
+    backlog: dict,
+    state: dict,
+    *,
+    enable_replan: bool,
+    max_replans_per_day: int,
+) -> bool:
+    """Permit 900s empty-backlog surplus wake ONLY when replanning is actually eligible."""
+    if not enable_replan or state.get("paused"):
+        return False
+    today = datetime.date.today().isoformat()
+    replans = state.get("replans", [])
+    today_count = sum(1 for r in replans if r.get("day") == today)
+    if today_count >= int(max_replans_per_day):
+        return False
+    fp = _context_fingerprint(repo_root, backlog, state)
+    if state.get("last_no_work_fp") == fp:
+        return False
+    fp_rejects = sum(
+        1 for r in replans
+        if r.get("day") == today and r.get("fp") == fp and str(r.get("outcome") or "").startswith("rejected:")
+    )
+    return fp_rejects < 2
+
+
 def _try_replan(
     repo_root: Path,
     backlog: dict,
@@ -1009,12 +1035,20 @@ def tick(
         if enforce_quota:
             try:
                 post_raw = observe_quota()
+                allow_accel = _can_accelerate_empty_replan(
+                    repo_root,
+                    backlog,
+                    state,
+                    enable_replan=enable_replan,
+                    max_replans_per_day=qs.effective_max_replans_per_day(decision, base_cap=max_replans_per_day),
+                )
                 post_decision = qs.recommend_schedule(
                     post_raw,
                     backlog.get("objectives", []),
                     now_ts=now_ts if now_ts is not None else finished_at,
                     host_ok=True,
                     owner_active=eff_owner_active,
+                    allow_replan_accel=allow_accel,
                 )
             except Exception:
                 post_decision = qs.recommend_schedule(None, backlog.get("objectives", []), now_ts=finished_at, owner_active=True)

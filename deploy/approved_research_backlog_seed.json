@@ -55,6 +55,28 @@
       "uncertainty": 5,
       "notify_on_complete": false,
       "prompt": "Review existing saved single versus cross-model experiments and their failure receipts. Identify one measurable unresolved reliability gap and propose a held-out behavior check. Do not repeat solved benchmarks or use sealed final data."
+    },
+    {
+      "id": "res-autonomous-problem-discovery",
+      "status": "pending",
+      "category": "research",
+      "expected_value": 8,
+      "risk": "low",
+      "cost": 3,
+      "uncertainty": 6,
+      "notify_on_complete": false,
+      "prompt": "Inspect recent autodev receipts and runtime failure logs read-only. Formulate one falsifiable hypothesis about a recurring reliability or efficiency gap and specify an isolated deterministic experiment with pass/fail criteria. Do not modify production."
+    },
+    {
+      "id": "res-continuous-learning-acceptance",
+      "status": "pending",
+      "category": "research",
+      "expected_value": 8,
+      "risk": "low",
+      "cost": 3,
+      "uncertainty": 6,
+      "notify_on_complete": false,
+      "prompt": "Define objective acceptance criteria for promoting a continuous-learning or memory-retrieval policy using matched budgets, unseen tasks, and negative-transfer controls. Distinguish completed runs from independently verified capability gains. Read-only analysis only."
     }
   ]
 }

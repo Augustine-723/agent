@@ -87,9 +87,37 @@ class TestQuotaScheduler(unittest.TestCase):
     def test_no_quota_consumption_when_no_pending_work(self):
         now = 1_700_000_000.0
         q = _make_quota(now_s=now, gem_wk=90.0, gem_wk_h=2.0, gem_5h=95.0)
+        # Default (allow_replan_accel=False) keeps full 3600s dormant interval
         dec = qs.recommend_schedule(q, [], now_ts=now)
         self.assertEqual(dec["action"], "dormant")
         self.assertEqual(dec["idle_reason"], "no_pending_work")
+        self.assertEqual(dec["recommended_interval_s"], 3600)
+
+        # Surplus + owner idle + replanning eligible -> 900s (15 min)
+        dec_acc = qs.recommend_schedule(q, [], now_ts=now, owner_active=False, allow_replan_accel=True)
+        self.assertEqual(dec_acc["action"], "dormant")
+        self.assertEqual(dec_acc["idle_reason"], "no_pending_work_surplus_replan")
+        self.assertEqual(dec_acc["recommended_interval_s"], 900)
+
+        # Owner active OR no surplus -> stays 3600s
+        dec_own = qs.recommend_schedule(q, [], now_ts=now, owner_active=True, allow_replan_accel=True)
+        self.assertEqual(dec_own["recommended_interval_s"], 3600)
+        q_nosurp = _make_quota(now_s=now, gem_wk=40.0, gem_wk_h=120.0, gem_5h=50.0, codex_wk=40.0, codex_wk_h=120.0)
+        dec_ns = qs.recommend_schedule(q_nosurp, [], now_ts=now, owner_active=False, allow_replan_accel=True)
+        self.assertEqual(dec_ns["recommended_interval_s"], 3600)
+
+    def test_can_accelerate_empty_replan_respects_fp_cooldown_and_budget(self):
+        import datetime as _dt
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            today = _dt.date.today().isoformat()
+            bl = {"objectives": []}
+            base_state = {"paused": False, "last_head": None, "replans": []}
+            self.assertTrue(adl._can_accelerate_empty_replan(root, bl, base_state, enable_replan=True, max_replans_per_day=8))
+            fp = adl._context_fingerprint(root, bl, base_state)
+            self.assertFalse(adl._can_accelerate_empty_replan(root, bl, {**base_state, "last_no_work_fp": fp}, enable_replan=True, max_replans_per_day=8))
+            self.assertFalse(adl._can_accelerate_empty_replan(root, bl, {**base_state, "replans": [{"day": today, "fp": fp, "outcome": "rejected:x"}, {"day": today, "fp": fp, "outcome": "rejected:y"}]}, enable_replan=True, max_replans_per_day=8))
+            self.assertFalse(adl._can_accelerate_empty_replan(root, bl, {**base_state, "replans": [{"day": today, "fp": "other"}] * 8}, enable_replan=True, max_replans_per_day=8))
 
     def test_emergency_reserve_cost_margin_and_owner_reserved_capacity(self):
         now = 1_700_000_000.0
