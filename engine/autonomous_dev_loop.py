@@ -1097,6 +1097,33 @@ def tick(
             sc.release_objective(obj_id, owner="autodev-worker", status="RELEASED", db_path=memory_db_path)
         finished_at = time.time()
 
+        # Independently execute allowlisted verification_cmd when configured on the objective.
+        vcmd = obj.get("verification_cmd")
+        if (
+            not exec_trace.get("objective_verified")
+            and outcome in ("COMPLETED", "COMPLETED_PEER_AGREED", "COMPLETED_UNREVIEWED")
+            and isinstance(vcmd, list)
+            and vcmd
+        ):
+            ok_vcmd, v_reason = _is_safe_deterministic_cmd(vcmd)
+            if ok_vcmd:
+                venv = dict(os.environ)
+                eng_dir = str(Path(repo_root) / "engine")
+                venv["PYTHONPATH"] = f"{eng_dir}:{venv['PYTHONPATH']}" if venv.get("PYTHONPATH") else eng_dir
+                try:
+                    vp = subprocess.run(vcmd, cwd=str(repo_root), env=venv, capture_output=True, text=True, timeout=60)
+                    exec_trace["verification_cmd"] = vcmd
+                    exec_trace["verification_exit_code"] = vp.returncode
+                    exec_trace["objective_verified"] = vp.returncode == 0
+                    if vp.returncode == 0 and outcome == "COMPLETED_UNREVIEWED":
+                        outcome = "COMPLETED"
+                except (OSError, subprocess.SubprocessError) as vexc:
+                    exec_trace["verification_cmd"] = vcmd
+                    exec_trace["verification_error"] = type(vexc).__name__
+                    exec_trace["objective_verified"] = False
+            else:
+                exec_trace["verification_rejected"] = v_reason
+
         # Objective completion guard (unified contract): never treat bare prose receipts as objectively verified.
         if (
             (obj.get("requires_objective_verification") or obj.get("requires_objective_receipt"))

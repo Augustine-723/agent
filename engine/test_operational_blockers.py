@@ -170,6 +170,45 @@ class TestOperationalBlockers(unittest.TestCase):
             self.assertFalse(res["receipt"]["objective_verified"])
             self.assertEqual(res["receipt"]["outcome"], "COMPLETED_UNREVIEWED")
 
+    def test_verification_cmd_executes_independently_and_sets_objective_verified(self):
+        with tempfile.TemporaryDirectory() as td:
+            rdir = Path(td) / "receipts"
+            rdir.mkdir()
+            state_dir = Path(td) / "state"
+            state_dir.mkdir()
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "t@t"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+            (repo / "test_ok.py").write_text("import unittest\nclass T(unittest.TestCase):\n def test_p(self): self.assertEqual(1,1)\n", encoding="utf-8")
+            subprocess.run(["git", "add", "test_ok.py"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-qm", "init"], cwd=repo, check=True)
+
+            bl = state_dir / "autodev_backlog.json"
+            bl.write_text(json.dumps({"objectives": [{
+                "id": "vcmd-pass-obj",
+                "status": "pending",
+                "agent": "agy",
+                "prompt": "Check test_ok.py",
+                "requires_objective_verification": True,
+                "verification_cmd": ["python3", "-m", "unittest", "test_ok.py"],
+            }]}), encoding="utf-8")
+            res = adl.tick(
+                repo_root=repo,
+                state_path=state_dir / "autodev_state.json",
+                backlog_path=bl,
+                lock_path=state_dir / "autodev.lock",
+                receipts_dir=rdir,
+                memory_db_path=state_dir / "mem.sqlite",
+                quota_ledger_path=state_dir / "ql.json",
+                check_git=False,
+                available_providers=["agy"],
+                agent_runner=lambda *a, **kw: (0, "Checked.", ""),
+            )
+            self.assertTrue(res["receipt"]["objective_verified"])
+            self.assertEqual(res["receipt"]["outcome"], "COMPLETED")
+
 
 if __name__ == "__main__":
     unittest.main()
