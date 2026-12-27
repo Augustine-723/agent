@@ -33,6 +33,28 @@
       "uncertainty": 4,
       "notify_on_complete": false,
       "prompt": "Inspect host_health_monitor.py read-only and verify how GitHub CLI/credential readiness and TLS readability are checked without exposing secrets. Propose minimal deterministic assertions to cover post-reboot authentication regressions."
+    },
+    {
+      "id": "res-memory-negative-transfer-audit",
+      "status": "pending",
+      "category": "research",
+      "expected_value": 8,
+      "risk": "low",
+      "cost": 3,
+      "uncertainty": 6,
+      "notify_on_complete": false,
+      "prompt": "Review existing verified-memory retrieval and project isolation evidence. Propose one deterministic stale-memory and cross-project denial check; distinguish reported findings from executed evidence. Do not read external private projects or promote a policy."
+    },
+    {
+      "id": "res-adaptive-swarm-evidence-review",
+      "status": "pending",
+      "category": "research",
+      "expected_value": 7,
+      "risk": "low",
+      "cost": 3,
+      "uncertainty": 5,
+      "notify_on_complete": false,
+      "prompt": "Review existing saved single versus cross-model experiments and their failure receipts. Identify one measurable unresolved reliability gap and propose a held-out behavior check. Do not repeat solved benchmarks or use sealed final data."
     }
   ]
 }
