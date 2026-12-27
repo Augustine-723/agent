@@ -1,0 +1,14 @@
+{
+  "candidate_code_commit": "12aa365c9679817f652b24d4ecb0c7710241c54b",
+  "objective_id": "res-verify-isolation-regression-suite",
+  "outcome": "COMPLETED",
+  "objective_verified": true,
+  "reward": 1.0,
+  "duration_s": 32.5,
+  "head_sha": "12aa365",
+  "backlog_status": "completed",
+  "shared_ctl_lock_exists": true,
+  "sink_notification_count": 1,
+  "live_discord_sent": false,
+  "research_import_error": null
+}
