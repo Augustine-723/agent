@@ -1201,6 +1201,29 @@ def sync_web_tasks_to_watcher(watcher, rt, channel_id, *, project_ids=("system-i
     return added
 
 
+def prepare_direct_reply_attachments(res):
+    """Validate and extract direct SHA-256-verified attachment blobs from handle_message() response."""
+    items = []
+    failed = []
+    if not (isinstance(res, dict) and res.get("ok") and res.get("deliver_attachments")):
+        return items, failed
+    for att in (res.get("attachments") or []):
+        if not isinstance(att, dict):
+            continue
+        fname = str(att.get("filename") or "").strip()
+        blob = att.get("bytes")
+        exp_sha = str(att.get("sha256") or "").strip().lower()
+        if not fname or not isinstance(blob, (bytes, bytearray)) or not blob:
+            failed.append(fname or "<unnamed>")
+            continue
+        b = bytes(blob)
+        if exp_sha and hashlib.sha256(b).hexdigest() != exp_sha:
+            failed.append(fname)
+            continue
+        items.append((fname, b))
+    return items, failed
+
+
 async def run_listener(base_url: str, db_path: Path):
     """Run the bidirectional Discord Companion listener wired to the live DuoAI HTTP API."""
     cfg = dt.load_auth_config()
@@ -1299,7 +1322,13 @@ async def run_listener(base_url: str, db_path: Path):
                 watcher.record_message_task(message.id, tid, pid)
             reply_files = []
             reply_text = res["reply"]
-            if res.get("ok") and res.get("deliver_attachments") and res.get("artifacts"):
+            if res.get("ok") and res.get("deliver_attachments") and res.get("attachments"):
+                direct_items, failed_files = prepare_direct_reply_attachments(res)
+                for fname, blob in direct_items:
+                    reply_files.append(discord.File(io.BytesIO(blob), filename=fname))
+                if failed_files:
+                    reply_text += "\n(注意：無法附上部分檔案：" + ", ".join(failed_files) + ")"
+            elif res.get("ok") and res.get("deliver_attachments") and res.get("artifacts"):
                 pid = res.get("project_id", "system-inspection")
                 tid_ctx = res.get("task_id")
                 meta_by_name = {

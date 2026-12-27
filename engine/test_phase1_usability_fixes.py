@@ -199,6 +199,20 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
                 self.assertEqual(att["filename"], "res-latest-study.md")
                 self.assertEqual(att["bytes"], full_report_bytes)
                 self.assertEqual(att["sha256"], hashlib.sha256(full_report_bytes).hexdigest())
+                self.assertTrue(r_rep["deliver_attachments"])
+
+                # 3. Verify ACTUAL discord_live_bot sender path accepts verified bytes & rejects tampered SHA
+                import discord_live_bot as dlb
+                items, failed = dlb.prepare_direct_reply_attachments(r_rep)
+                self.assertEqual(failed, [])
+                self.assertEqual(len(items), 1)
+                self.assertEqual(items[0][0], "res-latest-study.md")
+                self.assertEqual(items[0][1], full_report_bytes)
+
+                tampered = dict(r_rep, attachments=[{"filename": "res-latest-study.md", "bytes": b"tampered", "sha256": att["sha256"]}])
+                t_items, t_failed = dlb.prepare_direct_reply_attachments(tampered)
+                self.assertEqual(t_items, [])
+                self.assertEqual(t_failed, ["res-latest-study.md"])
             finally:
                 if old_rdir is None:
                     os.environ.pop("DUO_AUTODEV_RECEIPTS_DIR", None)

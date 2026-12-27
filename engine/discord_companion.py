@@ -1377,17 +1377,21 @@ class DiscordCompanion:
                     target_path = linked if linked is not None else rpath
                     raw = target_path.read_bytes()
                     sha = hashlib.sha256(raw).hexdigest()
+                    src_kind = "linked_full_report" if linked is not None else "execution_receipt"
+                    kind_label_zh = "完整研究報告" if src_kind == "linked_full_report" else "執行摘要收據（非完整報告）"
+                    kind_label_en = "full research report" if src_kind == "linked_full_report" else "execution receipt (not a full report)"
                     return {
                         "ok": True,
                         "action": "context_full_report",
                         "resolved_by": "latest_authorized_research_receipt",
-                        "source_kind": "linked_full_report" if linked is not None else "execution_receipt",
+                        "source_kind": src_kind,
+                        "deliver_attachments": True,
                         "artifacts": [fname],
                         "attachments": [{"filename": fname, "bytes": raw, "sha256": sha}],
                         "reply": (
-                            f"這是最新的授權研究報告 `{fname}`（{len(raw)} bytes，sha256 `{sha[:12]}`）。"
+                            f"這是最新的授權{kind_label_zh} `{fname}`（{len(raw)} bytes，sha256 `{sha[:12]}`）。"
                             if zh_ctx
-                            else f"Here is the latest authorized research report `{fname}` ({len(raw)} bytes, sha256 `{sha[:12]}`)."
+                            else f"Here is the latest authorized {kind_label_en} `{fname}` ({len(raw)} bytes, sha256 `{sha[:12]}`)."
                         ),
                     }
             if not target:
