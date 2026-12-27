@@ -1352,6 +1352,8 @@ class DiscordCompanion:
                     else "That instruction includes negation, conditions, or multiple clauses, so I did not change any task state. Please confirm clearly whether to pause or resume a specific task."
                 ),
             }
+        if ctx_intent == "autodev_status":
+            return self._autodev_control("status")
         if ctx_intent in ("pause", "resume", "explain", "full_report"):
             zh_ctx = _is_zh(msg)
             prefer_active = ctx_intent in ("pause", "resume")
@@ -1360,6 +1362,34 @@ class DiscordCompanion:
                 reply_to_message_id=reply_to_message_id,
                 prefer_active=prefer_active,
             )
+            if not target and ctx_intent == "full_report" and reply_to_message_id is None:
+                import os as _os
+                from pathlib import Path as _Path
+                import research_artifact_bridge as _rab
+                rdir = _Path(_os.environ.get("DUO_AUTODEV_RECEIPTS_DIR") or (_Path.home() / ".duo-research" / "autodev_receipts"))
+                recent = _rab.list_recent_authorized_receipts(rdir, limit=1)
+                if recent:
+                    fname = recent[0]["filename"]
+                    rpath = _rab.resolve_authorized_receipt(rdir, fname)
+                    allowed_dirs_env = _os.environ.get("DUO_ALLOWED_ARTIFACT_DIRS", "").strip()
+                    allowed_dirs = tuple(d for d in allowed_dirs_env.split(_os.pathsep) if d)
+                    linked = _rab.extract_explicit_artifact_path(rpath, allowed_dirs) if allowed_dirs else None
+                    target_path = linked if linked is not None else rpath
+                    raw = target_path.read_bytes()
+                    sha = hashlib.sha256(raw).hexdigest()
+                    return {
+                        "ok": True,
+                        "action": "context_full_report",
+                        "resolved_by": "latest_authorized_research_receipt",
+                        "source_kind": "linked_full_report" if linked is not None else "execution_receipt",
+                        "artifacts": [fname],
+                        "attachments": [{"filename": fname, "bytes": raw, "sha256": sha}],
+                        "reply": (
+                            f"這是最新的授權研究報告 `{fname}`（{len(raw)} bytes，sha256 `{sha[:12]}`）。"
+                            if zh_ctx
+                            else f"Here is the latest authorized research report `{fname}` ({len(raw)} bytes, sha256 `{sha[:12]}`)."
+                        ),
+                    }
             if not target:
                 hint = (
                     "目前有多項或無法確定指的是哪一項工作，請直接回覆該任務通知後再說一次。"

@@ -147,6 +147,68 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
                 rab.resolve_authorized_receipt(rdir, "api_token.md")
             self.assertEqual(rab.resolve_authorized_receipt(rdir, "res-good-report.md"), good.resolve())
 
+    def test_handle_message_autodev_status_and_full_report_restart_journey(self):
+        with tempfile.TemporaryDirectory() as td:
+            rdir = Path(td) / "receipts"
+            rdir.mkdir()
+            art_dir = Path(td) / "allowed_reports"
+            art_dir.mkdir()
+            full_report_bytes = b"# Full Research Report\n" + (b"evidence line\n" * 40)
+            full_path = art_dir / "full-study.md"
+            full_path.write_bytes(full_report_bytes)
+            receipt_path = rdir / "res-latest-study.md"
+            receipt_path.write_text(
+                f"# res-latest-study\nSee complete report: [full-study.md](file://{full_path})\n",
+                encoding="utf-8",
+            )
+            db_path = Path(td) / "companion.sqlite"
+            old_rdir = os.environ.get("DUO_AUTODEV_RECEIPTS_DIR")
+            old_adir = os.environ.get("DUO_ALLOWED_ARTIFACT_DIRS")
+            os.environ["DUO_AUTODEV_RECEIPTS_DIR"] = str(rdir)
+            os.environ["DUO_ALLOWED_ARTIFACT_DIRS"] = str(art_dir)
+            try:
+                cfg = dc.DiscordAuthConfig(
+                    owner_user_ids=frozenset({"owner-1"}),
+                    allowed_channel_ids=frozenset({"ch-1"}),
+                    approval_secret="sec",
+                )
+                # 1. autodev_status handled inside real handle_message()
+                comp1 = dc.DiscordCompanion(cfg, watched_tasks=dc.SQLiteWatchedTasks(str(db_path)))
+                r_stat = comp1.handle_message(
+                    user_id="owner-1",
+                    channel_id="ch-1",
+                    text="你目前在研究什麼？",
+                    request_id="req-stat-1",
+                )
+                self.assertTrue(r_stat["ok"])
+                self.assertEqual(r_stat["action"], "autodev_status")
+
+                # 2. Simulate restart: fresh DiscordCompanion instance retrieves full authorized report attachment
+                comp2 = dc.DiscordCompanion(cfg, watched_tasks=dc.SQLiteWatchedTasks(str(db_path)))
+                r_rep = comp2.handle_message(
+                    user_id="owner-1",
+                    channel_id="ch-1",
+                    text="把剛才的研究報告給我",
+                    request_id="req-rep-1",
+                )
+                self.assertTrue(r_rep["ok"])
+                self.assertEqual(r_rep["action"], "context_full_report")
+                self.assertEqual(r_rep["source_kind"], "linked_full_report")
+                self.assertEqual(len(r_rep["attachments"]), 1)
+                att = r_rep["attachments"][0]
+                self.assertEqual(att["filename"], "res-latest-study.md")
+                self.assertEqual(att["bytes"], full_report_bytes)
+                self.assertEqual(att["sha256"], hashlib.sha256(full_report_bytes).hexdigest())
+            finally:
+                if old_rdir is None:
+                    os.environ.pop("DUO_AUTODEV_RECEIPTS_DIR", None)
+                else:
+                    os.environ["DUO_AUTODEV_RECEIPTS_DIR"] = old_rdir
+                if old_adir is None:
+                    os.environ.pop("DUO_ALLOWED_ARTIFACT_DIRS", None)
+                else:
+                    os.environ["DUO_ALLOWED_ARTIFACT_DIRS"] = old_adir
+
 
 if __name__ == "__main__":
     unittest.main()
