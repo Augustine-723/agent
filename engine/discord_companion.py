@@ -1062,6 +1062,7 @@ class DiscordCompanion:
                     else:
                         parts.append(f"最近決策：{idle_r}")
                 provs = ledger.get("providers") if isinstance(ledger.get("providers"), dict) else {}
+                obs_times = []
                 q_bits = []
                 for pn in sorted(provs.keys()):
                     wins = (provs[pn] or {}).get("windows") if isinstance(provs[pn], dict) else {}
@@ -1069,15 +1070,26 @@ class DiscordCompanion:
                         continue
                     sw = wins.get("short") or {}
                     ww = wins.get("weekly") or {}
+                    for wobj in (sw, ww):
+                        if isinstance(wobj, dict) and isinstance(wobj.get("at"), (int, float)):
+                            obs_times.append(float(wobj["at"]))
                     if sw.get("left_pct") is not None or ww.get("left_pct") is not None:
                         q_bits.append(f"{pn} 5h:{sw.get('left_pct', '?')}% / 週:{ww.get('left_pct', '?')}%")
                 if q_bits:
-                    parts.append("配額：" + "｜".join(q_bits))
+                    now_s = time.time()
+                    oldest_obs = min(obs_times) if obs_times else (ledger.get("updated_at") if isinstance(ledger.get("updated_at"), (int, float)) else None)
+                    if oldest_obs is None:
+                        q_label = "配額（觀測時間未知）"
+                    else:
+                        age_s = max(0.0, now_s - float(oldest_obs))
+                        q_label = f"配額（已過期 {int(age_s // 60)} 分鐘，非即時）" if age_s > 1800.0 else "配額（即時觀測）"
+                    parts.append(q_label + "：" + "｜".join(q_bits))
                 return {
                     "ok": True,
                     "action": "autodev_status",
                     "timer_state": timer_state,
                     "idle_reason": last_dec.get("idle_reason") if last_dec else None,
+                    "quota_stale": bool(q_bits and (oldest_obs is None or (time.time() - float(oldest_obs)) > 1800.0)),
                     "reply": "｜".join(parts) + "。",
                 }
             finally:

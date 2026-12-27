@@ -54,7 +54,7 @@ def scope(db, project):
         row = {"goal": "Authorized read-only system inspection", "target_value": 1,
                "metric_key": "quality", "metric_op": ">=", "config": json.dumps({"runtime19": {"skills": ["structured-analysis"], "authorized_policies": ["RESEARCH"]}})}
         policy = {"mode": "AUTONOMOUS", "agents": ["codex", "agy"], "max_rounds": 1,
-                  "max_tasks": 100, "seconds": 150, "retry_limit": 1}
+                  "max_tasks": 100, "seconds": 300, "retry_limit": 2}
         return row, policy
     if not store.managed(db, project, time.time()):
         raise ValueError("dispatch requires a Duo-managed project")
@@ -803,9 +803,21 @@ def _finish(row, result, session, reason, code):
         if deferred:
             db.execute("UPDATE dispatch17 SET attempts=attempts-1 WHERE project_id=? AND task_id=?", (project, task))
         if state == "QUEUED" and reason == "CLI timed out":
+            import hashlib as _hashlib
             prior_cp = context.get("checkpoint") if isinstance(context.get("checkpoint"), dict) else {}
+            input_id = _hashlib.sha256(f"{project}|{task}|{row['prompt']}".encode("utf-8")).hexdigest()
+            existing_findings = list(prior_cp.get("completed_findings") or [])
+            existing_artifacts = list(prior_cp.get("intermediate_artifacts") or [])
+            remaining_objs = list(prior_cp.get("remaining_objectives") or [str(row["prompt"])[:240]])
             context["checkpoint"] = {
                 **prior_cp,
+                "schema_version": 1,
+                "input_identity": input_id,
+                "completed_findings": existing_findings,
+                "intermediate_artifacts": existing_artifacts,
+                "remaining_objectives": remaining_objs,
+                "worker_identity": context.get("worker_identity"),
+                "last_run_token": token,
                 "stage": "timeout_recovery",
                 "failed_attempt": int(current["attempts"]),
                 "timeout_s": int(current["timeout"]),
@@ -813,7 +825,9 @@ def _finish(row, result, session, reason, code):
                 "checkpoint_at": round(time.time(), 2),
                 "resume_hint": (
                     f"Previous bounded step (attempt {int(current['attempts'])}, {int(current['timeout'])}s) timed out. "
-                    "Continue concisely from prior verified facts without repeating broad exploration."
+                    f"input_sha={input_id[:12]}, completed_findings={len(existing_findings)}, "
+                    f"intermediate_artifacts={len(existing_artifacts)}. "
+                    "Continue concisely from verified state without repeating broad exploration."
                 ),
             }
         db.execute(
