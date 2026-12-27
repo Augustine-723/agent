@@ -1247,8 +1247,16 @@ class DiscordCompanion:
             return "clarify_control"
         if any(k in low for k in ("為什麼會這樣", "這個結果為什麼", "why did this happen", "explain this result")):
             return "explain"
-        if any(k in low for k in ("完整報告", "完整檔案", "full report", "send the report")):
+        if any(k in low for k in (
+            "完整報告", "完整檔案", "研究報告", "剛才的報告", "剛才的研究報告",
+            "full report", "send the report", "latest report", "research report",
+        )):
             return "full_report"
+        if any(k in low for k in (
+            "今天研究了什麼", "你今天研究了什麼", "目前在研究什麼", "你目前在研究什麼",
+            "what did you research", "what are you researching",
+        )):
+            return "explain"
         return None
 
     def handle_message(self, *, user_id, channel_id, text, is_dm=False, request_id=None, approval_expectation=None, reply_to_message_id=None):

@@ -16,10 +16,12 @@ OUTCOMES = (
 
 BLOCKED_MARKERS = (
     "blocked_by_instruction_conflict",
+    "blocked_no_tool_access",
     "permission_denied",
     "unauthorized",
     "cannot execute",
     "no tools available",
+    "無法讀取",
 )
 QUOTA_MARKERS = (
     "quota exhausted",
@@ -40,17 +42,20 @@ _NEGATE_INSPECT = re.compile(
     re.I,
 )
 _NEGATE_MUTATE = re.compile(
-    r"(?:don't|do not|never|without)\s+(?:modify|fix|change|edit|touch|alter|delete|restart)|(?:不要|不用|無需|別)(?:修改|變更|更動|修復|編輯|刪除|重啟)",
+    r"(?:don't|do not|never|without|no)\s+(?:modify|fix|change|edit|touch|alter|delete|restart|write|modifications?|writes?)"
+    r"|\bread[- ]?only\b"
+    r"|(?:不要|不用|無需|別|禁止|不得|不可|不准|不)(?:修改|變更|更動|寫入|修復|編輯|刪除|重啟)"
+    r"|唯讀",
     re.I,
 )
 _INSPECTION_TARGET = re.compile(
-    r"\b(?:system|host|server|ubuntu|cpu|gpu|ram|memory|disk|service|quota|health|logs?|metrics?|uptime|daemon|scheduler|docker|env(?:ironment)?|workspace|project|research|experiment|report)\b"
-    r"|(?:系統|主機|伺服器|記憶體|磁碟|服務|額度|健康|日誌|排程|使用率|狀態|環境|工作環境|專案|研究|實驗|進度|報告)",
+    r"\b(?:system|host|server|ubuntu|cpu|gpu|ram|memory|disk|service|quota|health|logs?|metrics?|uptime|daemon|scheduler|docker|env(?:ironment)?|workspace|project|research|experiment|report|artifact|file)\b"
+    r"|(?:系統|主機|伺服器|記憶體|磁碟|服務|額度|健康|日誌|排程|使用率|狀態|環境|工作環境|專案|研究|實驗|進度|報告|檔案|產物)",
     re.I,
 )
 _INSPECTION = re.compile(
-    r"\b(?:inspect|check|status|health|logs?|metrics?|diagnos(?:e|is)|audit)\b"
-    r"|(?:查看|檢查|查詢|健康|診斷)",
+    r"\b(?:inspect|check|status|health|logs?|metrics?|diagnos(?:e|is)|audit|read|fetch|retrieve|show|read[- ]?only)\b"
+    r"|(?:查看|檢查|查詢|讀取|唯讀|健康|診斷|給我|調出|取得)",
     re.I,
 )
 _ENGINEERING = re.compile(

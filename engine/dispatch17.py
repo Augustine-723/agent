@@ -1074,9 +1074,28 @@ def _finish(row, result, session, reason, code):
         cancelled = current["reason"] == "execution cancellation requested"
         if cancelled:
             reason, result = "execution cancelled", None
-        state = ("CANCELLED" if cancelled else "COMPLETED" if result else
-                 "QUEUED" if deferred or not context.get("tool191") and current["attempts"] <= current["retry_limit"]
-                 else "FAILED")
+        outcome_class = None
+        if not cancelled and result:
+            try:
+                import execution_policy as _ep
+                outcome_class = _ep.classify_outcome(0, result, reason)
+            except Exception:
+                outcome_class = None
+        if cancelled:
+            state = "CANCELLED"
+        elif result and outcome_class == "BLOCKED":
+            state = "BLOCKED"
+            reason = reason or "blocked_no_tool_access"
+        elif result and outcome_class == "WAITING_FOR_QUOTA":
+            state = "QUEUED"
+            reason = reason or "quota exhausted"
+            deferred = True
+        elif result:
+            state = "COMPLETED"
+        elif deferred or not context.get("tool191") and current["attempts"] <= current["retry_limit"]:
+            state = "QUEUED"
+        else:
+            state = "FAILED"
         if deferred:
             db.execute("UPDATE dispatch17 SET attempts=attempts-1 WHERE project_id=? AND task_id=?", (project, task))
         if state == "QUEUED" and reason == "CLI timed out":
