@@ -15,7 +15,7 @@
       "agent": "agy",
       "timeout_s": 90,
       "notify_on_complete": true,
-      "verification_cmd": ["python3", "-m", "unittest", "engine/test_operational_blockers.py"],
+      "verification_cmd": ["python3", "-m", "unittest", "test_operational_blockers"],
       "hypothesis": "All operational blocker negative controls (live/isolated repo pin, receipt path traversal, notify sink binding, zero-write adapter dry-run, and unverified prose downgrade) pass deterministically."
     },
     {
