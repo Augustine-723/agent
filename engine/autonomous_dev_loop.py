@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -28,11 +29,11 @@ import uuid
 import adaptive_swarm as sw
 import experience_memory_bridge as emb
 import quota_scheduler as qs
-import runtime19
 import swarm_coord as sc
 
 DEFAULT_ROOT = Path(os.environ.get("DUO_AUTODEV_ROOT", "/home/augustine/DuoAI-semantic-core"))
-DEFAULT_STATE_DIR = Path.home() / ".duo-research"
+DEFAULT_STATE_DIR = Path(os.environ.get("DUO_AUTODEV_STATE_DIR", str(Path.home() / ".duo-research")))
+DEFAULT_CLI_LEASES = Path.home() / ".duo-research" / "cli-leases"
 DEFAULT_LOCK = DEFAULT_STATE_DIR / "autodev.lock"
 DEFAULT_STATE = DEFAULT_STATE_DIR / "autodev_state.json"
 DEFAULT_BACKLOG = DEFAULT_STATE_DIR / "autodev_backlog.json"
@@ -149,7 +150,7 @@ def _is_tool_blocked(out: str, err: str):
     return any(m in blob for m in _TOOL_BLOCK_MARKERS)
 
 
-def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120):
+def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease_fd=None):
     if agent == "codex":
         exe = shutil.which("codex")
         if not exe:
@@ -162,10 +163,18 @@ def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120):
         cmd = [exe, "-p", prompt]
     else:
         return 2, "", f"unsupported_agent:{agent}"
+    p = subprocess.Popen(cmd, cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, start_new_session=True,
+                         pass_fds=(lease_fd,) if lease_fd is not None else ())
     try:
-        p = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, timeout=timeout_s)
-        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+        out, err = p.communicate(timeout=timeout_s)
+        return p.returncode, (out or "").strip(), (err or "").strip()
     except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.communicate()
         return 124, "", f"timeout_{timeout_s}s"
 
 
@@ -272,10 +281,16 @@ def _try_replan(
         return None, "replan_daily_budget_reached"
 
     fp = _context_fingerprint(repo_root, backlog, state)
-    if state.get("last_no_work_fp") == fp:
+    if state.get("last_no_work_fp") == fp or any(
+        r.get("fp") == fp and (str(r.get("outcome", "")).startswith("rejected:")
+                               or r.get("outcome") == "replan_invalid_json")
+        for r in replans
+    ):
         return None, "dormant_no_new_signal"
 
-    candidates = list(available_providers) if available_providers else ["agy", "codex"]
+    candidates = list(available_providers) if available_providers is not None else ["agy", "codex"]
+    if not candidates:
+        return None, "deferred_quota"
     prompt = _build_replan_prompt(repo_root, backlog, receipts_dir, memory_db=memory_db, project_id=project_id)
     rc, out, err = 1, "", ""
     chosen_provider = None
@@ -285,6 +300,8 @@ def _try_replan(
             chosen_provider = cand
             break
     if chosen_provider is None:
+        if rc == 75 and err.startswith("quota_admission:"):
+            return None, "deferred_quota"
         replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": "replan_failed", "rc": rc})
         return None, "replan_agent_failed"
 
@@ -515,7 +532,7 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
 
         rc, out, err = agent_runner(primary, prompt, repo_root, timeout_s)
         blocked = _is_tool_blocked(out, err)
-        if (blocked or rc != 0) and _other_providers(primary):
+        if (blocked or rc != 0) and _other_providers(primary) and obj.get("require_provider") is not True:
             if interrupt_fn and interrupt_fn():
                 return 130, "", "interrupted", interrupt_fn(), trace
             failed_providers.add(primary)
@@ -530,6 +547,8 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
             finally:
                 lease_store.retire(l_fb.agent_id)
 
+        if rc == 75 and err.startswith("quota_admission:"):
+            return rc, out, err, "WAITING_FOR_PROVIDERS", trace
         if blocked:
             return rc, out, err, "BLOCKED_TOOL_ACCESS", trace
         if rc != 0 or not out:
@@ -596,7 +615,7 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
 def _default_quota_provider():
     try:
         import orchestrator16 as orch
-        return orch.quota_status()
+        return orch.quota_status(force=True)
     except Exception:
         return None
 
@@ -621,6 +640,7 @@ def tick(
     quota_provider=None,
     owner_active=None,
     now_ts=None,
+    cli_leases_dir=None,
 ):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     receipts_dir.mkdir(parents=True, exist_ok=True)
@@ -643,11 +663,13 @@ def tick(
             eff_owner_active, owner_reason = qs.detect_owner_active() if available_providers is None else (False, "test_default")
         else:
             eff_owner_active, owner_reason = bool(owner_active), "explicit"
-        q_raw = None
-        if quota_provider is not None:
-            q_raw = quota_provider() if callable(quota_provider) else quota_provider
-        elif available_providers is None:
-            q_raw = _default_quota_provider()
+        quota_source = quota_provider if quota_provider is not None else _default_quota_provider
+        def observe_quota():
+            try:
+                return quota_source() if callable(quota_source) else quota_source
+            except Exception:
+                return None
+        q_raw = observe_quota() if quota_provider is not None or available_providers is None else None
 
         decision = qs.recommend_schedule(
             q_raw,
@@ -685,8 +707,7 @@ def tick(
         mem_con = _open_memory_db(memory_db_path) if own_mem_db else memory_db
 
         if available_providers is None:
-            disc = runtime19.discover_models(False)
-            live_providers = [p for p in ("agy", "codex") if disc.get("providers", {}).get(p, {}).get("installed")]
+            live_providers = [p for p in ("agy", "codex") if shutil.which(p)]
         else:
             live_providers = list(available_providers)
 
@@ -696,6 +717,52 @@ def tick(
             eligible_set = set(decision.get("eligible_providers") or [])
             live_providers = [p for p in live_providers if p in eligible_set]
 
+        # The same gate wraps every actual call, including replan, failover and reviews.
+        # The shared CLI flock also arbitrates with dispatch17 on the live host.
+        # Estimated reservations are conservative within a tick, not exact provider consumption.
+        raw_runner = agent_runner
+        admissions = []
+        spent_estimate = {}
+        call_cost = qs._estimate_task_cost_pct(qs.rank_objectives(pending)[0] if pending else None)
+        lease_dir = Path(cli_leases_dir) if cli_leases_dir else (DEFAULT_CLI_LEASES if available_providers is None else lock_path.parent / "controlled-cli-leases")
+
+        def admitted_runner(provider, prompt, root, timeout_s):
+            if not enforce_quota:
+                return raw_runner(provider, prompt, root, timeout_s)
+            def deny(reason):
+                admissions.append({"provider": provider, "admitted": False, "reason": reason})
+                return 75, "", "quota_admission:" + reason
+            if provider not in live_providers:
+                return deny("not_eligible")
+            if _read_json(state_path, {}).get("paused"):
+                return deny("paused")
+            try:
+                lease_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                with (lease_dir / provider).open("a") as lease:
+                    try:
+                        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return deny("provider_busy")
+                    # Do not reacquire quota while an owner can simultaneously claim this provider.
+                    active = eff_owner_active
+                    if owner_active is None and available_providers is None:
+                        active, _ = qs.detect_owner_active(ignore_lease=provider)
+                    current = qs.parse_quota_snapshot(observe_quota(), now_ts=now_ts)
+                    assessed = qs.assess_provider_capacity(
+                        current.get(provider, {}), owner_active=active,
+                        required_margin_pct=call_cost + spent_estimate.get(provider, 0.0))
+                    if not assessed["eligible"]:
+                        return deny(assessed["eligibility_reason"])
+                    spent_estimate[provider] = spent_estimate.get(provider, 0.0) + call_cost
+                    admissions.append({"provider": provider, "admitted": True, "estimated_cost_pct": call_cost})
+                    if raw_runner is _run_agent:
+                        return raw_runner(provider, prompt, root, timeout_s, lease_fd=lease.fileno())
+                    return raw_runner(provider, prompt, root, timeout_s)
+            except OSError:
+                return deny("lease_unavailable")
+
+        if enforce_quota:
+            agent_runner = admitted_runner
         replanned_info = None
         if not pending:
             if not enable_replan:
@@ -743,12 +810,13 @@ def tick(
             if new_obj is None:
                 if own_mem_db:
                     mem_con.close()
-                return {"status": rep_status, "llm_invoked": rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached")}
+                return {"status": rep_status, "llm_invoked": any(a["admitted"] for a in admissions) if enforce_quota else rep_status not in ("dormant_no_new_signal", "replan_daily_budget_reached", "deferred_quota"), "quota_admissions": admissions, "schedule": decision}
             if state.get("paused"):
                 if own_mem_db:
                     mem_con.close()
                 return {"status": "dormant_paused", "llm_invoked": True, "replanned_objective": new_obj["id"]}
             pending = [new_obj]
+            call_cost = qs._estimate_task_cost_pct(new_obj)
             replanned_info = new_obj["id"]
 
         # When quota telemetry is enforced, prioritize strictly by owner-approved tiers
@@ -767,7 +835,8 @@ def tick(
                         "llm_invoked": False,
                         "schedule": decision,
                     }
-                obj["agent"] = decision.get("selected_provider") or live_providers[0]
+                selected = decision.get("selected_provider")
+                obj["agent"] = selected if selected in live_providers else live_providers[0]
             elif not pref and decision.get("selected_provider") in live_providers:
                 obj["agent"] = decision["selected_provider"]
         else:
@@ -893,6 +962,8 @@ def tick(
             "session_id": session_id,
             "organization": exec_trace["organization"],
             "schedule_org_hint": decision.get("organization_hint"),
+            "objective_verified": bool(exec_trace.get("objective_verified")),
+            "quota_admissions": admissions,
             "leases": exec_trace["leases"],
             "failover": exec_trace["failover"],
             "peer_review": exec_trace["peer_review"],
@@ -934,18 +1005,18 @@ def tick(
 
         # Refresh quota snapshot post-session when callable (bounded read-only observation)
         post_decision = decision
-        if callable(quota_provider):
+        if enforce_quota:
             try:
-                post_raw = quota_provider()
+                post_raw = observe_quota()
                 post_decision = qs.recommend_schedule(
                     post_raw,
                     backlog.get("objectives", []),
-                    now_ts=finished_at,
+                    now_ts=now_ts if now_ts is not None else finished_at,
                     host_ok=True,
                     owner_active=eff_owner_active,
                 )
             except Exception:
-                post_decision = decision
+                post_decision = qs.recommend_schedule(None, backlog.get("objectives", []), now_ts=finished_at, owner_active=True)
         qs.update_ledger(
             quota_ledger_path,
             post_decision,
@@ -956,7 +1027,7 @@ def tick(
         )
         return {
             "status": outcome.lower(),
-            "llm_invoked": exec_trace["organization"]["mode"] != "deterministic",
+            "llm_invoked": any(a["admitted"] for a in admissions) if enforce_quota else exec_trace["organization"]["mode"] != "deterministic",
             "replanned_objective": replanned_info,
             "schedule": decision,
             "receipt": receipt,
