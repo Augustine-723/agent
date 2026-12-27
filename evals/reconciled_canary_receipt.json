@@ -1,0 +1,35 @@
+{
+  "candidate_commit": "7ef78a45f47b0bc3a9871459b44b70979fc131e8",
+  "pinned_repo": "/home/augustine/DuoAI-autodev-reconcile",
+  "shared_ctl_lock_exists": true,
+  "production_sentinels_unchanged": true,
+  "wrong_pin_fail_closed": true,
+  "isolated_notify_sink_lines": 1,
+  "live_discord_sent": false,
+  "sessions": [
+    {
+      "objective_id": "rec-verify-ctl-lock-contract",
+      "agent": "agy",
+      "outcome": "COMPLETED",
+      "exit_code": 0,
+      "duration_s": 30.88,
+      "head_sha": "7ef78a4",
+      "matches_pin": true,
+      "receipt_exists": true
+    },
+    {
+      "objective_id": "rec-verify-repo-pin-and-notify",
+      "agent": "agy",
+      "outcome": "COMPLETED",
+      "exit_code": 0,
+      "duration_s": 33.86,
+      "head_sha": "7ef78a4",
+      "matches_pin": true,
+      "receipt_exists": true
+    }
+  ],
+  "backlog_statuses": {
+    "rec-verify-ctl-lock-contract": "completed",
+    "rec-verify-repo-pin-and-notify": "completed"
+  }
+}
