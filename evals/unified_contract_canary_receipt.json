@@ -1,0 +1,36 @@
+{
+  "candidate_code_commit": "bb5c243e4281dd54793bd72cb19d3d5711d9f980",
+  "manual_import_used": false,
+  "live_discord_sent": false,
+  "live_autodev_backlog_unchanged": true,
+  "live_unit_unchanged": true,
+  "shared_ctl_lock_exists": true,
+  "sink_notification_count": 1,
+  "sessions": [
+    {
+      "objective_id": "res-memory-staleness-transfer-study",
+      "outcome": "COMPLETED_UNREVIEWED",
+      "objective_verified": false,
+      "reward": 0.0,
+      "duration_s": 56.01,
+      "head_sha": "bb5c243",
+      "matches_pin": true,
+      "research_import_error": null
+    },
+    {
+      "objective_id": "res-adaptive-quota-efficiency-analysis",
+      "outcome": "COMPLETED_UNREVIEWED",
+      "objective_verified": false,
+      "reward": 0.0,
+      "duration_s": 57.77,
+      "head_sha": "bb5c243",
+      "matches_pin": true,
+      "research_import_error": null
+    }
+  ],
+  "backlog_statuses": {
+    "res-verify-isolation-regression-suite": "pending",
+    "res-memory-staleness-transfer-study": "completed_unreviewed",
+    "res-adaptive-quota-efficiency-analysis": "completed_unreviewed"
+  }
+}
