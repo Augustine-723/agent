@@ -1107,7 +1107,7 @@ def tick(
         ):
             ok_vcmd, v_reason = _is_safe_deterministic_cmd(vcmd)
             if ok_vcmd:
-                venv = dict(os.environ)
+                venv = {k: v for k, v in os.environ.items() if not k.startswith("DUO_AUTODEV_") and k != "DUO_NOTIFY_SINK_FILE"}
                 eng_dir = str(Path(repo_root) / "engine")
                 venv["PYTHONPATH"] = f"{eng_dir}:{venv['PYTHONPATH']}" if venv.get("PYTHONPATH") else eng_dir
                 try:
