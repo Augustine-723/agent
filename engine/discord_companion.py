@@ -1035,11 +1035,50 @@ class DiscordCompanion:
                 objs = bl.get("objectives", []) if isinstance(bl.get("objectives"), list) else []
                 pend = sum(1 for o in objs if isinstance(o, dict) and o.get("status") == "pending")
                 comp_n = sum(1 for o in objs if isinstance(o, dict) and o.get("status") == "completed")
+                ledger = _load_json(base / "autodev_quota_ledger.json", {})
+                last_dec = ledger.get("last_decision") if isinstance(ledger.get("last_decision"), dict) else {}
+                timer_state = "unknown"
+                if state_dir is None:
+                    try:
+                        import subprocess as _sp
+                        tp = _sp.run(
+                            ["systemctl", "--user", "is-active", "duo-autodev-tick.timer"],
+                            capture_output=True, text=True, timeout=2,
+                        )
+                        timer_state = (tp.stdout or "").strip() or "unknown"
+                    except Exception:
+                        timer_state = "unknown"
                 mode = "已暫停" if st.get("paused") else ("待命中" if pend == 0 else "運行中")
+                parts = [f"自動開發狀態：{mode}（已完成 {comp_n} 項、待處理 {pend} 項）"]
+                if timer_state != "unknown":
+                    parts.append(f"排程 timer：{timer_state}")
+                if last_dec:
+                    idle_r = last_dec.get("idle_reason") or "ok"
+                    interval_s = last_dec.get("recommended_interval_s")
+                    next_at = last_dec.get("next_tick_at")
+                    if isinstance(next_at, (int, float)):
+                        rem_s = max(0, int(float(next_at) - time.time()))
+                        parts.append(f"最近決策：{idle_r}（間隔 {interval_s}s，下次檢查約 {rem_s}s 後）")
+                    else:
+                        parts.append(f"最近決策：{idle_r}")
+                provs = ledger.get("providers") if isinstance(ledger.get("providers"), dict) else {}
+                q_bits = []
+                for pn in sorted(provs.keys()):
+                    wins = (provs[pn] or {}).get("windows") if isinstance(provs[pn], dict) else {}
+                    if not isinstance(wins, dict):
+                        continue
+                    sw = wins.get("short") or {}
+                    ww = wins.get("weekly") or {}
+                    if sw.get("left_pct") is not None or ww.get("left_pct") is not None:
+                        q_bits.append(f"{pn} 5h:{sw.get('left_pct', '?')}% / 週:{ww.get('left_pct', '?')}%")
+                if q_bits:
+                    parts.append("配額：" + "｜".join(q_bits))
                 return {
                     "ok": True,
                     "action": "autodev_status",
-                    "reply": f"自動開發狀態：{mode}（已完成 {comp_n} 項、待處理 {pend} 項）。",
+                    "timer_state": timer_state,
+                    "idle_reason": last_dec.get("idle_reason") if last_dec else None,
+                    "reply": "｜".join(parts) + "。",
                 }
             finally:
                 _fcntl.flock(lf.fileno(), _fcntl.LOCK_UN)

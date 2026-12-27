@@ -117,6 +117,16 @@ def project(project_id, title, goal, *, mode="AUTONOMOUS", agents=None, long_ter
     return project_id
 
 
+def _is_long_horizon_research(instruction: str) -> bool:
+    """Detect multi-part read-only research requests that need checkpointed multi-step budget."""
+    txt = str(instruction or "").strip()
+    if len(txt) >= 180 and "\n" in txt:
+        return True
+    low = txt.lower()
+    markers = ("幫我研究", "深入研究", "假說", "實驗證據", "架構及過往", "research", "investigate", "hypothesis", "multi-agent", "長期記憶")
+    return sum(1 for m in markers if m in low) >= 2
+
+
 def submit(project_id, instruction, *, request_id, role="investigator", priority=50,
            agent=None, model=None, effort=None, execution_mode=None,
            system_inspection=False, allow_readonly_tools=False, conversation_id=None):
@@ -137,9 +147,18 @@ def submit(project_id, instruction, *, request_id, role="investigator", priority
         key = research117.fingerprint(["runtime19", request_id])
         if inspection_scope:
             row = {"goal": "Authorized read-only system inspection", "config": json.dumps({})}
-            policy = {"mode": "AUTONOMOUS", "agents": ["codex", "agy"], "max_rounds": 1,
-                      "max_tasks": 100, "seconds": 150, "retry_limit": 1}
-            runtime_policy = {"skills": ["structured-analysis"]}
+            long_horizon = _is_long_horizon_research(instruction)
+            policy = {
+                "mode": "AUTONOMOUS",
+                "agents": ["codex", "agy"],
+                "max_rounds": 1,
+                "max_tasks": 100,
+                "seconds": 300 if long_horizon else 150,
+                "retry_limit": 2 if long_horizon else 1,
+            }
+            if long_horizon and priority == 50:
+                priority = 80
+            runtime_policy = {"skills": ["structured-analysis"], "long_horizon_research": long_horizon}
         else:
             row, policy = dispatch17.scope(db, project_id)
             runtime_policy = json.loads(row["config"]).get("runtime19", {})

@@ -470,6 +470,9 @@ def _execute_cli(row, *, response_schema, lease_fd=None):
             context.get("authorized_workspace"),
             context.get("allowed_root") or str(Path(context.get("authorized_workspace", "")).parent),
         )
+    cp = context.get("checkpoint")
+    if isinstance(cp, dict) and cp.get("resume_hint"):
+        row = row | {"prompt": row["prompt"] + "\n\n[Checkpoint Resume]\n" + str(cp["resume_hint"])[:600]}
     prompt = execution_policy.prompt_for_policy(policy, row["prompt"], context, workspace_dir=ws_dir)
     timeout = row["timeout"]
     supervisor = shutil.which("timeout")
@@ -799,11 +802,26 @@ def _finish(row, result, session, reason, code):
                  else "FAILED")
         if deferred:
             db.execute("UPDATE dispatch17 SET attempts=attempts-1 WHERE project_id=? AND task_id=?", (project, task))
+        if state == "QUEUED" and reason == "CLI timed out":
+            prior_cp = context.get("checkpoint") if isinstance(context.get("checkpoint"), dict) else {}
+            context["checkpoint"] = {
+                **prior_cp,
+                "stage": "timeout_recovery",
+                "failed_attempt": int(current["attempts"]),
+                "timeout_s": int(current["timeout"]),
+                "reason": "CLI timed out",
+                "checkpoint_at": round(time.time(), 2),
+                "resume_hint": (
+                    f"Previous bounded step (attempt {int(current['attempts'])}, {int(current['timeout'])}s) timed out. "
+                    "Continue concisely from prior verified facts without repeating broad exploration."
+                ),
+            }
         db.execute(
-            """UPDATE dispatch17 SET state=?,result=?,session_id=?,reason=?,exit_code=?,retry_at=?
+            """UPDATE dispatch17 SET state=?,result=?,session_id=?,reason=?,exit_code=?,retry_at=?,context=?
                WHERE project_id=? AND task_id=?""",
             (state, json.dumps(result) if result else None, session, reason, code,
-             time.time() + (300 if reason == "quota exhausted" else 30), project, task),
+             time.time() + (300 if reason == "quota exhausted" else 30),
+             json.dumps(context), project, task),
         )
         store.event(db, "watch", dict(state=state, reason=reason, exit_code=code,
                     verified_model=verified_model), project, task, identity=token)
