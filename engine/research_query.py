@@ -20,6 +20,7 @@ _RESEARCH = re.compile(r"研究|論文|發現|自主開發|待辦|research|disco
 _QUERY = re.compile(r"什麼|哪些|幾項|進度|成果|狀態|待辦|發現|列出|整理|查詢|檢查|what|which|progress|findings|list|show|summari[sz]e", re.I)
 _NEW = re.compile(r"幫我研究|請研究|開始研究|重新研究|新研究任務|搜尋|搜索|上網|查找新|寫一份|生成|產出|建立|新增任務|\b(?:search|browse|investigate|create|generate|draft|write|start|new research)\b", re.I)
 _CONTROL = re.compile(r"暫停|恢復|取消|重啟|部署|修改程式|\b(?:pause|resume|cancel|restart|deploy)\b", re.I)
+_ACTIVITY_REPORT = re.compile(r"活動報告|開發報告|\bactivity\s+reports?\b", re.I)
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,110}\Z")
 _SESSION = re.compile(r"autodev-[a-f0-9]{12}\Z")
 _COMPLETE = {"COMPLETED", "COMPLETED_UNREVIEWED", "COMPLETED_PEER_AGREED", "DISPUTED"}
@@ -35,7 +36,7 @@ def matches(message):
         return False
     # Removing mutation-denial phrases here avoids interpreting "do not modify" as control.
     intent_text = re.sub(r"(?:不|不要|禁止|不得|勿|無需)(?:再|重新)?(?:新增任務|搜尋|搜索|修改程式|取消|重啟|部署)|(?:do not|don't|never)\s+(?:start|create|search|browse|modify|deploy|cancel|restart)\b", "", msg, flags=re.I)
-    if _NEW.search(intent_text) or _CONTROL.search(intent_text):
+    if _NEW.search(intent_text) or _CONTROL.search(intent_text) or _ACTIVITY_REPORT.search(msg):
         return False
     return bool(_HISTORICAL.search(msg) and _RESEARCH.search(msg) and _QUERY.search(msg))
 
