@@ -1339,6 +1339,19 @@ class DiscordCompanion:
             except Exception:
                 return {"ok": False, "error": "status_unavailable", "reply": "I couldn't check task status right now."}
 
+        # Direct existing-research retrieval: runs only after owner/channel authorization,
+        # never submits a new task or asks a model to reconstruct today's findings.
+        import semantic_router as _sr
+        if not msg.startswith("/") and _sr.is_inspection_forbidden(msg):
+            return {"ok": True, "action": "explain_only", "forbid_tools": True,
+                    "allow_readonly_tools": False,
+                    "reply": "已遵守禁止讀取／工具的要求，未查詢主機或新增任務。"
+                             if _is_zh(msg) else "No host inspection or tools requested; no task submitted."}
+        if reply_to_message_id is None:
+            import research_query as _rq
+            if _rq.matches(msg):
+                return _rq.query(msg)
+
         # 3b. Contextual reply-to-task control and follow-up (never converts pause -> cancel; verifies state)
         ctx_intent = self._contextual_intent(msg)
         if ctx_intent in ("ambiguous_negated", "clarify_control"):
