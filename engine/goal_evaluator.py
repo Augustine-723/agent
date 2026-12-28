@@ -27,6 +27,7 @@ STAGES = (
     "PLANNING",
     "PARTIAL_PROGRESS",
     "COMPLETED_DELIVERABLE",
+    "INDEPENDENTLY_REVIEWED",
     "VERIFIED_OUTCOME",
 )
 
@@ -274,11 +275,17 @@ def _enforce_stage_invariants(
         stage = "PARTIAL_PROGRESS" if met_count > 0 else "PLANNING"
         notes.append("downgraded_unmet_or_unresolved_requirements")
 
-    if stage == "VERIFIED_OUTCOME":
-        verified_ok = (deterministic_verified is True) or (independent_reviewer and confidence >= 0.75)
-        if not verified_ok:
+    if stage == "VERIFIED_OUTCOME" and deterministic_verified is not True:
+        # Model confidence and cross-provider agreement MUST NOT substitute for objective evidence.
+        if independent_reviewer and confidence >= 0.75:
+            stage = "INDEPENDENTLY_REVIEWED"
+            notes.append("downgraded_reviewed_not_objectively_verified")
+        else:
             stage = "COMPLETED_DELIVERABLE"
-            notes.append("downgraded_lacks_independent_verification")
+            notes.append("downgraded_lacks_objective_verification")
+    elif stage == "INDEPENDENTLY_REVIEWED" and not independent_reviewer:
+        stage = "COMPLETED_DELIVERABLE"
+        notes.append("downgraded_same_provider_not_independent")
 
     return stage, notes
 
@@ -384,10 +391,11 @@ def evaluate_goal(
             "Classify into exactly ONE stage:\n"
             "- PLANNING: only a plan, intent, or unexecuted steps\n"
             "- PARTIAL_PROGRESS: some criteria met, others missing/unverified\n"
-            "- COMPLETED_DELIVERABLE: all required criteria met in actual content/artifacts, awaiting verification\n"
-            "- VERIFIED_OUTCOME: all required criteria met AND independently verified by evidence/tests\n\n"
+            "- COMPLETED_DELIVERABLE: all required criteria met in actual content/artifacts, awaiting review\n"
+            "- INDEPENDENTLY_REVIEWED: all required criteria met and independently reviewed, without deterministic/objective proof\n"
+            "- VERIFIED_OUTCOME: all required criteria met AND backed by objective deterministic verification pass\n\n"
             "Return ONLY valid JSON:\n"
-            '{"stage": "PLANNING|PARTIAL_PROGRESS|COMPLETED_DELIVERABLE|VERIFIED_OUTCOME", '
+            '{"stage": "PLANNING|PARTIAL_PROGRESS|COMPLETED_DELIVERABLE|INDEPENDENTLY_REVIEWED|VERIFIED_OUTCOME", '
             '"criteria_results": [{"id": "c1", "met": true|false, "evidence": "...", "gap": "..."}], '
             '"unresolved_requirements": ["..."], '
             '"confidence": 0.0, '
@@ -408,10 +416,11 @@ def evaluate_goal(
                         independent_reviewer=is_independent,
                         confidence=parsed["confidence"],
                     )
-                    goal_met = stage in ("COMPLETED_DELIVERABLE", "VERIFIED_OUTCOME")
+                    goal_met = stage in ("COMPLETED_DELIVERABLE", "INDEPENDENTLY_REVIEWED", "VERIFIED_OUTCOME")
                     return {
                         "stage": stage,
                         "goal_met": goal_met,
+                        "independently_reviewed": stage in ("INDEPENDENTLY_REVIEWED", "VERIFIED_OUTCOME") and is_independent,
                         "verified": stage == "VERIFIED_OUTCOME",
                         "criteria": eff_criteria,
                         "criteria_results": parsed["criteria_results"],
@@ -457,7 +466,8 @@ def evaluate_goal(
     # Unverified deliverable without independent review: fail conservative (never auto-verify!).
     return {
         "stage": "PARTIAL_PROGRESS" if (det_verified is False or exit_code not in (None, 0)) else "COMPLETED_DELIVERABLE",
-        "goal_met": False if (det_verified is False or exit_code not in (None, 0)) else True,
+        "goal_met": False,
+        "independently_reviewed": False,
         "verified": False,
         "criteria": eff_criteria,
         "criteria_results": [
@@ -504,11 +514,9 @@ class ProgressTracker:
         met_count = sum(1 for c in (evaluation.get("criteria_results") or []) if c.get("met") is True)
         unresolved_count = len(evaluation.get("unresolved_requirements") or [])
 
-        made_progress = (
-            rank > self.best_stage_rank
-            or met_count > self.best_met_count
-            or unresolved_count < self.best_unresolved_count
-        )
+        # Progress requires advancing stage rank OR meeting strictly more criteria
+        # (dropping an unresolved item without meeting criteria must not reset stagnation).
+        made_progress = (rank > self.best_stage_rank) or (met_count > self.best_met_count)
         if made_progress:
             self.best_stage_rank = max(self.best_stage_rank, rank)
             self.best_met_count = max(self.best_met_count, met_count)
@@ -534,8 +542,8 @@ class ProgressTracker:
         stage = str(evaluation.get("stage") or "PLANNING")
         rec = str(evaluation.get("recommended_action") or "continue").lower()
 
-        if stage == "VERIFIED_OUTCOME":
-            return "accept", "verified_outcome_achieved"
+        if stage in ("VERIFIED_OUTCOME", "INDEPENDENTLY_REVIEWED"):
+            return "accept", f"{stage.lower()}_achieved"
         if stage == "COMPLETED_DELIVERABLE" and not evaluation.get("unresolved_requirements"):
             return "accept", "deliverable_completed_awaiting_review"
 

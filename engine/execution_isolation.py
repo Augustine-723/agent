@@ -141,11 +141,10 @@ class IsolationPolicy:
                     raise WorkspaceBoundaryError(
                         f"writable path {wp} overlaps protected path {pp}"
                     )
-        if self.mode == "read_only":
-            # In read_only mode, callers must not grant write access to repo/state paths.
-            for wp in writ:
-                if wp == Path("/"):
-                    raise WorkspaceBoundaryError("cannot allow write access to filesystem root '/'")
+        # Block root '/' in ALL modes (read_only and workspace_write).
+        for wp in writ:
+            if wp == Path("/"):
+                raise WorkspaceBoundaryError("cannot allow write access to filesystem root '/'")
         return IsolationPolicy(
             mode=self.mode,
             protected_paths=prot,
@@ -292,7 +291,7 @@ def apply_landlock_policy(policy: IsolationPolicy) -> dict:
             if _add_path_rule(p, _FS_READ_ONLY):
                 ro_rules += 1
         if pol.allow_dev_null_write:
-            for dev in (Path("/dev/null"), Path("/dev/zero"), Path("/dev/tty")):
+            for dev in (Path("/dev/null"), Path("/dev/zero")):
                 if _add_path_rule(dev, _FS_READ_FILE | _FS_WRITE_FILE):
                     rw_rules += 1
         for wp in pol.writable_paths:

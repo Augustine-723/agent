@@ -265,21 +265,43 @@ def _is_tool_blocked(out: str, err: str):
     return any(m in blob for m in _TOOL_BLOCK_MARKERS)
 
 
-def _build_isolation_policy(repo_root: Path, *, readonly: bool = True, writable_workspace: Path | None = None):
-    """Build the single shared OS-level Landlock policy for tools, subprocesses, and verifiers."""
-    require_os = os.environ.get("DUO_REQUIRE_OS_ISOLATION", "1") == "1" and ei.probe_landlock_abi() > 0
+def _build_isolation_policy(
+    repo_root: Path,
+    *,
+    readonly: bool = True,
+    writable_workspace: Path | None = None,
+    writable_extra_dirs: tuple[Path, ...] = (),
+):
+    """Build the single shared OS-level Landlock policy for tools, subprocesses, and verifiers.
+
+    Fails closed when DUO_REQUIRE_OS_ISOLATION=1 (default) and Landlock is unavailable.
+    """
+    require_os = os.environ.get("DUO_REQUIRE_OS_ISOLATION", "1") == "1"
     protected_state = (DEFAULT_STATE_DIR, _PRODUCTION_STATE_DIR)
     if readonly or writable_workspace is None:
         return ei.build_research_policy(
             repo_root,
             protected_state_dirs=protected_state,
+            writable_scratch_dirs=writable_extra_dirs,
             require_os_isolation=require_os,
         )
     return ei.build_workspace_policy(
         writable_workspace,
         protected_paths=(repo_root, *protected_state),
+        writable_extra_dirs=writable_extra_dirs,
         require_os_isolation=require_os,
     )
+
+
+def _cli_runtime_writable_dirs(agent: str) -> tuple[Path, ...]:
+    """Minimal empirically verified runtime state dirs required by external CLI tools.
+
+    Never includes the protected repository or ~/.duo-research production state.
+    """
+    if agent == "codex":
+        codex_home = Path.home() / ".codex"
+        return (Path(tempfile.gettempdir()), codex_home) if codex_home.is_dir() else ()
+    return ()
 
 
 def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease_fd=None, isolation_policy=None):
@@ -296,7 +318,11 @@ def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease
         cmd = [exe, "--mode", "plan", "-p", prompt] if readonly else [exe, "-p", prompt]
     else:
         return 2, "", f"unsupported_agent:{agent}"
-    pol = isolation_policy or _build_isolation_policy(repo_root, readonly=readonly)
+    pol = isolation_policy or _build_isolation_policy(
+        repo_root,
+        readonly=readonly,
+        writable_extra_dirs=_cli_runtime_writable_dirs(agent),
+    )
     try:
         p = ei.popen_isolated(
             cmd,
@@ -776,8 +802,11 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
                 trace["goal_progress_history"] = list(tracker.history)
                 trace["goal_action"] = {"action": action, "reason": action_reason}
                 if action == "accept":
-                    if goal_eval["stage"] == "VERIFIED_OUTCOME":
+                    if goal_eval["stage"] == "VERIFIED_OUTCOME" and goal_eval.get("deterministic_verified") is True:
                         trace["objective_verified"] = True
+                        return rc, out, err, "COMPLETED", trace
+                    if goal_eval["stage"] == "INDEPENDENTLY_REVIEWED":
+                        # Cross-provider review is NOT objective verification (reward=0.25, objective_verified=False).
                         return rc, out, err, "COMPLETED_PEER_AGREED", trace
                     return rc, out, err, "COMPLETED_UNREVIEWED", trace
                 if action == "escalate_blocked":

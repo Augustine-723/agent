@@ -108,9 +108,9 @@ class TestGoalEvaluator(unittest.TestCase):
         )
         self.assertEqual(ev["stage"], "COMPLETED_DELIVERABLE")
         self.assertFalse(ev["verified"])
-        self.assertIn("downgraded_lacks_independent_verification", ev["invariant_notes"])
+        self.assertIn("downgraded_lacks_objective_verification", ev["invariant_notes"])
 
-    def test_cross_provider_high_confidence_review_achieves_verified_outcome(self):
+    def test_cross_provider_high_confidence_is_reviewed_not_objectively_verified(self):
         obj = {"id": "t-diag", "prompt": "Diagnose high latency root cause with evidence."}
         runner, _ = _mock_runner([
             (0, json.dumps({
@@ -133,10 +133,25 @@ class TestGoalEvaluator(unittest.TestCase):
             evaluator_provider="codex",
             executor_provider="agy",
         )
+        self.assertEqual(ev["stage"], "INDEPENDENTLY_REVIEWED")
+        self.assertTrue(ev["goal_met"])
+        self.assertTrue(ev["independently_reviewed"])
+        self.assertFalse(ev["verified"])
+        self.assertTrue(ev["cross_provider_review"])
+        self.assertIn("downgraded_reviewed_not_objectively_verified", ev["invariant_notes"])
+
+    def test_deterministic_verification_pass_achieves_verified_outcome(self):
+        obj = {"id": "t-code-ok", "prompt": "Fix off-by-one bug and pass unit test."}
+        ev = ge.evaluate_goal(
+            obj,
+            "Fixed <= to < in parser.py.",
+            exit_code=0,
+            verification_exit_code=0,
+            verification_output="OK (4 tests)",
+        )
         self.assertEqual(ev["stage"], "VERIFIED_OUTCOME")
         self.assertTrue(ev["goal_met"])
         self.assertTrue(ev["verified"])
-        self.assertTrue(ev["cross_provider_review"])
 
     def test_failed_deterministic_verification_overrides_model_claim(self):
         obj = {"id": "t-code-2", "prompt": "Fix off-by-one bug."}
