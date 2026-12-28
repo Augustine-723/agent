@@ -1,30 +1,31 @@
 {
-  "profile_id": "duo-rl-robotics-navigation-v1",
+  "profile_id": "duo-rl-robotics-navigation-v2",
   "updated_at": "2026-12-28",
   "priority_style": "flexible_guidance_not_mandatory_token_quotas",
+  "removed_topics": ["SUMO", "traffic signal optimization", "intersection control"],
   "priorities": {
-    "deep_reinforcement_learning": { "weight_pct": 30, "topics": ["PPO", "SAC", "DQN", "recurrent RL", "R2D2", "model-based RL", "offline RL", "multi-agent RL", "hierarchical RL", "reward design", "exploration", "sample efficiency", "generalization"] },
-    "robot_navigation": { "weight_pct": 30, "topics": ["crowd navigation", "social navigation", "dynamic obstacle avoidance", "local/global planning", "asymmetric human-robot interaction", "GNN", "GatedGCN", "attention", "uncertainty-aware navigation"] },
-    "rl_fundamentals_emerging": { "weight_pct": 15, "topics": ["credit assignment", "non-stationarity", "safe RL", "constrained MDP", "policy evaluation", "generalization bounds"] },
-    "robotics_embodied_intelligence": { "weight_pct": 15, "topics": ["ROS 2", "Nav2", "SLAM", "TurtleBot3", "sensor fusion", "visual navigation", "sim-to-real transfer", "VLA models", "embodied intelligence"] },
-    "open_world_ai_innovation": { "weight_pct": 10, "topics": ["novel architectures", "world models", "test-time reasoning", "beyond-current-DuoAI directions"] }
+    "robot_navigation_and_social_hri": {
+      "weight_pct": 35,
+      "topics": ["crowd navigation", "social navigation", "dynamic obstacle avoidance", "asymmetric human-robot interaction", "GNN", "GatedGCN", "MP-GatedGCN", "attention", "uncertainty-aware navigation", "local/global planning"]
+    },
+    "emerging_rl_drl_and_world_models": {
+      "weight_pct": 35,
+      "topics": ["PPO", "SAC", "DQN", "recurrent RL", "R2D2", "model-based RL", "world models", "offline RL", "sample efficiency", "generalization", "reward design", "exploration", "robot learning"]
+    },
+    "robotics_ros2_slam_sim2real": {
+      "weight_pct": 20,
+      "topics": ["ROS 2", "Nav2", "SLAM", "TurtleBot3", "sensor fusion", "visual navigation", "Sim-to-Real transfer", "VLA models", "embodied intelligence"]
+    },
+    "open_world_ai_innovation": {
+      "weight_pct": 10,
+      "topics": ["novel architectures", "test-time reasoning", "emerging paradigms beyond current DuoAI"]
+    }
   },
   "owner_project_connections": [
     "MP-GatedGCN crowd navigation",
-    "TurtleBot3 (ROS 2 / Nav2 / sim-to-real)",
-    "DRL-based intersection control",
-    "SUMO traffic signal optimization"
+    "TurtleBot3 (ROS 2 / Nav2 / SLAM / Sim-to-Real)"
   ],
-  "venues": ["arXiv", "ICRA", "IROS", "CoRL", "RSS", "IEEE RA-L", "T-RO", "T-ITS", "NeurIPS", "ICLR", "ICML", "GitHub", "Hugging Face"],
-  "required_discovery_fields": [
-    "exact paper title, authors, publication date, verified source URL",
-    "research problem and technical contribution",
-    "mathematical or algorithmic intuition",
-    "baseline comparisons, experimental evidence, and limitations",
-    "open-source code availability and reproducibility",
-    "potential relevance to owner existing research projects",
-    "justified follow-up experiment or falsifiable hypothesis when appropriate"
-  ],
+  "venues": ["arXiv", "ICRA", "IROS", "CoRL", "RSS", "IEEE RA-L", "T-RO", "NeurIPS", "ICLR", "ICML", "GitHub", "Hugging Face"],
   "reporting": {
     "daily_time_local": "22:00",
     "language": "Traditional Chinese (retaining English technical terminology and direct source links)",
@@ -33,6 +34,7 @@
   "safety_constraints": {
     "read_only_research": true,
     "execute_downloaded_code": false,
+    "no_self_modification_in_pinned_repo": true,
     "RI-001": "OPEN",
     "RI-002": "OPEN"
   }

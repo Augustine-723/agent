@@ -61,13 +61,24 @@
     },
     {
       "id": "rli-drl-sumo-intersection-01",
+      "status": "canceled",
+      "priority": 60,
+      "approved_for_autodev": false,
+      "canceled_reason": "owner_removed_sumo_traffic_intersection_2026-12-28",
+      "agent": "agy",
+      "timeout_s": 180,
+      "notify_on_complete": false,
+      "hypothesis": "Canceled per owner update removing SUMO, traffic signal optimization, and intersection control from active research interests."
+    },
+    {
+      "id": "rli-emerging-rl-nav-generalization-01",
       "status": "queued",
       "priority": 60,
       "approved_for_autodev": true,
       "agent": "agy",
       "timeout_s": 180,
       "notify_on_complete": true,
-      "hypothesis": "Graduate-level literature review (Traditional Chinese with English technical terminology and verified URLs) covering PPO, SAC, R2D2/recurrent RL, offline RL, model-based RL, MARL, reward design, and safe decision-making applied to autonomous intersection control and SUMO traffic signal optimization from arXiv/T-ITS/NeurIPS/ICLR/ICML/GitHub. Include exact title, authors, publication date, verified URL, problem & contribution, math/algorithmic intuition, baselines/evidence/limitations, code availability, explicit connection to owner's DRL intersection control and SUMO work, and 1 falsifiable follow-up hypothesis. Read-only, no downloaded code execution, no file edits."
+      "hypothesis": "Graduate-level literature review (Traditional Chinese with English technical terminology and verified URLs) covering emerging RL/DRL algorithms (PPO, SAC, recurrent RL/R2D2, model-based RL, world models, offline RL), sample efficiency, and generalization applied to autonomous robot navigation from arXiv/ICRA/IROS/CoRL/RSS/RA-L/T-RO/NeurIPS/ICLR/ICML/GitHub. Include exact title, authors, publication date, verified URL, problem & contribution, math/algorithmic intuition, baselines/evidence/limitations, code availability, relevance to crowd/social navigation, robot learning, GNN/GatedGCN, ROS 2, SLAM, and Sim-to-Real, plus 1 falsifiable follow-up hypothesis. Strictly read-only, no downloaded code execution, no file edits."
     },
     {
       "id": "rli-robotics-vla-sim2real-01",
