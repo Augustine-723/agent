@@ -28,7 +28,7 @@ _EXPLICIT_TASK_VERBS_RE = re.compile(
 
 def is_inspection_forbidden(instruction):
     """True when the user explicitly forbids host/tool inspection (explain-only)."""
-    return bool(_NO_INSPECT_RE.search(str(instruction or "")))
+    return execution_policy.inspection_forbidden(instruction) or bool(_NO_INSPECT_RE.search(str(instruction or "")))
 
 
 def parse_control_intent(instruction):
@@ -116,7 +116,7 @@ def make_provider_classifier(provider_order=("agy", "codex"), timeout_s=30):
         '"control_action":null|"pause_preferred"|"cancel",'
         '"is_activity_digest":true|false}\n'
         "Rules: If the user asks to explain only or avoid touching/checking the host/server, "
-        "set forbid_tools=true and intent='chat'. "
+        "set forbid_tools=true and intent='chat'. A request to read/inspect while prohibiting modifications is NOT a tool denial; use inspect and read_only_tools, not workspace_write. "
         "If the user asks to hold/pause/stop temporarily (e.g. 先停, 少し止めて, hold on), "
         "set control_action='pause_preferred'. "
         "Only set control_action='cancel' for explicit permanent cancellation/abort. "
@@ -176,6 +176,12 @@ def decide(instruction, authorized_policies=("RESEARCH",), *, classifier=None):
             {"intent": "chat", "capabilities": [], "strategy": "direct_reply", "forbid_tools": True},
             authorized_policies,
         ) | {"source": "deterministic_no_inspect"}
+
+    if execution_policy.explicit_readonly_request(instruction) and not parse_control_intent(instruction):
+        return clamp_decision(
+            {"intent": "inspect", "capabilities": ["read_only_tools"], "strategy": "single_agent"},
+            authorized_policies,
+        ) | {"source": "deterministic_explicit_readonly"}
 
     if classifier is not None:
         raw = classifier(str(instruction or ""))
