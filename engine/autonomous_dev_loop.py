@@ -27,7 +27,9 @@ import time
 import uuid
 
 import adaptive_swarm as sw
+import execution_isolation as ei
 import experience_memory_bridge as emb
+import goal_evaluator as ge
 import quota_scheduler as qs
 import swarm_coord as sc
 
@@ -263,7 +265,25 @@ def _is_tool_blocked(out: str, err: str):
     return any(m in blob for m in _TOOL_BLOCK_MARKERS)
 
 
-def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease_fd=None):
+def _build_isolation_policy(repo_root: Path, *, readonly: bool = True, writable_workspace: Path | None = None):
+    """Build the single shared OS-level Landlock policy for tools, subprocesses, and verifiers."""
+    require_os = os.environ.get("DUO_REQUIRE_OS_ISOLATION", "1") == "1" and ei.probe_landlock_abi() > 0
+    protected_state = (DEFAULT_STATE_DIR, _PRODUCTION_STATE_DIR)
+    if readonly or writable_workspace is None:
+        return ei.build_research_policy(
+            repo_root,
+            protected_state_dirs=protected_state,
+            require_os_isolation=require_os,
+        )
+    return ei.build_workspace_policy(
+        writable_workspace,
+        protected_paths=(repo_root, *protected_state),
+        require_os_isolation=require_os,
+    )
+
+
+def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease_fd=None, isolation_policy=None):
+    readonly = _isolated_mode() or os.environ.get("DUO_AUTODEV_READONLY", "1") == "1"
     if agent == "codex":
         exe = shutil.which("codex")
         if not exe:
@@ -273,12 +293,20 @@ def _run_agent(agent: str, prompt: str, repo_root: Path, timeout_s=120, *, lease
         exe = shutil.which("agy")
         if not exe:
             return 127, "", "agy_not_found"
-        cmd = [exe, "--mode", "plan", "-p", prompt] if (_isolated_mode() or os.environ.get("DUO_AUTODEV_READONLY", "1") == "1") else [exe, "-p", prompt]
+        cmd = [exe, "--mode", "plan", "-p", prompt] if readonly else [exe, "-p", prompt]
     else:
         return 2, "", f"unsupported_agent:{agent}"
-    p = subprocess.Popen(cmd, cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, start_new_session=True,
-                         pass_fds=(lease_fd,) if lease_fd is not None else ())
+    pol = isolation_policy or _build_isolation_policy(repo_root, readonly=readonly)
+    try:
+        p = ei.popen_isolated(
+            cmd,
+            pol,
+            cwd=str(repo_root),
+            start_new_session=True,
+            pass_fds=(lease_fd,) if lease_fd is not None else (),
+        )
+    except ei.IsolationUnavailableError as exc:
+        return 126, "", f"isolation_unavailable:{exc}"
     try:
         out, err = p.communicate(timeout=timeout_s)
         return p.returncode, (out or "").strip(), (err or "").strip()
@@ -638,10 +666,29 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
         if not ok_cmd:
             return 126, "", cmd_reason, "BLOCKED_UNAUTHORIZED_COMMAND", trace
         try:
-            proc = subprocess.run(obj["command"], cwd=str(repo_root), capture_output=True, text=True, timeout=timeout_s)
+            det_pol = _build_isolation_policy(repo_root, readonly=True)
+            det_env = dict(os.environ)
+            det_env["PYTHONDONTWRITEBYTECODE"] = "1"
+            if len(obj["command"]) >= 3 and obj["command"][2] == "py_compile":
+                scratch_pycache = tempfile.mkdtemp(prefix="duo_pycache_")
+                det_env["PYTHONPYCACHEPREFIX"] = scratch_pycache
+                det_pol = ei.build_research_policy(
+                    repo_root,
+                    protected_state_dirs=(DEFAULT_STATE_DIR, _PRODUCTION_STATE_DIR),
+                    writable_scratch_dirs=(scratch_pycache,),
+                    require_os_isolation=det_pol.require_os_isolation,
+                )
+            else:
+                scratch_pycache = None
+            try:
+                proc = ei.run_isolated(obj["command"], det_pol, cwd=str(repo_root), env=det_env, timeout=timeout_s)
+            finally:
+                if scratch_pycache:
+                    shutil.rmtree(scratch_pycache, ignore_errors=True)
             out_s = (proc.stdout or "").strip()
             err_s = (proc.stderr or "").strip()
             trace["deterministic_command"] = obj["command"]
+            trace["isolation_enforced"] = det_pol.require_os_isolation
             trace["objective_verified"] = proc.returncode == 0
             return proc.returncode, out_s, err_s, ("COMPLETED" if proc.returncode == 0 else "FAILED"), trace
         except Exception as exc:
@@ -692,6 +739,80 @@ def _execute_with_org(obj, prompt, repo_root, agent_runner, lease_store, *, avai
             return rc, out, err, "BLOCKED_TOOL_ACCESS", trace
         if rc != 0 or not out:
             return rc, out, err, "FAILED", trace
+
+        if obj.get("goal_eval") is True or os.environ.get("DUO_ENABLE_GOAL_EVAL") == "1":
+            tracker = ge.ProgressTracker(
+                max_attempts=int(obj.get("goal_max_attempts", 3)),
+                max_budget_s=float(obj.get("goal_max_budget_s", max(timeout_s * 3, 180))),
+                max_no_progress_streak=int(obj.get("goal_max_no_progress", 2)),
+            )
+            criteria = ge.derive_criteria(obj)
+            goal_loop_start = time.time()
+            goal_eval = None
+            while True:
+                rev_cands = [p for p in _other_providers(primary) if p not in failed_providers]
+                eval_prov = rev_cands[0] if rev_cands else primary
+                l_ge = lease_store.spawn(role="goal_evaluator", provider=eval_prov, parent_id=l_primary.agent_id)
+                trace["leases"].append(l_ge.agent_id)
+                try:
+                    goal_eval = ge.evaluate_goal(
+                        obj,
+                        out,
+                        exit_code=rc,
+                        stderr_text=err,
+                        criteria=criteria,
+                        eval_runner=agent_runner,
+                        evaluator_provider=eval_prov,
+                        executor_provider=primary,
+                        repo_root=repo_root,
+                        timeout_s=min(90, timeout_s),
+                    )
+                finally:
+                    lease_store.retire(l_ge.agent_id)
+                tracker.record(goal_eval, duration_s=time.time() - goal_loop_start)
+                goal_loop_start = time.time()
+                action, action_reason = tracker.decide_next_action(goal_eval)
+                trace["goal_evaluation"] = goal_eval
+                trace["goal_progress_history"] = list(tracker.history)
+                trace["goal_action"] = {"action": action, "reason": action_reason}
+                if action == "accept":
+                    if goal_eval["stage"] == "VERIFIED_OUTCOME":
+                        trace["objective_verified"] = True
+                        return rc, out, err, "COMPLETED_PEER_AGREED", trace
+                    return rc, out, err, "COMPLETED_UNREVIEWED", trace
+                if action == "escalate_blocked":
+                    return rc, out, err, "DISPUTED", trace
+                if interrupt_fn and interrupt_fn():
+                    return 130, out, "interrupted", interrupt_fn(), trace
+                gaps_txt = "\n".join(f"- {g}" for g in (goal_eval.get("unresolved_requirements") or [])[:6])
+                if action == "delegate" and rev_cands:
+                    cont_prompt = (
+                        f"Delegated recovery for unmet objective '{obj.get('id')}' "
+                        f"(stage={goal_eval['stage']}).\nUnresolved requirements:\n{gaps_txt}\n\n"
+                        f"Previous attempt excerpt:\n{out[:1200]}\n\nOriginal task:\n{prompt}"
+                    )
+                    target_prov = rev_cands[0]
+                elif action == "replan":
+                    cont_prompt = (
+                        f"The previous approach stalled at stage={goal_eval['stage']} without completing the objective. "
+                        f"Shift strategy and directly fulfill ALL unresolved requirements:\n{gaps_txt}\n\n"
+                        f"Previous attempt excerpt:\n{out[:1200]}\n\nOriginal task:\n{prompt}"
+                    )
+                    target_prov = primary
+                else:
+                    cont_prompt = (
+                        f"Your previous output was evaluated as {goal_eval['stage']} (NOT complete). "
+                        f"Do NOT return only a plan or summary. Fulfill these unresolved requirements directly:\n{gaps_txt}\n\n"
+                        f"Previous attempt excerpt:\n{out[:1200]}\n\nOriginal task:\n{prompt}"
+                    )
+                    target_prov = primary
+                rc, out, err = agent_runner(target_prov, cont_prompt, repo_root, timeout_s)
+                if rc == 75 and err.startswith("quota_admission:"):
+                    return rc, out, err, "WAITING_FOR_PROVIDERS", trace
+                if _is_tool_blocked(out, err):
+                    return rc, out, err, "BLOCKED_TOOL_ACCESS", trace
+                if rc != 0 or not out:
+                    return rc, out, err, "FAILED", trace
 
         if mode in ("peer_review", "swarm"):
             # Exclude both current primary AND providers that already failed/blocked in this run!
@@ -1108,16 +1229,19 @@ def tick(
             ok_vcmd, v_reason = _is_safe_deterministic_cmd(vcmd)
             if ok_vcmd:
                 venv = {k: v for k, v in os.environ.items() if not k.startswith("DUO_AUTODEV_") and k != "DUO_NOTIFY_SINK_FILE"}
+                venv["PYTHONDONTWRITEBYTECODE"] = "1"
                 eng_dir = str(Path(repo_root) / "engine")
                 venv["PYTHONPATH"] = f"{eng_dir}:{venv['PYTHONPATH']}" if venv.get("PYTHONPATH") else eng_dir
                 try:
-                    vp = subprocess.run(vcmd, cwd=str(repo_root), env=venv, capture_output=True, text=True, timeout=60)
+                    vpol = _build_isolation_policy(repo_root, readonly=True)
+                    vp = ei.run_isolated(vcmd, vpol, cwd=str(repo_root), env=venv, timeout=60)
                     exec_trace["verification_cmd"] = vcmd
                     exec_trace["verification_exit_code"] = vp.returncode
+                    exec_trace["verification_isolation_enforced"] = vpol.require_os_isolation
                     exec_trace["objective_verified"] = vp.returncode == 0
                     if vp.returncode == 0 and outcome == "COMPLETED_UNREVIEWED":
                         outcome = "COMPLETED"
-                except (OSError, subprocess.SubprocessError) as vexc:
+                except (OSError, subprocess.SubprocessError, ei.IsolationUnavailableError) as vexc:
                     exec_trace["verification_cmd"] = vcmd
                     exec_trace["verification_error"] = type(vexc).__name__
                     exec_trace["objective_verified"] = False
@@ -1209,6 +1333,10 @@ def tick(
             "leases": exec_trace["leases"],
             "failover": exec_trace["failover"],
             "peer_review": exec_trace["peer_review"],
+            "goal_evaluation": exec_trace.get("goal_evaluation"),
+            "goal_progress_history": exec_trace.get("goal_progress_history"),
+            "goal_action": exec_trace.get("goal_action"),
+            "isolation_enforced": bool(exec_trace.get("isolation_enforced") or exec_trace.get("verification_isolation_enforced")),
             "memory_recalled": bool(prior_lessons),
             "objective_id": obj_id,
             "agent": agent,
