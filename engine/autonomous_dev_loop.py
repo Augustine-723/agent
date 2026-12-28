@@ -400,6 +400,21 @@ def _load_planning_context(memory_db, project_id, *, limit=5, max_chars=600):
         return ""
 
 
+def _load_research_interests(repo_root: Path) -> str:
+    """Load owner-approved research priorities when present."""
+    for cand in (
+        repo_root / "RESEARCH_INTERESTS_PROFILE.json",
+        Path("/home/augustine/DuoAI-ai-research/RESEARCH_INTERESTS_PROFILE.json"),
+        _PRODUCTION_STATE_DIR / "RESEARCH_INTERESTS_PROFILE.json",
+    ):
+        if cand.is_file():
+            try:
+                return cand.read_text(encoding="utf-8")[:1200].strip()
+            except OSError:
+                pass
+    return ""
+
+
 def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, memory_db=None, project_id=None):
     done = [f"- {o.get('id')} ({o.get('status')})" for o in backlog.get("objectives", [])[-12:]]
     latest_receipt = ""
@@ -407,22 +422,24 @@ def _build_replan_prompt(repo_root: Path, backlog: dict, receipts_dir: Path, *, 
         last_id = backlog["objectives"][-1].get("id")
         rp = receipts_dir / f"{last_id}.md"
         if rp.is_file():
-            latest_receipt = rp.read_text(encoding="utf-8")[:1400]
-    spec_excerpt = ""
-    st_p = repo_root / "PRODUCT_STATE.md"
-    if st_p.is_file():
-        spec_excerpt = st_p.read_text(encoding="utf-8")[:1400]
+            latest_receipt = rp.read_text(encoding="utf-8")[:1000]
+    interests_excerpt = _load_research_interests(repo_root)
+    interests_section = f"\nAPPROVED_RESEARCH_PRIORITIES:\n{interests_excerpt}\n" if interests_excerpt else ""
     memory_ctx = _load_planning_context(memory_db, project_id)
     memory_section = f"\n{memory_ctx}\n" if memory_ctx else ""
     return (
-        f"You are DuoAI's goal-driven replanner for repository {repo_root.resolve()}.\n"
-        "Production release/duo-autonomy-rc1 @ 22685a4 is FROZEN. Do NOT propose deploys, restarts, DB mutations, or secret access.\n"
-        "Select ONE concrete, valuable, non-duplicate next engineering or verification objective grounded in the state below, "
-        "OR return has_work=false if no meaningful authorized work remains.\n"
+        f"You are DuoAI's goal-driven replanner (read-only research mode on {repo_root.resolve()}).\n"
+        "Production deployments, restarts, DB mutations, and secret access are FORBIDDEN.\n"
+        "PRIORITIZE external scientific research aligned with APPROVED_RESEARCH_PRIORITIES "
+        "(e.g. emerging RL/DRL, robot learning, crowd navigation, GNN/GatedGCN/attention, world models, "
+        "ROS 2/Nav2, SLAM, VLA, Sim-to-Real, open-world AI innovation).\n"
+        "Do NOT propose internal DuoAI engineering/refactoring/maintenance tasks (auto-fix-*, auto-harden-*, etc.) "
+        "unless addressing an active, unresolved, consequential production failure.\n"
+        "Return has_work=false if no genuinely valuable, non-duplicate research objective exists (never invent filler tasks).\n"
         "Return ONLY valid JSON with keys:\n"
-        '{"has_work": true|false, "id": "auto-short-slug", "agent": "agy", "rationale": "...", "prompt": "...", "notify_on_complete": true|false}\n'
-        'IMPORTANT: "prompt" MUST be concise and strictly between 40 and 1200 characters.\n\n'
-        f"PRODUCT_STATE:\n{spec_excerpt}\n\n"
+        '{"has_work": true|false, "id": "rli-short-slug", "agent": "agy|codex", "complexity": 1-4, "risk": "low|medium|high", "rationale": "...", "prompt": "...", "notify_on_complete": true|false}\n'
+        'IMPORTANT: "prompt" MUST be concise and strictly between 40 and 1200 characters.\n'
+        f"{interests_section}\n"
         f"COMPLETED/EXISTING OBJECTIVES:\n" + ("\n".join(done) or "(none)") + "\n\n"
         f"LATEST RECEIPT:\n{latest_receipt}\n"
         f"{memory_section}"
@@ -514,10 +531,20 @@ def _try_replan(
         replans.append({"day": today, "fp": fp, "ts": round(time.time(), 2), "outcome": f"rejected:{safe_reason}"})
         return None, f"replan_rejected:{safe_reason}"
 
+    rep_complexity = parsed.get("complexity", 2)
+    try:
+        rep_complexity = max(1, min(4, int(rep_complexity)))
+    except (TypeError, ValueError):
+        rep_complexity = 2
+    rep_risk = str(parsed.get("risk") or "low").strip().lower()
+    if rep_risk not in ("low", "medium", "high"):
+        rep_risk = "low"
     new_obj = {
         "id": str(parsed["id"]).strip(),
         "status": "pending",
         "agent": "agy" if parsed.get("agent") not in ("agy", "codex") else parsed["agent"],
+        "complexity": rep_complexity,
+        "risk": rep_risk,
         "timeout_s": 120,
         "notify_on_complete": bool(parsed.get("notify_on_complete", True)),
         "source": "autonomous_replanner",
@@ -1326,29 +1353,36 @@ def tick(
         else:
             reward = -0.5
 
-        emb.init_schema(mem_con)
-        lesson_summary = (
-            f"[{exec_trace['organization']['mode']}] {obj_id} ended {outcome} "
-            f"(agent={agent}, dur={round(finished_at - started_at, 1)}s"
-            + (f", failover={exec_trace['failover']['from']}->{exec_trace['failover']['to']}" if exec_trace.get("failover") else "")
-            + ")."
+        # Only record reusable lessons with objective signal (avoid flooding memory with boilerplate execution logs).
+        has_reusable_signal = bool(
+            exec_trace.get("objective_verified")
+            or exec_trace.get("failover")
+            or outcome in ("COMPLETED_PEER_AGREED", "DISPUTED", "BLOCKED_TOOL_ACCESS", "BLOCKED_UNAUTHORIZED_COMMAND")
         )
-        mem_con.execute(
-            """INSERT OR IGNORE INTO episodic_lessons
-               (project_id, source_task_id, agent_id, execution_policy, outcome_state, reward, lesson_text, provenance_json, created_at)
-               VALUES (?, ?, ?, 'RESEARCH', ?, ?, ?, ?, ?)""",
-            (
-                proj_key,
-                session_id,
-                agent,
-                outcome,
-                reward,
-                emb._redact(lesson_summary)[:300],
-                json.dumps({"objective_id": obj_id, "org": exec_trace["organization"], "failover": exec_trace.get("failover")}, sort_keys=True),
-                int(finished_at),
-            ),
-        )
-        mem_con.commit()
+        if has_reusable_signal:
+            emb.init_schema(mem_con)
+            lesson_summary = (
+                f"[{exec_trace['organization']['mode']}] {obj_id} ended {outcome} "
+                f"(agent={agent}, dur={round(finished_at - started_at, 1)}s"
+                + (f", failover={exec_trace['failover']['from']}->{exec_trace['failover']['to']}" if exec_trace.get("failover") else "")
+                + ")."
+            )
+            mem_con.execute(
+                """INSERT OR IGNORE INTO episodic_lessons
+                   (project_id, source_task_id, agent_id, execution_policy, outcome_state, reward, lesson_text, provenance_json, created_at)
+                   VALUES (?, ?, ?, 'RESEARCH', ?, ?, ?, ?, ?)""",
+                (
+                    proj_key,
+                    session_id,
+                    agent,
+                    outcome,
+                    reward,
+                    emb._redact(lesson_summary)[:300],
+                    json.dumps({"objective_id": obj_id, "org": exec_trace["organization"], "failover": exec_trace.get("failover")}, sort_keys=True),
+                    int(finished_at),
+                ),
+            )
+            mem_con.commit()
         if own_mem_db:
             mem_con.close()
 
