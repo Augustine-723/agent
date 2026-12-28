@@ -40,14 +40,14 @@ PROTECTED_PREFIXES = (
 _NEGATE_INSPECT = re.compile(
     r"(?:don't|do not|never|without|no)\s+(?:inspect|check|query|audit|read|use\s+tools?|tools?)"
     r"|\buse\s+no\s+tools?\b"
-    r"|(?:不要|不用|無需|別|禁止|不得|不可|不准)(?:檢查|查詢|查看|讀取|使用工具|用工具|工具)",
+    r"|(?:不要|不用|無需|別|禁止|不得|不可|不准|不)\s*(?:檢查|查詢|查看|讀取|使用\s*工具|用\s*工具|工具)",
     re.I,
 )
 _NEGATE_MUTATE = re.compile(
     r"(?:don't|do not|never|without|no)\s+(?:modify|fix|change|edit|touch|alter|delete|restart|write|modifications?|writes?)"
     r"|\bread[- ]?only\b"
     r"|(?:不要|不用|無需|別|禁止|不得|不可|不准|不)(?:修改|變更|更動|寫入|修復|編輯|刪除|重啟)"
-    r"|唯讀",
+    r"|唯讀|只讀",
     re.I,
 )
 _INSPECTION_TARGET = re.compile(
@@ -67,11 +67,27 @@ _ENGINEERING = re.compile(
 )
 
 
+def inspection_forbidden(instruction):
+    """Explicit no-read/no-tool requests are never treated as read-only authorization."""
+    return bool(_NEGATE_INSPECT.search(str(instruction or "")))
+
+
+def explicit_readonly_request(instruction):
+    """Only clear read-only inspection, never a positive mutation or tool denial."""
+    text = str(instruction or "")
+    if inspection_forbidden(text) or not _NEGATE_MUTATE.search(text):
+        return False
+    remaining = _NEGATE_MUTATE.sub("", text)
+    return bool(_INSPECTION.search(text) and _INSPECTION_TARGET.search(text)
+                and not _ENGINEERING.search(remaining)
+                and not re.search(r"\b(?:delete|write|restart|remove|alter|touch|execute)\b|刪除|寫入|重啟|移除|執行指令", remaining, re.I))
+
+
 def route_instruction(instruction, authorized_policies=("RESEARCH",)):
     """Choose the least privileged route for a conversation turn."""
     text = str(instruction or "")
     authorized = {str(item).strip().upper() for item in authorized_policies}
-    if _NEGATE_INSPECT.search(text):
+    if inspection_forbidden(text):
         return {"route": "conversation", "execution_policy": "RESEARCH", "allow_readonly_tools": False}
     forbid_mutate = bool(_NEGATE_MUTATE.search(text))
     if not forbid_mutate and _ENGINEERING.search(text):
