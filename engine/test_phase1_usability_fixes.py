@@ -162,6 +162,11 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
                 encoding="utf-8",
             )
             db_path = Path(td) / "companion.sqlite"
+            old_state = os.environ.get("DUO_AUTODEV_STATE_DIR")
+            os.environ["DUO_AUTODEV_STATE_DIR"] = td
+            (Path(td) / "autodev_ctl.lock").touch()
+            (Path(td) / "autodev_state.json").write_text(json.dumps({"sessions": []}))
+            (Path(td) / "autodev_backlog.json").write_text(json.dumps({"objectives": []}))
             old_rdir = os.environ.get("DUO_AUTODEV_RECEIPTS_DIR")
             old_adir = os.environ.get("DUO_ALLOWED_ARTIFACT_DIRS")
             os.environ["DUO_AUTODEV_RECEIPTS_DIR"] = str(rdir)
@@ -181,7 +186,7 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
                     request_id="req-stat-1",
                 )
                 self.assertTrue(r_stat["ok"])
-                self.assertEqual(r_stat["action"], "autodev_status")
+                self.assertEqual(r_stat["action"], "autodev_research_query")
 
                 # 2. Simulate restart: fresh DiscordCompanion instance retrieves full authorized report attachment
                 comp2 = dc.DiscordCompanion(cfg, watched_tasks=dc.SQLiteWatchedTasks(str(db_path)))
@@ -214,6 +219,10 @@ class TestPhase1UsabilityFixes(unittest.TestCase):
                 self.assertEqual(t_items, [])
                 self.assertEqual(t_failed, ["res-latest-study.md"])
             finally:
+                if old_state is None:
+                    os.environ.pop("DUO_AUTODEV_STATE_DIR", None)
+                else:
+                    os.environ["DUO_AUTODEV_STATE_DIR"] = old_state
                 if old_rdir is None:
                     os.environ.pop("DUO_AUTODEV_RECEIPTS_DIR", None)
                 else:
