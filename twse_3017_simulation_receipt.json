@@ -1,0 +1,119 @@
+{
+  "stock_id": "3017",
+  "stock_name": "奇鋐",
+  "observed_at": "2026-12-29T10:05:57.846087+08:00",
+  "history_rows": 265,
+  "history_range": [
+    "2025-11-24",
+    "2026-12-28"
+  ],
+  "backtest_next_session_open": {
+    "filled_trades": 9,
+    "unfilled_orders": 0,
+    "insufficient_samples": true,
+    "net_return": -0.06,
+    "win_rate": 0.5556,
+    "win_rate_wilson_95_ci": [
+      0.2666,
+      0.8112
+    ],
+    "max_drawdown": -0.1979,
+    "sharpe_ratio": -0.068,
+    "profit_factor": 0.945,
+    "exposure_ratio": 0.1698,
+    "cost_model": {
+      "commission_rate": 0.001425,
+      "commission_discount": 1.0,
+      "sell_tax_rate": 0.003,
+      "slippage_bps": 10.0,
+      "round_trip_cost_pct": 0.785
+    },
+    "baselines": {
+      "no_trade": {
+        "net_return": 0.0,
+        "max_drawdown": 0.0,
+        "exposure_ratio": 0.0
+      },
+      "buy_and_hold": {
+        "start_date": "2025-12-23",
+        "end_date": "2026-12-28",
+        "net_return": 0.6,
+        "max_drawdown": -0.4261
+      }
+    },
+    "chronological_oos_windows": [
+      {
+        "window": 1,
+        "start": "2025-11-24",
+        "end": "2026-02-06",
+        "trade_count": 2,
+        "net_return": -0.027
+      },
+      {
+        "window": 2,
+        "start": "2026-02-09",
+        "end": "2026-05-07",
+        "trade_count": 3,
+        "net_return": 0.1772
+      },
+      {
+        "window": 3,
+        "start": "2026-05-08",
+        "end": "2026-07-23",
+        "trade_count": 1,
+        "net_return": -0.1723
+      },
+      {
+        "window": 4,
+        "start": "2026-07-24",
+        "end": "2026-10-08",
+        "trade_count": 3,
+        "net_return": -0.0084
+      },
+      {
+        "window": 5,
+        "start": "2026-10-12",
+        "end": "2026-12-28",
+        "trade_count": 0,
+        "net_return": 0.0
+      }
+    ],
+    "sample_warning": "Only 9 historical trades (< 100 target); results carry wide uncertainty and do NOT guarantee future profitability."
+  },
+  "backtest_after_hours_optimistic": {
+    "filled": 11,
+    "unfilled": 0,
+    "net_return": -0.1154
+  },
+  "backtest_after_hours_conservative_50pct": {
+    "filled": 7,
+    "unfilled": 10,
+    "net_return": -0.1766
+  },
+  "block_bootstrap_10k_20d": {
+    "method": "moving_block_bootstrap",
+    "n_paths": 10000,
+    "horizon_days": 20,
+    "block_len": 5,
+    "seed": 42,
+    "n_empirical_daily_returns": 264,
+    "independent_evidence_warning": "Correlated simulated paths are NOT independent empirical observations; distribution reflects historical volatility/dependence only.",
+    "mean_return": 0.0658,
+    "prob_positive": 0.5917,
+    "quantiles": {
+      "p05": -0.2483,
+      "p25": -0.0793,
+      "p50": 0.0469,
+      "p75": 0.1978,
+      "p95": 0.4295
+    },
+    "expected_shortfall_5pct": -0.3131,
+    "max_drawdown_p50": -0.1578,
+    "max_drawdown_p95": -0.3231
+  },
+  "forward_paper_trade": {
+    "trade_id": "pt-3017-20261229-obs",
+    "status": "OPEN",
+    "decision_sha256": "b1fb882e7592737d9bdb5291f0d1eca1d4ed2260342f0bf5f9431d1093222371"
+  }
+}
