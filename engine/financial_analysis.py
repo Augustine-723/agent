@@ -134,10 +134,13 @@ def fetch_stock_bundle(
                 prev_close = _safe_float(m.get("y"))
                 intraday = {
                     "available": True,
+                    "quote_fresh": True,
+                    "last_trade_available": last_trade is not None,
                     "data_kind": "intraday_live" if last_trade is not None else "intraday_no_last_match_tick",
                     "trade_date": str(m.get("d") or ""),
                     "trade_time": str(m.get("t") or ""),
                     "last_price": last_trade,
+                    "last_price_confirmed": last_trade is not None,
                     "open": _safe_float(m.get("o")),
                     "high": _safe_float(m.get("h")),
                     "low": _safe_float(m.get("l")),
@@ -296,14 +299,42 @@ def analyze_market_structure(
     last_close = float(closes[-1])
     eval_price = float(hypothetical_close) if hypothetical_close is not None else last_close
 
-    # Primary resistance = highest confirmed swing high in last 60 bars (fallback max high)
-    look_sh = [s["price"] for s in swing_highs if s["idx"] >= max(0, n - 60)]
-    resistance_level = max(look_sh) if look_sh else float(highs[-min(60, n):-1].max() if n > 1 else highs[-1])
-    zone_low = round(resistance_level * 0.99, 2)
-    zone_high = round(resistance_level * 1.01, 2)
+    # Multi-timeframe support & resistance zones (20d / 60d / 120d + dynamic MAs)
+    def _tf_zones(bars: int):
+        sub_h = [s for s in swing_highs if s["idx"] >= max(0, n - bars)]
+        sub_l = [s for s in swing_lows if s["idx"] >= max(0, n - bars)]
+        res = max((s["price"] for s in sub_h), default=float(highs[-min(bars, n):].max()))
+        sup = min((s["price"] for s in sub_l), default=float(lows[-min(bars, n):].min()))
+        res_src = next((s for s in reversed(sub_h) if s["price"] == res), None)
+        sup_src = next((s for s in reversed(sub_l) if s["price"] == sup), None)
+        return {
+            "window_days": bars,
+            "resistance": round(res, 2),
+            "resistance_zone": [round(res * 0.99, 2), round(res * 1.01, 2)],
+            "resistance_source_date": res_src["date"] if res_src else "rolling_max",
+            "support": round(sup, 2),
+            "support_zone": [round(sup * 0.99, 2), round(sup * 1.01, 2)],
+            "support_source_date": sup_src["date"] if sup_src else "rolling_min",
+        }
 
-    look_sl = [s["price"] for s in swing_lows if s["idx"] >= max(0, n - 60)]
-    support_level = min(look_sl) if look_sl else float(lows[-min(60, n):].min())
+    zones_by_tf = {
+        "short_term_20d": _tf_zones(20),
+        "medium_term_60d": _tf_zones(60),
+        "long_term_120d": _tf_zones(120),
+    }
+    resistance_level = zones_by_tf["medium_term_60d"]["resistance"]
+    zone_low, zone_high = zones_by_tf["medium_term_60d"]["resistance_zone"]
+    support_level = zones_by_tf["medium_term_60d"]["support"]
+    nearest_overhead_sh = min(
+        (s for s in swing_highs if s["price"] > eval_price),
+        key=lambda s: s["price"] - eval_price,
+        default=None,
+    )
+    nearest_support_sl = max(
+        (s for s in swing_lows if s["price"] < eval_price),
+        key=lambda s: s["price"],
+        default=None,
+    )
 
     # Breakout classification distinguishing touching vs breaking vs confirming vs false breakout
     rvol = float(df["rvol20"].iloc[-1]) if "rvol20" in df and pd.notna(df["rvol20"].iloc[-1]) else None
@@ -341,6 +372,9 @@ def analyze_market_structure(
         "resistance_level": round(resistance_level, 2),
         "resistance_zone": [zone_low, zone_high],
         "support_level": round(support_level, 2),
+        "zones_by_timeframe": zones_by_tf,
+        "nearest_overhead_swing_high": nearest_overhead_sh,
+        "nearest_support_swing_low": nearest_support_sl,
         "breakout_state": state,
         "recent_swing_highs": recent_sh,
         "recent_swing_lows": recent_sl,
@@ -422,6 +456,200 @@ def evaluate_historical_breakouts(
         "horizons": horizons,
         "chronological_split_60_40": oos,
     }
+
+
+def evaluate_scenario_matched_history(
+    df: pd.DataFrame,
+    structure: dict[str, Any],
+    *,
+    forward_days: tuple[int, ...] = (1, 5, 10),
+    min_samples: int = 10,
+) -> dict[str, Any]:
+    """Match historical event definition STRICTLY to the current market scenario.
+
+    Never applies confirmed 20-day breakout statistics to a scenario that has
+    NOT qualified as a breakout.
+    """
+    state = structure["breakout_state"]
+    trend = structure["trend"]
+    if state in ("BREAKOUT_CANDIDATE", "BREAKOUT_CONFIRMED"):
+        stats = evaluate_historical_breakouts(df, lookback_window=20, forward_days=forward_days, min_samples=min_samples)
+        stats["matched_scenario"] = state
+        stats["applicable_to_current_scenario"] = True
+        return stats
+
+    # Current scenario is NOT a breakout — evaluate matching non-breakout event definition.
+    closes = df["close"].to_numpy()
+    ma5 = df["ma5"].to_numpy() if "ma5" in df else None
+    ma20 = df["ma20"].to_numpy() if "ma20" in df else None
+    ma60 = df["ma60"].to_numpy() if "ma60" in df else None
+    max_fwd = max(forward_days)
+    events = []
+    if trend == "DOWNTREND" and ma5 is not None and ma20 is not None and ma60 is not None:
+        ev_def = "close[t] < ma20[t] < ma60[t] AND close[t] > ma5[t] AND close[t-1] <= ma5[t-1]"
+        scenario_label = "downtrend_rebound_above_ma5_below_ma20"
+        for t in range(61, len(df) - max_fwd):
+            if (
+                np.isfinite(ma5[t]) and np.isfinite(ma20[t]) and np.isfinite(ma60[t])
+                and np.isfinite(ma5[t - 1])
+                and closes[t] < ma20[t] < ma60[t]
+                and closes[t] > ma5[t]
+                and closes[t - 1] <= ma5[t - 1]
+            ):
+                row = {"idx": t, "date": str(df["date"].iloc[t].date())}
+                for f in forward_days:
+                    row[f"ret_{f}d"] = float(closes[t + f] / closes[t] - 1.0)
+                events.append(row)
+    else:
+        ev_def = "non_breakout_close_below_20d_high"
+        scenario_label = "non_breakout_neutral"
+
+    n = len(events)
+    if n < min_samples:
+        return {
+            "matched_scenario": scenario_label,
+            "applicable_to_current_scenario": True,
+            "event_definition": ev_def,
+            "sample_count": n,
+            "min_required_samples": min_samples,
+            "insufficient_samples": True,
+            "note": (
+                f"Current scenario ({state}, {trend}) is NOT a 20-day breakout. "
+                f"Only {n} matched historical events found (< {min_samples}); "
+                "refusing to substitute breakout statistics or invent probabilities."
+            ),
+            "horizons": {},
+        }
+
+    horizons = {}
+    for f in forward_days:
+        rets = np.array([e[f"ret_{f}d"] for e in events], dtype=float)
+        pos = int((rets > 0).sum())
+        ci = _wilson_ci(pos, n)
+        horizons[f"{f}d"] = {
+            "n": n,
+            "positive_count": pos,
+            "positive_rate": round(pos / n, 4),
+            "wilson_95_ci": list(ci) if ci else None,
+            "mean_return": round(float(rets.mean()), 4),
+            "median_return": round(float(np.median(rets)), 4),
+        }
+    return {
+        "matched_scenario": scenario_label,
+        "applicable_to_current_scenario": True,
+        "event_definition": ev_def,
+        "sample_count": n,
+        "min_required_samples": min_samples,
+        "insufficient_samples": False,
+        "horizons": horizons,
+        "note": "Matched to non-breakout scenario; 20-day breakout statistics are NOT applied here.",
+    }
+
+
+def build_teaching_explanation(
+    bundle: dict[str, Any],
+    indicators: pd.DataFrame,
+    structure: dict[str, Any],
+    matched_stats: dict[str, Any],
+) -> dict[str, str]:
+    """Structured first-principles technical analysis teaching output."""
+    last = indicators.iloc[-1]
+    intr = bundle.get("intraday") or {}
+    trade_note = (
+        f"TWSE MIS last trade confirmed at NT${intr['last_price']:,.1f} ({intr.get('trade_date')} {intr.get('trade_time')})"
+        if intr.get("last_trade_available")
+        else f"TWSE MIS response is fresh ({intr.get('trade_date')} {intr.get('trade_time')}) but last executed trade tick is missing (z='-'); NOT treated as a confirmed current price."
+    )
+    oh = structure.get("nearest_overhead_swing_high")
+    sp = structure.get("nearest_support_swing_low")
+    return {
+        "current_trend": (
+            f"{structure['trend']} — finalized close {structure['last_finalized_close']:.1f} vs "
+            f"MA5={float(last['ma5']):.1f}, MA20={float(last['ma20']):.1f}, MA60={float(last['ma60']):.1f}."
+        ),
+        "price_level_derivation": (
+            f"Multi-timeframe resistance/support derived strictly from confirmed causal swing highs/lows (w=5): "
+            f"nearest overhead swing high={oh}, nearest support swing low={sp}, "
+            f"60d resistance zone={structure['resistance_zone']}, 60d support={structure['support_level']}."
+        ),
+        "why_support_or_resistance": (
+            "Prior swing highs mark price zones where previous buying exhausted and sellers absorbed supply; "
+            "prior swing lows mark zones where selling eased and buyers stepped in. Moving averages act as dynamic reference zones."
+        ),
+        "breakout_confirm_or_invalidate": (
+            f"Current evaluated price ({structure['evaluated_price']:.1f}, hypothetical={structure['is_hypothetical_close']}) "
+            f"is classified as {structure['breakout_state']}. Confirmation requires consecutive closes above resistance with RVOL20 >= 1.2; "
+            "invalidation occurs on failure to hold the level within 3 sessions."
+        ),
+        "volume_price_interaction": (
+            f"Latest finalized volume relative to 20-day average: RVOL20={structure['latest_rvol20']}. "
+            "Higher volume on upward closes supports conviction; low-volume rebounds below major MAs indicate weaker follow-through."
+        ),
+        "additional_observations_needed": (
+            f"{trade_note} Before forming a stronger conclusion, wait for finalized closing price, "
+            "next-session follow-through volume, and matched historical sample sufficiency "
+            f"(matched_scenario={matched_stats.get('matched_scenario')}, n={matched_stats.get('sample_count')})."
+        ),
+    }
+
+
+_ANALYSIS_CACHE: dict[tuple[str, float | None, str], dict[str, Any]] = {}
+
+
+def analyze_stock_on_demand(
+    stock_id: str,
+    *,
+    hypothetical_close: float | None = None,
+    chart_out_path: str | Path | None = None,
+    http_get=requests.get,
+    now: datetime | None = None,
+    use_cache: bool = True,
+) -> dict[str, Any]:
+    """Single reusable DuoAI Core entrypoint shared by OpenBot and LUNA gateways."""
+    bundle = fetch_stock_bundle(stock_id, http_get=http_get, now=now)
+    cache_key = (bundle["stock_id"], hypothetical_close, bundle["history_end"])
+    if use_cache and cache_key in _ANALYSIS_CACHE:
+        cached = dict(_ANALYSIS_CACHE[cache_key])
+        cached["cache_hit"] = True
+        return cached
+
+    ind = compute_indicators(bundle["df"])
+    structure = analyze_market_structure(
+        ind,
+        hypothetical_close=hypothetical_close,
+        intraday_high=bundle["intraday"].get("high"),
+    )
+    matched_stats = evaluate_scenario_matched_history(ind, structure)
+    teaching = build_teaching_explanation(bundle, ind, structure, matched_stats)
+    chart_info = None
+    if chart_out_path is not None:
+        chart_info = generate_annotated_chart(
+            ind,
+            structure,
+            chart_out_path,
+            title=f"TWSE {bundle['stock_id']} ({bundle['stock_name']}) — Multi-TF S/R & Structure",
+            hypothetical_close=hypothetical_close,
+            observed_at=bundle["observed_at"],
+        )
+    result = {
+        "stock_id": bundle["stock_id"],
+        "stock_name": bundle["stock_name"],
+        "observed_at": bundle["observed_at"],
+        "history_rows": bundle["history_rows"],
+        "history_end": bundle["history_end"],
+        "is_stale": bundle["is_stale"],
+        "source_conflict": bundle["source_conflict"],
+        "intraday": bundle["intraday"],
+        "structure": structure,
+        "scenario_matched_history": matched_stats,
+        "teaching": teaching,
+        "chart": chart_info,
+        "sources": bundle["sources"],
+        "cache_hit": False,
+    }
+    if use_cache:
+        _ANALYSIS_CACHE[cache_key] = result
+    return result
 
 
 def generate_annotated_chart(
