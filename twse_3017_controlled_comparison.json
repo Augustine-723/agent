@@ -1,0 +1,145 @@
+{
+  "stock_id": "3017",
+  "stock_name": "奇鋐",
+  "observed_at": "2026-12-29T10:11:24.382829+08:00",
+  "paired_after_hours_check": {
+    "attempted_same_opportunities": 11,
+    "optimistic_filled": 11,
+    "optimistic_net_return": -0.1154,
+    "conservative_50pct_filled": 5,
+    "conservative_50pct_unfilled": 6,
+    "conservative_50pct_net_return": 0.1389
+  },
+  "controlled_comparison": {
+    "execution_scenario": "next_session_open",
+    "cost_model_round_trip_pct": 0.785,
+    "baselines": {
+      "no_trade": {
+        "net_return": 0.0,
+        "max_drawdown": 0.0,
+        "exposure_ratio": 0.0
+      },
+      "buy_and_hold": {
+        "start_date": "2025-12-23",
+        "end_date": "2026-12-28",
+        "net_return": 0.6,
+        "max_drawdown": -0.4261
+      }
+    },
+    "strategies": {
+      "ma20_breakout_hold5": {
+        "attempted": 9,
+        "filled_trades": 9,
+        "net_return": -0.06,
+        "win_rate": 0.5556,
+        "win_rate_wilson_95_ci": [
+          0.2666,
+          0.8112
+        ],
+        "max_drawdown": -0.1979,
+        "sharpe_ratio": -0.068,
+        "profit_factor": 0.945,
+        "exposure_ratio": 0.1698,
+        "insufficient_samples": true
+      },
+      "volume_confirmed_breakout": {
+        "attempted": 6,
+        "filled_trades": 6,
+        "net_return": 0.0043,
+        "win_rate": 0.5,
+        "win_rate_wilson_95_ci": [
+          0.1876,
+          0.8124
+        ],
+        "max_drawdown": -0.1199,
+        "sharpe_ratio": 0.114,
+        "profit_factor": 1.116,
+        "exposure_ratio": 0.1132,
+        "insufficient_samples": true
+      },
+      "support_retest": {
+        "attempted": 7,
+        "filled_trades": 7,
+        "net_return": 0.4342,
+        "win_rate": 0.7143,
+        "win_rate_wilson_95_ci": [
+          0.3589,
+          0.9178
+        ],
+        "max_drawdown": -0.236,
+        "sharpe_ratio": 1.052,
+        "profit_factor": 2.873,
+        "exposure_ratio": 0.1321,
+        "insufficient_samples": true
+      },
+      "duoai_judgment": {
+        "attempted": 3,
+        "filled_trades": 3,
+        "net_return": 0.0159,
+        "win_rate": 0.6667,
+        "win_rate_wilson_95_ci": [
+          0.2077,
+          0.9385
+        ],
+        "max_drawdown": -0.0857,
+        "sharpe_ratio": 0.185,
+        "profit_factor": 1.274,
+        "exposure_ratio": 0.0566,
+        "insufficient_samples": true
+      }
+    },
+    "news_aware": {
+      "status": "not_run_no_pit_news_history",
+      "note": "No point-in-time verified historical MOPS/news archive supplied for this window; refusing to fabricate news alpha."
+    },
+    "promotion_gate": "DO_NOT_PROMOTE (insufficient empirical trades < 100; negative/mixed results preserved)"
+  },
+  "bootstrap_unconditional": {
+    "method": "moving_block_bootstrap",
+    "regime": "unconditional",
+    "is_price_target": false,
+    "n_paths": 10000,
+    "horizon_days": 20,
+    "block_len": 5,
+    "seed": 42,
+    "n_empirical_daily_returns": 264,
+    "independent_evidence_warning": "Correlated simulated paths are NOT independent empirical observations; distribution reflects historical volatility/dependence only and is NOT a price target.",
+    "mean_return": 0.0658,
+    "prob_positive": 0.5917,
+    "quantiles": {
+      "p05": -0.2483,
+      "p25": -0.0793,
+      "p50": 0.0469,
+      "p75": 0.1978,
+      "p95": 0.4295
+    },
+    "expected_shortfall_5pct": -0.3131,
+    "max_drawdown_median": -0.1578,
+    "max_drawdown_95th_worst": -0.3231,
+    "drawdown_definition": "mdd_paths <= 0; max_drawdown_95th_worst is the 5th percentile (95% worst-case drawdown)."
+  },
+  "bootstrap_conditioned_below_ma20": {
+    "method": "moving_block_bootstrap",
+    "regime": "below_ma20",
+    "is_price_target": false,
+    "n_paths": 10000,
+    "horizon_days": 20,
+    "block_len": 5,
+    "seed": 42,
+    "n_empirical_daily_returns": 105,
+    "independent_evidence_warning": "Correlated simulated paths are NOT independent empirical observations; distribution reflects historical volatility/dependence only and is NOT a price target.",
+    "mean_return": -0.199,
+    "prob_positive": 0.075,
+    "quantiles": {
+      "p05": -0.4164,
+      "p25": -0.2912,
+      "p50": -0.202,
+      "p75": -0.11,
+      "p95": 0.0301
+    },
+    "expected_shortfall_5pct": -0.464,
+    "max_drawdown_median": -0.2696,
+    "max_drawdown_95th_worst": -0.4491,
+    "drawdown_definition": "mdd_paths <= 0; max_drawdown_95th_worst is the 5th percentile (95% worst-case drawdown)."
+  }
+}
