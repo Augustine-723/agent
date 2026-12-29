@@ -32,6 +32,8 @@ if _STOCK_RL_ROOT.is_dir() and str(_STOCK_RL_ROOT) not in sys.path:
 
 import financial_analysis as fa  # noqa: E402
 import financial_simulation as fs  # noqa: E402
+import portfolio_eval as pe  # noqa: E402
+import security_universe as su  # noqa: E402
 from stock_rl import on_demand_q as odq  # noqa: E402
 
 _TZ = ZoneInfo("Asia/Taipei")
@@ -54,6 +56,8 @@ def server(state_dir: str | Path) -> FastMCP:
     charts_dir = root / "charts"
     charts_dir.mkdir(parents=True, exist_ok=True)
     ledger = fs.PaperTradeLedger(root / "paper_trades.sqlite")
+    holdings = pe.HoldingsStore(root / "holdings.sqlite")
+    sec_master = su.SecurityMaster(root / "security_master_cache.json")
 
     mcp = FastMCP(
         "duo-finance",
@@ -188,6 +192,60 @@ def server(state_dir: str | Path) -> FastMCP:
             ),
             "retraining_performed": False,
         }
+
+    @mcp.tool()
+    def finance_resolve_security(query: str) -> dict:
+        """Resolve any TWSE/TPEx stock or ETF by ticker, Chinese name, or English alias."""
+        return sec_master.resolve(query)
+
+    @mcp.tool()
+    def finance_holding_save(stock_id: str, avg_cost: float, shares: float, cash_twd: float, risk_tolerance: str = "moderate") -> dict:
+        """Save or update a virtual holding in the isolated private holdings store."""
+        return holdings.save(stock_id, avg_cost=avg_cost, shares=shares, cash_twd=cash_twd, risk_tolerance=risk_tolerance)
+
+    @mcp.tool()
+    def finance_holding_remove(stock_id: str) -> dict:
+        """Remove a virtual holding from the isolated private holdings store."""
+        return holdings.remove(stock_id)
+
+    @mcp.tool()
+    def finance_holding_list() -> dict:
+        """List all saved virtual holdings."""
+        rows = holdings.list_all()
+        return {"count": len(rows), "holdings": rows}
+
+    @mcp.tool()
+    def finance_evaluate_holding(stock_id: str, avg_cost: float, shares: float, cash_twd: float, horizon_days: int = 20) -> dict:
+        """Evaluate HOLD / PARTIAL_REDUCE_50PCT / FULL_LIQUIDATE / ADD_EXPOSURE_50PCT using security-specific costs."""
+        res = sec_master.resolve(stock_id)
+        if res["status"] != "RESOLVED":
+            raise ValueError(f"security_resolution_{res['status']}:{stock_id}")
+        sec = res["security"]
+        cm = su.security_cost_model(sec)
+        bundle = fa.fetch_stock_bundle(sec["stock_id"], days=400)
+        out = pe.evaluate_holding_actions(
+            bundle["df"], avg_cost=avg_cost, shares=shares, cash_twd=cash_twd,
+            cost_model=cm, horizon_days=horizon_days,
+        )
+        return {"security": sec, "evaluation": out}
+
+    @mcp.tool()
+    def finance_compare_securities(stock_ids: list[str], horizon_days: int = 20) -> dict:
+        """Compare multiple TWSE/TPEx stocks and ETFs under consistent horizon and statutory costs."""
+        rows, failed = [], []
+        for q in stock_ids[:25]:
+            try:
+                res = sec_master.resolve(q)
+                if res["status"] != "RESOLVED":
+                    failed.append({"query": q, "reason": res["status"]})
+                    continue
+                sec = res["security"]
+                cm = su.security_cost_model(sec)
+                bundle = fa.fetch_stock_bundle(sec["stock_id"], days=400)
+                rows.append(pe.summarize_security_metrics(bundle["df"], sec, cost_model=cm, horizon_days=horizon_days))
+            except Exception as exc:
+                failed.append({"query": q, "reason": f"{type(exc).__name__}:{str(exc)[:100]}"})
+        return {"horizon_days": horizon_days, "securities": rows, "failed": failed}
 
     return mcp
 
