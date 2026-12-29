@@ -20,10 +20,20 @@ from zoneinfo import ZoneInfo
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.font_manager as fm
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import requests
+
+# Prefer installed Traditional Chinese Noto font so stock names render cleanly.
+_CJK_FONT_CANDIDATES = ("Noto Sans CJK TC", "Noto Serif CJK TC", "Droid Sans Fallback")
+_AVAILABLE_FONTS = {f.name for f in fm.fontManager.ttflist}
+for _fname in _CJK_FONT_CANDIDATES:
+    if _fname in _AVAILABLE_FONTS:
+        plt.rcParams["font.sans-serif"] = [_fname, "DejaVu Sans"]
+        plt.rcParams["axes.unicode_minus"] = False
+        break
 
 _TZ = ZoneInfo("Asia/Taipei")
 _FINMIND_URL = "https://api.finmindtrade.com/api/v4/data"
@@ -593,13 +603,74 @@ def build_teaching_explanation(
     }
 
 
-_ANALYSIS_CACHE: dict[tuple[str, float | None, str], dict[str, Any]] = {}
+_ANALYSIS_CACHE: dict[tuple, dict[str, Any]] = {}
+LEARNING_STATES = ("user_question", "misconception_noted", "observed_understanding", "unverified_hypothesis")
+
+
+def fetch_relevant_news_and_disclosures(
+    stock_id: str,
+    *,
+    days: int = 10,
+    timeout: float = 10.0,
+    http_get=requests.get,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """On-demand read-only retrieval of company news (clearly labeled as unverified news reports)."""
+    sid = str(stock_id or "").strip()
+    if not sid.isdigit():
+        return []
+    cur = (now or datetime.now(_TZ)).astimezone(_TZ)
+    start_date = (cur - timedelta(days=days)).strftime("%Y-%m-%d")
+    items: list[dict[str, Any]] = []
+    try:
+        r = http_get(
+            _FINMIND_URL,
+            params={"dataset": "TaiwanStockNews", "data_id": sid, "start_date": start_date},
+            headers=_HEADERS,
+            timeout=timeout,
+        )
+        if r.status_code == 200:
+            for row in (r.json().get("data") or [])[-8:]:
+                items.append({
+                    "source_kind": "news_report",  # NOT a verified MOPS announcement!
+                    "date": str(row.get("date") or ""),
+                    "source": str(row.get("source") or "unknown"),
+                    "title": str(row.get("title") or "")[:180],
+                    "url": str(row.get("link") or ""),
+                })
+    except Exception:
+        pass
+    return items
+
+
+def record_learning_event(
+    vault,
+    project_id: str,
+    *,
+    learning_state: str,
+    content: str,
+    source_role: str = "model",
+) -> str:
+    """Persist learning state into shared_memory14 without assuming user understanding.
+
+    Model-generated explanations CANNOT be recorded as `observed_understanding`.
+    """
+    if learning_state not in LEARNING_STATES:
+        raise ValueError(f"invalid learning_state: {learning_state}")
+    if source_role != "user_demonstrated" and learning_state == "observed_understanding":
+        raise PermissionError("model-generated explanation cannot self-certify observed_understanding")
+    tagged = f"[learning_state={learning_state} | source_role={source_role}] {content.strip()}"
+    return vault.save(project_id, tagged, kind="progress")
 
 
 def analyze_stock_on_demand(
     stock_id: str,
     *,
+    project_id: str = "default",
     hypothetical_close: float | None = None,
+    window_bars: int = 90,
+    swing_window: int = 5,
+    include_disclosures: bool = False,
     chart_out_path: str | Path | None = None,
     http_get=requests.get,
     now: datetime | None = None,
@@ -607,7 +678,18 @@ def analyze_stock_on_demand(
 ) -> dict[str, Any]:
     """Single reusable DuoAI Core entrypoint shared by OpenBot and LUNA gateways."""
     bundle = fetch_stock_bundle(stock_id, http_get=http_get, now=now)
-    cache_key = (bundle["stock_id"], hypothetical_close, bundle["history_end"])
+    intr = bundle["intraday"]
+    obs_bucket = f"{intr.get('trade_date','')}:{str(intr.get('trade_time',''))[:5]}"
+    cache_key = (
+        str(project_id),
+        bundle["stock_id"],
+        obs_bucket,
+        bundle["history_end"],
+        int(window_bars),
+        int(swing_window),
+        hypothetical_close,
+        bool(include_disclosures),
+    )
     if use_cache and cache_key in _ANALYSIS_CACHE:
         cached = dict(_ANALYSIS_CACHE[cache_key])
         cached["cache_hit"] = True
@@ -616,22 +698,31 @@ def analyze_stock_on_demand(
     ind = compute_indicators(bundle["df"])
     structure = analyze_market_structure(
         ind,
+        swing_window=swing_window,
         hypothetical_close=hypothetical_close,
-        intraday_high=bundle["intraday"].get("high"),
+        intraday_high=intr.get("high"),
     )
     matched_stats = evaluate_scenario_matched_history(ind, structure)
     teaching = build_teaching_explanation(bundle, ind, structure, matched_stats)
+    disclosures = (
+        fetch_relevant_news_and_disclosures(bundle["stock_id"], http_get=http_get, now=now)
+        if include_disclosures
+        else []
+    )
     chart_info = None
     if chart_out_path is not None:
         chart_info = generate_annotated_chart(
             ind,
             structure,
             chart_out_path,
-            title=f"TWSE {bundle['stock_id']} ({bundle['stock_name']}) — Multi-TF S/R & Structure",
+            title=f"TWSE {bundle['stock_id']} {bundle['stock_name']} — Multi-TF S/R & Structure",
+            window_bars=window_bars,
             hypothetical_close=hypothetical_close,
             observed_at=bundle["observed_at"],
         )
     result = {
+        "project_id": str(project_id),
+        "cache_key": "|".join(str(x) for x in cache_key),
         "stock_id": bundle["stock_id"],
         "stock_name": bundle["stock_name"],
         "observed_at": bundle["observed_at"],
@@ -639,9 +730,10 @@ def analyze_stock_on_demand(
         "history_end": bundle["history_end"],
         "is_stale": bundle["is_stale"],
         "source_conflict": bundle["source_conflict"],
-        "intraday": bundle["intraday"],
+        "intraday": intr,
         "structure": structure,
         "scenario_matched_history": matched_stats,
+        "disclosures_and_news": disclosures,
         "teaching": teaching,
         "chart": chart_info,
         "sources": bundle["sources"],
