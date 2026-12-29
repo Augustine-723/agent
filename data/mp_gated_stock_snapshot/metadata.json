@@ -1,0 +1,250 @@
+{
+  "0050": {
+    "stock_id": "0050",
+    "stock_name": "元大台灣50",
+    "market": "twse",
+    "industry_category": "ETF",
+    "thematic_group": "市場代理ETF",
+    "source_kind": "official_classification"
+  },
+  "1216": {
+    "stock_id": "1216",
+    "stock_name": "統一",
+    "market": "twse",
+    "industry_category": "食品工業",
+    "thematic_group": "傳產/航運/電信",
+    "source_kind": "official_classification"
+  },
+  "1301": {
+    "stock_id": "1301",
+    "stock_name": "台塑",
+    "market": "twse",
+    "industry_category": "塑膠工業",
+    "thematic_group": "傳產/航運/電信",
+    "source_kind": "official_classification"
+  },
+  "2002": {
+    "stock_id": "2002",
+    "stock_name": "中鋼",
+    "market": "twse",
+    "industry_category": "鋼鐵工業",
+    "thematic_group": "傳產/航運/電信",
+    "source_kind": "official_classification"
+  },
+  "2303": {
+    "stock_id": "2303",
+    "stock_name": "聯電",
+    "market": "twse",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "2308": {
+    "stock_id": "2308",
+    "stock_name": "台達電",
+    "market": "twse",
+    "industry_category": "電子工業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "2317": {
+    "stock_id": "2317",
+    "stock_name": "鴻海",
+    "market": "twse",
+    "industry_category": "其他電子業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "2330": {
+    "stock_id": "2330",
+    "stock_name": "台積電",
+    "market": "twse",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "2345": {
+    "stock_id": "2345",
+    "stock_name": "智邦",
+    "market": "twse",
+    "industry_category": "通信網路業",
+    "thematic_group": "光學/網通",
+    "source_kind": "official_classification"
+  },
+  "2357": {
+    "stock_id": "2357",
+    "stock_name": "華碩",
+    "market": "twse",
+    "industry_category": "電子工業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "2382": {
+    "stock_id": "2382",
+    "stock_name": "廣達",
+    "market": "twse",
+    "industry_category": "電腦及週邊設備業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "2412": {
+    "stock_id": "2412",
+    "stock_name": "中華電",
+    "market": "twse",
+    "industry_category": "通信網路業",
+    "thematic_group": "傳產/航運/電信",
+    "source_kind": "official_classification"
+  },
+  "2454": {
+    "stock_id": "2454",
+    "stock_name": "聯發科",
+    "market": "twse",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "2603": {
+    "stock_id": "2603",
+    "stock_name": "長榮",
+    "market": "twse",
+    "industry_category": "航運業",
+    "thematic_group": "傳產/航運/電信",
+    "source_kind": "official_classification"
+  },
+  "2609": {
+    "stock_id": "2609",
+    "stock_name": "陽明",
+    "market": "twse",
+    "industry_category": "航運業",
+    "thematic_group": "傳產/航運/電信",
+    "source_kind": "official_classification"
+  },
+  "2881": {
+    "stock_id": "2881",
+    "stock_name": "富邦金",
+    "market": "twse",
+    "industry_category": "金融保險",
+    "thematic_group": "金融",
+    "source_kind": "official_classification"
+  },
+  "2882": {
+    "stock_id": "2882",
+    "stock_name": "國泰金",
+    "market": "twse",
+    "industry_category": "金融保險",
+    "thematic_group": "金融",
+    "source_kind": "official_classification"
+  },
+  "2884": {
+    "stock_id": "2884",
+    "stock_name": "玉山金",
+    "market": "twse",
+    "industry_category": "金融保險",
+    "thematic_group": "金融",
+    "source_kind": "official_classification"
+  },
+  "2886": {
+    "stock_id": "2886",
+    "stock_name": "兆豐金",
+    "market": "twse",
+    "industry_category": "金融保險",
+    "thematic_group": "金融",
+    "source_kind": "official_classification"
+  },
+  "2891": {
+    "stock_id": "2891",
+    "stock_name": "中信金",
+    "market": "twse",
+    "industry_category": "金融保險",
+    "thematic_group": "金融",
+    "source_kind": "official_classification"
+  },
+  "3008": {
+    "stock_id": "3008",
+    "stock_name": "大立光",
+    "market": "twse",
+    "industry_category": "光電業",
+    "thematic_group": "光學/網通",
+    "source_kind": "official_classification"
+  },
+  "3017": {
+    "stock_id": "3017",
+    "stock_name": "奇鋐",
+    "market": "twse",
+    "industry_category": "電子工業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "3034": {
+    "stock_id": "3034",
+    "stock_name": "聯詠",
+    "market": "twse",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "3037": {
+    "stock_id": "3037",
+    "stock_name": "欣興",
+    "market": "twse",
+    "industry_category": "電子工業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "3231": {
+    "stock_id": "3231",
+    "stock_name": "緯創",
+    "market": "twse",
+    "industry_category": "電子工業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "3324": {
+    "stock_id": "3324",
+    "stock_name": "雙鴻",
+    "market": "tpex",
+    "industry_category": "其他電子類",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  },
+  "3711": {
+    "stock_id": "3711",
+    "stock_name": "日月光投控",
+    "market": "twse",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "4908": {
+    "stock_id": "4908",
+    "stock_name": "前鼎",
+    "market": "tpex",
+    "industry_category": "通信網路業",
+    "thematic_group": "光學/網通",
+    "source_kind": "official_classification"
+  },
+  "5347": {
+    "stock_id": "5347",
+    "stock_name": "世界",
+    "market": "tpex",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "6488": {
+    "stock_id": "6488",
+    "stock_name": "環球晶",
+    "market": "tpex",
+    "industry_category": "半導體業",
+    "thematic_group": "半導體",
+    "source_kind": "official_classification"
+  },
+  "6669": {
+    "stock_id": "6669",
+    "stock_name": "緯穎",
+    "market": "twse",
+    "industry_category": "電子工業",
+    "thematic_group": "AI伺服器/散熱/零組件",
+    "source_kind": "official_classification"
+  }
+}

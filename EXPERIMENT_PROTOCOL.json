@@ -1,0 +1,40 @@
+{
+  "protocol_id": "mp-gated-stock-p0-p1-v1",
+  "status": "PHASE_0_1_RELATION_ENGINE_ONLY",
+  "gnn_training_authorized": false,
+  "dqn_retraining_authorized": false,
+  "production_deployment_authorized": false,
+  "research_gates": {
+    "RI-001": "OPEN",
+    "RI-002": "OPEN"
+  },
+  "baselines_preserved": {
+    "duo_finance_commit": "fc02ffbcfbdd31f51ce48b43a4202b5f67bfe8b3",
+    "discord_finance_routing_commit": "f0fee9077cb933e595a8b98052f161af195fda57",
+    "paired_mc_q_commit": "9256fcb603126e243392123cf51e971bbdf5e8bf"
+  },
+  "market_proxy": "0050",
+  "rolling_windows": [20, 60, 120],
+  "splits": {
+    "scheme": "chronological_walk_forward_with_purge",
+    "purge_gap_sessions": 5,
+    "train_window_ratio": 0.5,
+    "validation_window_ratio": 0.25,
+    "untouched_holdout_ratio": 0.25,
+    "note": "Holdout remains strictly untouched during Phase 0/1 relationship diagnostics."
+  },
+  "execution_conditions": {
+    "mode": "next_session_open",
+    "commission_rate_per_side": 0.001425,
+    "stock_sell_tax_rate": 0.003,
+    "etf_sell_tax_rate": 0.001,
+    "slippage_bps_per_side": 10.0
+  },
+  "acceptance_criteria": [
+    "All relationship computations strictly use dates <= cutoff_date (zero look-ahead test passes).",
+    "Target stock is strictly excluded from its own peer benchmark and weighting sums equal 1.0.",
+    "Missing-data overlap counts and confidence indicators are exposed on every edge.",
+    "Real-data relationship graph and edge-weight report generated for representative universe (>= 24 stocks).",
+    "Equal, liquidity-value (proxy), and dynamic statistical weighting compared side-by-side."
+  ]
+}

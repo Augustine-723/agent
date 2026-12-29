@@ -1,0 +1,2302 @@
+{
+  "schema_version": "mp-gated-stock-relation-v1",
+  "cutoff_date": "2026-12-28",
+  "latest_available_date": "2026-12-28",
+  "target_id": "3017",
+  "target_name": "奇鋐",
+  "target_industry": "電子工業",
+  "target_thematic_group": "AI伺服器/散熱/零組件",
+  "target_return_20d": -0.141457,
+  "proxy_id": "0050",
+  "primary_window": 60,
+  "windows": [
+    20,
+    60,
+    120
+  ],
+  "n_universe_excl_proxy": 30,
+  "n_peers_excl_target": 29,
+  "edges": [
+    {
+      "peer_id": "2345",
+      "peer_name": "智邦",
+      "market": "twse",
+      "industry_category": "通信網路業",
+      "thematic_group": "光學/網通",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 10849460925.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.830344,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.496942,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.064357,
+          "lead_lag_target_to_peer": -0.093618,
+          "net_lead_lag_peer_to_target": 0.029261,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.807021
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.806335,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.456049,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.051257,
+          "lead_lag_target_to_peer": -0.065771,
+          "net_lead_lag_peer_to_target": 0.117028,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.531989
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.757897,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.47024,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.116568,
+          "lead_lag_target_to_peer": -0.000564,
+          "net_lead_lag_peer_to_target": 0.117132,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.479586
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.04805,
+        "dynamic_stat_weight": 0.094313
+      }
+    },
+    {
+      "peer_id": "6669",
+      "peer_name": "緯穎",
+      "market": "twse",
+      "industry_category": "電子工業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": true,
+      "same_thematic_group": true,
+      "documented_supply_chain": {
+        "direction": "peer_to_target",
+        "relation": "雲端伺服器-液冷/氣冷散熱",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 9352985007.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.777643,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.389583,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.009032,
+          "lead_lag_target_to_peer": -0.311737,
+          "net_lead_lag_peer_to_target": 0.302705,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.330008
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.762974,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.355728,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.02248,
+          "lead_lag_target_to_peer": -0.113347,
+          "net_lead_lag_peer_to_target": 0.090867,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.222187
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.304538,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.109202,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.029897,
+          "lead_lag_target_to_peer": 0.038539,
+          "net_lead_lag_peer_to_target": -0.008642,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.369641
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.041423,
+        "dynamic_stat_weight": 0.068211
+      }
+    },
+    {
+      "peer_id": "2308",
+      "peer_name": "台達電",
+      "market": "twse",
+      "industry_category": "電子工業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": true,
+      "same_thematic_group": true,
+      "documented_supply_chain": {
+        "direction": "peer_to_target",
+        "relation": "AI電源與熱管理同業",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 15117438200.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.870782,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.42743,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.201357,
+          "lead_lag_target_to_peer": 0.087657,
+          "net_lead_lag_peer_to_target": -0.289014,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.614662
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.83516,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.397153,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.036404,
+          "lead_lag_target_to_peer": 0.054778,
+          "net_lead_lag_peer_to_target": -0.018374,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.559411
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.709044,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.27827,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.105688,
+          "lead_lag_target_to_peer": 0.048867,
+          "net_lead_lag_peer_to_target": 0.056821,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.511143
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.066952,
+        "dynamic_stat_weight": 0.067435
+      }
+    },
+    {
+      "peer_id": "3037",
+      "peer_name": "欣興",
+      "market": "twse",
+      "industry_category": "電子工業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": true,
+      "same_thematic_group": true,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification"
+      ],
+      "trailing_20d_median_turnover_twd": 18700928929.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.810489,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.109397,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.155567,
+          "lead_lag_target_to_peer": 0.113914,
+          "net_lead_lag_peer_to_target": -0.269481,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 2.20102
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.823695,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.387598,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.05821,
+          "lead_lag_target_to_peer": 0.096318,
+          "net_lead_lag_peer_to_target": -0.154528,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.793755
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.673163,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.268867,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.069428,
+          "lead_lag_target_to_peer": 0.123426,
+          "net_lead_lag_peer_to_target": -0.053998,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.73348
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.082823,
+        "dynamic_stat_weight": 0.065618
+      }
+    },
+    {
+      "peer_id": "3324",
+      "peer_name": "雙鴻",
+      "market": "tpex",
+      "industry_category": "其他電子類",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": false,
+      "same_thematic_group": true,
+      "documented_supply_chain": {
+        "direction": "target_to_peer",
+        "relation": "高階散熱直接同業",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 3904276896.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.831725,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.215891,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.221536,
+          "lead_lag_target_to_peer": 0.145155,
+          "net_lead_lag_peer_to_target": -0.366691,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.956727
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.797811,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.341514,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.173792,
+          "lead_lag_target_to_peer": 0.0415,
+          "net_lead_lag_peer_to_target": -0.215292,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.67323
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.735383,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.466063,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.099927,
+          "lead_lag_target_to_peer": 0.093405,
+          "net_lead_lag_peer_to_target": -0.193332,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.480511
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.017291,
+        "dynamic_stat_weight": 0.057523
+      }
+    },
+    {
+      "peer_id": "3711",
+      "peer_name": "日月光投控",
+      "market": "twse",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 9095977607.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.83481,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.017199,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.357941,
+          "lead_lag_target_to_peer": 0.011547,
+          "net_lead_lag_peer_to_target": -0.369488,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.551187
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.829938,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.302792,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.151177,
+          "lead_lag_target_to_peer": -0.03148,
+          "net_lead_lag_peer_to_target": -0.119697,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.530679
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.701235,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.233155,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.026577,
+          "lead_lag_target_to_peer": 0.015025,
+          "net_lead_lag_peer_to_target": -0.041602,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.543014
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.040284,
+        "dynamic_stat_weight": 0.051499
+      }
+    },
+    {
+      "peer_id": "3034",
+      "peer_name": "聯詠",
+      "market": "twse",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 788344792.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.617008,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.066311,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.304729,
+          "lead_lag_target_to_peer": -0.305361,
+          "net_lead_lag_peer_to_target": 0.000632,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.481393
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.555234,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.16887,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.020817,
+          "lead_lag_target_to_peer": -0.228791,
+          "net_lead_lag_peer_to_target": 0.207974,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.448211
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.417435,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.142834,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.091205,
+          "lead_lag_target_to_peer": -0.155483,
+          "net_lead_lag_peer_to_target": 0.246688,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.470395
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.003491,
+        "dynamic_stat_weight": 0.047277
+      }
+    },
+    {
+      "peer_id": "3008",
+      "peer_name": "大立光",
+      "market": "twse",
+      "industry_category": "光電業",
+      "thematic_group": "光學/網通",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 5710204805.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.796427,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.308828,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.308895,
+          "lead_lag_target_to_peer": 0.068338,
+          "net_lead_lag_peer_to_target": -0.377233,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.497951
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.699306,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.195185,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.029483,
+          "lead_lag_target_to_peer": -0.006272,
+          "net_lead_lag_peer_to_target": -0.023211,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.397634
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.59731,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.299947,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.038886,
+          "lead_lag_target_to_peer": 0.027643,
+          "net_lead_lag_peer_to_target": 0.011243,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.229862
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.025289,
+        "dynamic_stat_weight": 0.037868
+      }
+    },
+    {
+      "peer_id": "2609",
+      "peer_name": "陽明",
+      "market": "twse",
+      "industry_category": "航運業",
+      "thematic_group": "傳產/航運/電信",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 581754470.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.533137,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.112242,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.337378,
+          "lead_lag_target_to_peer": -0.050378,
+          "net_lead_lag_peer_to_target": -0.287,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.47138
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.582514,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.160516,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.191738,
+          "lead_lag_target_to_peer": -0.070306,
+          "net_lead_lag_peer_to_target": -0.121432,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.495997
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.317889,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.053163,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.127162,
+          "lead_lag_target_to_peer": -0.096413,
+          "net_lead_lag_peer_to_target": -0.030749,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.384714
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.002576,
+        "dynamic_stat_weight": 0.034297
+      }
+    },
+    {
+      "peer_id": "3231",
+      "peer_name": "緯創",
+      "market": "twse",
+      "industry_category": "電子工業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": true,
+      "same_thematic_group": true,
+      "documented_supply_chain": {
+        "direction": "peer_to_target",
+        "relation": "AI伺服器基板/組裝-散熱",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 3505539447.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.753372,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.00892,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.196523,
+          "lead_lag_target_to_peer": 0.015764,
+          "net_lead_lag_peer_to_target": -0.212287,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.75497
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.748729,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.156709,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.13672,
+          "lead_lag_target_to_peer": -0.112475,
+          "net_lead_lag_peer_to_target": -0.024245,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.962983
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.631182,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.253034,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.039289,
+          "lead_lag_target_to_peer": 0.037424,
+          "net_lead_lag_peer_to_target": 0.001865,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.904861
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.015525,
+        "dynamic_stat_weight": 0.033926
+      }
+    },
+    {
+      "peer_id": "5347",
+      "peer_name": "世界",
+      "market": "tpex",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 985552343.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.818739,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.318741,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.291642,
+          "lead_lag_target_to_peer": 0.011766,
+          "net_lead_lag_peer_to_target": -0.303408,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.990091
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.729487,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.107203,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.045707,
+          "lead_lag_target_to_peer": -0.038332,
+          "net_lead_lag_peer_to_target": -0.007375,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.193434
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.579449,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.034988,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.086113,
+          "lead_lag_target_to_peer": 0.00018,
+          "net_lead_lag_peer_to_target": 0.085933,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.289543
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.004365,
+        "dynamic_stat_weight": 0.029451
+      }
+    },
+    {
+      "peer_id": "6488",
+      "peer_name": "環球晶",
+      "market": "tpex",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 3862102033.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.692377,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.099086,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.287729,
+          "lead_lag_target_to_peer": 0.140189,
+          "net_lead_lag_peer_to_target": -0.427918,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.715877
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.7116,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.102791,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.00481,
+          "lead_lag_target_to_peer": 0.113528,
+          "net_lead_lag_peer_to_target": -0.118338,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.703373
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.49921,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.052869,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.016372,
+          "lead_lag_target_to_peer": 0.112964,
+          "net_lead_lag_peer_to_target": -0.096592,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.514502
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.017104,
+        "dynamic_stat_weight": 0.029082
+      }
+    },
+    {
+      "peer_id": "2603",
+      "peer_name": "長榮",
+      "market": "twse",
+      "industry_category": "航運業",
+      "thematic_group": "傳產/航運/電信",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 2078275535.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.596243,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.11555,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.306471,
+          "lead_lag_target_to_peer": 0.0839,
+          "net_lead_lag_peer_to_target": -0.390371,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.54521
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.537395,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.072159,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.185755,
+          "lead_lag_target_to_peer": 0.04818,
+          "net_lead_lag_peer_to_target": -0.233935,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.556752
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.333494,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.007857,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.1346,
+          "lead_lag_target_to_peer": 0.005645,
+          "net_lead_lag_peer_to_target": -0.140245,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.439361
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.009204,
+        "dynamic_stat_weight": 0.026645
+      }
+    },
+    {
+      "peer_id": "2454",
+      "peer_name": "聯發科",
+      "market": "twse",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 35860341222.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.658322,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.253262,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.349441,
+          "lead_lag_target_to_peer": 0.018069,
+          "net_lead_lag_peer_to_target": -0.36751,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.28799
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.72022,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.008877,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.085724,
+          "lead_lag_target_to_peer": -0.167998,
+          "net_lead_lag_peer_to_target": 0.082274,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.375082
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.650879,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.14648,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.058722,
+          "lead_lag_target_to_peer": -0.020139,
+          "net_lead_lag_peer_to_target": 0.078861,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.436976
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.158818,
+        "dynamic_stat_weight": 0.025011
+      }
+    },
+    {
+      "peer_id": "4908",
+      "peer_name": "前鼎",
+      "market": "tpex",
+      "industry_category": "通信網路業",
+      "thematic_group": "光學/網通",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 131354019.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.706704,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.028232,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.424276,
+          "lead_lag_target_to_peer": 0.234227,
+          "net_lead_lag_peer_to_target": -0.658503,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.655067
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.674012,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.03712,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.177223,
+          "lead_lag_target_to_peer": 0.065051,
+          "net_lead_lag_peer_to_target": -0.242274,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.641022
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.609897,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.218182,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.002426,
+          "lead_lag_target_to_peer": 0.068294,
+          "net_lead_lag_peer_to_target": -0.07072,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.59511
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.000582,
+        "dynamic_stat_weight": 0.024107
+      }
+    },
+    {
+      "peer_id": "1301",
+      "peer_name": "台塑",
+      "market": "twse",
+      "industry_category": "塑膠工業",
+      "thematic_group": "傳產/航運/電信",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 1313298587.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.689235,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.299754,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.243514,
+          "lead_lag_target_to_peer": -0.029582,
+          "net_lead_lag_peer_to_target": -0.213932,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.974086
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.539729,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.180737,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.057851,
+          "lead_lag_target_to_peer": -0.122397,
+          "net_lead_lag_peer_to_target": 0.064546,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.046698
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.447182,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.024245,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.007374,
+          "lead_lag_target_to_peer": -0.02869,
+          "net_lead_lag_peer_to_target": 0.036064,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.934238
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.005816,
+        "dynamic_stat_weight": 0.023775
+      }
+    },
+    {
+      "peer_id": "2317",
+      "peer_name": "鴻海",
+      "market": "twse",
+      "industry_category": "其他電子業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": false,
+      "same_thematic_group": true,
+      "documented_supply_chain": {
+        "direction": "peer_to_target",
+        "relation": "GB200機櫃組裝-散熱",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 6452948111.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.81368,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.19791,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.111463,
+          "lead_lag_target_to_peer": -0.100331,
+          "net_lead_lag_peer_to_target": -0.011132,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.706755
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.651745,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.148534,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.056832,
+          "lead_lag_target_to_peer": -0.0929,
+          "net_lead_lag_peer_to_target": 0.036068,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.848345
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.61484,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.046602,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.044491,
+          "lead_lag_target_to_peer": -0.05188,
+          "net_lead_lag_peer_to_target": 0.096371,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.849115
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.028579,
+        "dynamic_stat_weight": 0.022827
+      }
+    },
+    {
+      "peer_id": "2382",
+      "peer_name": "廣達",
+      "market": "twse",
+      "industry_category": "電腦及週邊設備業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": false,
+      "same_thematic_group": true,
+      "documented_supply_chain": {
+        "direction": "peer_to_target",
+        "relation": "AI伺服器組裝-散熱模組",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 2858712886.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.600094,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.153871,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.005394,
+          "lead_lag_target_to_peer": -0.125306,
+          "net_lead_lag_peer_to_target": 0.119912,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.414195
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.600536,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.007213,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.119393,
+          "lead_lag_target_to_peer": -0.144024,
+          "net_lead_lag_peer_to_target": 0.024631,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.662085
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.471974,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.049383,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.049341,
+          "lead_lag_target_to_peer": -0.058691,
+          "net_lead_lag_peer_to_target": 0.00935,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.652406
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.012661,
+        "dynamic_stat_weight": 0.022457
+      }
+    },
+    {
+      "peer_id": "2357",
+      "peer_name": "華碩",
+      "market": "twse",
+      "industry_category": "電子工業",
+      "thematic_group": "AI伺服器/散熱/零組件",
+      "same_official_industry": true,
+      "same_thematic_group": true,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification"
+      ],
+      "trailing_20d_median_turnover_twd": 2262968802.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.721201,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.131143,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.14922,
+          "lead_lag_target_to_peer": -0.077314,
+          "net_lead_lag_peer_to_target": -0.071906,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.666204
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.676091,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": 0.003007,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.074394,
+          "lead_lag_target_to_peer": -0.060961,
+          "net_lead_lag_peer_to_target": -0.013433,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.735947
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.575324,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.178148,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.047469,
+          "lead_lag_target_to_peer": 0.002517,
+          "net_lead_lag_peer_to_target": 0.044952,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.765326
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.010022,
+        "dynamic_stat_weight": 0.021868
+      }
+    },
+    {
+      "peer_id": "1216",
+      "peer_name": "統一",
+      "market": "twse",
+      "industry_category": "食品工業",
+      "thematic_group": "傳產/航運/電信",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 649003775.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.055553,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.025774,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.316175,
+          "lead_lag_target_to_peer": -0.204316,
+          "net_lead_lag_peer_to_target": -0.111859,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.018469
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.147887,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.057927,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.237634,
+          "lead_lag_target_to_peer": 0.173961,
+          "net_lead_lag_peer_to_target": -0.411595,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.101774
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": -0.012853,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.013054,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.246787,
+          "lead_lag_target_to_peer": 0.075077,
+          "net_lead_lag_peer_to_target": -0.321864,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": -0.002774
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.002874,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2002",
+      "peer_name": "中鋼",
+      "market": "twse",
+      "industry_category": "鋼鐵工業",
+      "thematic_group": "傳產/航運/電信",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 324575782.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.519049,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.051145,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.19237,
+          "lead_lag_target_to_peer": -0.20068,
+          "net_lead_lag_peer_to_target": 0.00831,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.433613
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.524991,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.013678,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.167759,
+          "lead_lag_target_to_peer": -0.019674,
+          "net_lead_lag_peer_to_target": -0.148085,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.35364
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.402437,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": 0.028208,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.097902,
+          "lead_lag_target_to_peer": -0.081751,
+          "net_lead_lag_peer_to_target": -0.016151,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.282235
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.001437,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2303",
+      "peer_name": "聯電",
+      "market": "twse",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 6752053096.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.775743,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.082112,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.240821,
+          "lead_lag_target_to_peer": 0.039687,
+          "net_lead_lag_peer_to_target": -0.280508,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 1.027442
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.690493,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.032392,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.105095,
+          "lead_lag_target_to_peer": -0.046453,
+          "net_lead_lag_peer_to_target": -0.058642,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 1.18994
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.532542,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.047382,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.064517,
+          "lead_lag_target_to_peer": -0.047086,
+          "net_lead_lag_peer_to_target": 0.111603,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 1.349252
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.029903,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2330",
+      "peer_name": "台積電",
+      "market": "twse",
+      "industry_category": "半導體業",
+      "thematic_group": "半導體",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": {
+        "direction": "peer_to_target",
+        "relation": "AI晶片-散熱生態系",
+        "source_kind": "documented_supply_chain"
+      },
+      "source_kinds": [
+        "statistical_correlation",
+        "documented_supply_chain"
+      ],
+      "trailing_20d_median_turnover_twd": 68146343937.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.815211,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.057677,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.155495,
+          "lead_lag_target_to_peer": 0.017716,
+          "net_lead_lag_peer_to_target": -0.173211,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.901288
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.774507,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.078501,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.066166,
+          "lead_lag_target_to_peer": 0.084424,
+          "net_lead_lag_peer_to_target": -0.15059,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.852205
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.610924,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.280003,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.084296,
+          "lead_lag_target_to_peer": 0.034483,
+          "net_lead_lag_peer_to_target": 0.049813,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.889031
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.301807,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2412",
+      "peer_name": "中華電",
+      "market": "twse",
+      "industry_category": "通信網路業",
+      "thematic_group": "傳產/航運/電信",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 2385701596.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": -0.288417,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.026523,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.01838,
+          "lead_lag_target_to_peer": -0.05997,
+          "net_lead_lag_peer_to_target": 0.04159,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": -0.137305
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": -0.117562,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.010978,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.079383,
+          "lead_lag_target_to_peer": -0.010316,
+          "net_lead_lag_peer_to_target": -0.069067,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": -0.050508
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": -0.135426,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.038905,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.061963,
+          "lead_lag_target_to_peer": 0.003002,
+          "net_lead_lag_peer_to_target": -0.064965,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": -0.059697
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.010566,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2881",
+      "peer_name": "富邦金",
+      "market": "twse",
+      "industry_category": "金融保險",
+      "thematic_group": "金融",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 3011537064.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.693271,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": 0.153068,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.037869,
+          "lead_lag_target_to_peer": -0.08754,
+          "net_lead_lag_peer_to_target": 0.049671,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.655548
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.551363,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.220042,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.172358,
+          "lead_lag_target_to_peer": 0.049198,
+          "net_lead_lag_peer_to_target": -0.221556,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.765347
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.408309,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.120825,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.049469,
+          "lead_lag_target_to_peer": 0.028656,
+          "net_lead_lag_peer_to_target": -0.078125,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.659057
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.013337,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2882",
+      "peer_name": "國泰金",
+      "market": "twse",
+      "industry_category": "金融保險",
+      "thematic_group": "金融",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 2388706821.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.630458,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.163923,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.2603,
+          "lead_lag_target_to_peer": -0.242614,
+          "net_lead_lag_peer_to_target": -0.017686,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.600476
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.575323,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.209346,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.137963,
+          "lead_lag_target_to_peer": -0.079375,
+          "net_lead_lag_peer_to_target": -0.058588,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.714874
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.429511,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.150488,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.011223,
+          "lead_lag_target_to_peer": -0.05318,
+          "net_lead_lag_peer_to_target": 0.041957,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.653864
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.010579,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2884",
+      "peer_name": "玉山金",
+      "market": "twse",
+      "industry_category": "金融保險",
+      "thematic_group": "金融",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 1236820725.5,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.257362,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.023453,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.469254,
+          "lead_lag_target_to_peer": 0.322999,
+          "net_lead_lag_peer_to_target": -0.792253,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.165408
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.176485,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.285491,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.134981,
+          "lead_lag_target_to_peer": 0.212927,
+          "net_lead_lag_peer_to_target": -0.347908,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.302588
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.12773,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.130874,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.026506,
+          "lead_lag_target_to_peer": 0.092321,
+          "net_lead_lag_peer_to_target": -0.118827,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.238184
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.005478,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2886",
+      "peer_name": "兆豐金",
+      "market": "twse",
+      "industry_category": "金融保險",
+      "thematic_group": "金融",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 1670484621.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.03549,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.293302,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": 0.144335,
+          "lead_lag_target_to_peer": -0.026039,
+          "net_lead_lag_peer_to_target": 0.170374,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.142894
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.058369,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.469044,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.156189,
+          "lead_lag_target_to_peer": 0.081038,
+          "net_lead_lag_peer_to_target": -0.237227,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.30494
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": -0.05899,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.350611,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.092574,
+          "lead_lag_target_to_peer": 0.033016,
+          "net_lead_lag_peer_to_target": -0.12559,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.206079
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.007398,
+        "dynamic_stat_weight": 0.021681
+      }
+    },
+    {
+      "peer_id": "2891",
+      "peer_name": "中信金",
+      "market": "twse",
+      "industry_category": "金融保險",
+      "thematic_group": "金融",
+      "same_official_industry": false,
+      "same_thematic_group": false,
+      "documented_supply_chain": null,
+      "source_kinds": [
+        "statistical_correlation"
+      ],
+      "trailing_20d_median_turnover_twd": 5817103271.0,
+      "windows": {
+        "20d": {
+          "window": 20,
+          "return_corr": 0.46839,
+          "n_overlap_days": 20,
+          "confidence": 1.0,
+          "residual_corr": -0.186093,
+          "residual_n_overlap_days": 20,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.204251,
+          "lead_lag_target_to_peer": -0.385493,
+          "net_lead_lag_peer_to_target": 0.181242,
+          "lead_lag_n_overlap": 19,
+          "target_beta_to_proxy": 1.953161,
+          "peer_beta_to_proxy": 0.475976
+        },
+        "60d": {
+          "window": 60,
+          "return_corr": 0.26963,
+          "n_overlap_days": 60,
+          "confidence": 1.0,
+          "residual_corr": -0.3459,
+          "residual_n_overlap_days": 60,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.180036,
+          "lead_lag_target_to_peer": -0.005567,
+          "net_lead_lag_peer_to_target": -0.174469,
+          "lead_lag_n_overlap": 59,
+          "target_beta_to_proxy": 1.772867,
+          "peer_beta_to_proxy": 0.496607
+        },
+        "120d": {
+          "window": 120,
+          "return_corr": 0.207972,
+          "n_overlap_days": 120,
+          "confidence": 1.0,
+          "residual_corr": -0.225586,
+          "residual_n_overlap_days": 120,
+          "residual_confidence": 1.0,
+          "lead_lag_peer_to_target": -0.034168,
+          "lead_lag_target_to_peer": 0.003152,
+          "net_lead_lag_peer_to_target": -0.03732,
+          "lead_lag_n_overlap": 119,
+          "target_beta_to_proxy": 1.58467,
+          "peer_beta_to_proxy": 0.431498
+        }
+      },
+      "weights": {
+        "equal_weight": 0.034483,
+        "liquidity_value_weight": 0.025763,
+        "dynamic_stat_weight": 0.021681
+      }
+    }
+  ],
+  "top_residual_peers": [
+    {
+      "peer_id": "2345",
+      "peer_name": "智邦",
+      "return_corr_60d": 0.806335,
+      "residual_corr_60d": 0.456049,
+      "net_lead_lag_60d": 0.117028,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.094313,
+      "liquidity_value_weight": 0.04805,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation"
+      ]
+    },
+    {
+      "peer_id": "2308",
+      "peer_name": "台達電",
+      "return_corr_60d": 0.83516,
+      "residual_corr_60d": 0.397153,
+      "net_lead_lag_60d": -0.018374,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.067435,
+      "liquidity_value_weight": 0.066952,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification",
+        "documented_supply_chain"
+      ]
+    },
+    {
+      "peer_id": "3037",
+      "peer_name": "欣興",
+      "return_corr_60d": 0.823695,
+      "residual_corr_60d": 0.387598,
+      "net_lead_lag_60d": -0.154528,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.065618,
+      "liquidity_value_weight": 0.082823,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification"
+      ]
+    },
+    {
+      "peer_id": "6669",
+      "peer_name": "緯穎",
+      "return_corr_60d": 0.762974,
+      "residual_corr_60d": 0.355728,
+      "net_lead_lag_60d": 0.090867,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.068211,
+      "liquidity_value_weight": 0.041423,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification",
+        "documented_supply_chain"
+      ]
+    },
+    {
+      "peer_id": "3324",
+      "peer_name": "雙鴻",
+      "return_corr_60d": 0.797811,
+      "residual_corr_60d": 0.341514,
+      "net_lead_lag_60d": -0.215292,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.057523,
+      "liquidity_value_weight": 0.017291,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation",
+        "documented_supply_chain"
+      ]
+    },
+    {
+      "peer_id": "3711",
+      "peer_name": "日月光投控",
+      "return_corr_60d": 0.829938,
+      "residual_corr_60d": 0.302792,
+      "net_lead_lag_60d": -0.119697,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.051499,
+      "liquidity_value_weight": 0.040284,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation"
+      ]
+    },
+    {
+      "peer_id": "3008",
+      "peer_name": "大立光",
+      "return_corr_60d": 0.699306,
+      "residual_corr_60d": 0.195185,
+      "net_lead_lag_60d": -0.023211,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.037868,
+      "liquidity_value_weight": 0.025289,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation"
+      ]
+    },
+    {
+      "peer_id": "3034",
+      "peer_name": "聯詠",
+      "return_corr_60d": 0.555234,
+      "residual_corr_60d": 0.16887,
+      "net_lead_lag_60d": 0.207974,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.047277,
+      "liquidity_value_weight": 0.003491,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation"
+      ]
+    },
+    {
+      "peer_id": "2609",
+      "peer_name": "陽明",
+      "return_corr_60d": 0.582514,
+      "residual_corr_60d": 0.160516,
+      "net_lead_lag_60d": -0.121432,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.034297,
+      "liquidity_value_weight": 0.002576,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation"
+      ]
+    },
+    {
+      "peer_id": "3231",
+      "peer_name": "緯創",
+      "return_corr_60d": 0.748729,
+      "residual_corr_60d": 0.156709,
+      "net_lead_lag_60d": -0.024245,
+      "confidence": 1.0,
+      "dynamic_stat_weight": 0.033926,
+      "liquidity_value_weight": 0.015525,
+      "equal_weight": 0.034483,
+      "source_kinds": [
+        "statistical_correlation",
+        "official_classification",
+        "documented_supply_chain"
+      ]
+    }
+  ],
+  "top_leading_peers_into_target": [
+    {
+      "peer_id": "3034",
+      "peer_name": "聯詠",
+      "lead_lag_peer_to_target": -0.020817,
+      "lead_lag_target_to_peer": -0.228791,
+      "net_lead_lag_peer_to_target": 0.207974,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "2345",
+      "peer_name": "智邦",
+      "lead_lag_peer_to_target": 0.051257,
+      "lead_lag_target_to_peer": -0.065771,
+      "net_lead_lag_peer_to_target": 0.117028,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "6669",
+      "peer_name": "緯穎",
+      "lead_lag_peer_to_target": -0.02248,
+      "lead_lag_target_to_peer": -0.113347,
+      "net_lead_lag_peer_to_target": 0.090867,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "2454",
+      "peer_name": "聯發科",
+      "lead_lag_peer_to_target": -0.085724,
+      "lead_lag_target_to_peer": -0.167998,
+      "net_lead_lag_peer_to_target": 0.082274,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "1301",
+      "peer_name": "台塑",
+      "lead_lag_peer_to_target": -0.057851,
+      "lead_lag_target_to_peer": -0.122397,
+      "net_lead_lag_peer_to_target": 0.064546,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "2317",
+      "peer_name": "鴻海",
+      "lead_lag_peer_to_target": -0.056832,
+      "lead_lag_target_to_peer": -0.0929,
+      "net_lead_lag_peer_to_target": 0.036068,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "2382",
+      "peer_name": "廣達",
+      "lead_lag_peer_to_target": -0.119393,
+      "lead_lag_target_to_peer": -0.144024,
+      "net_lead_lag_peer_to_target": 0.024631,
+      "n_overlap": 59
+    },
+    {
+      "peer_id": "5347",
+      "peer_name": "世界",
+      "lead_lag_peer_to_target": -0.045707,
+      "lead_lag_target_to_peer": -0.038332,
+      "net_lead_lag_peer_to_target": -0.007375,
+      "n_overlap": 59
+    }
+  ],
+  "leader_ranking_top10": [
+    {
+      "stock_id": "6669",
+      "stock_name": "緯穎",
+      "mean_net_outward_lead_lag": 0.180448,
+      "liquidity_rank_norm": 0.6823,
+      "leader_score": 0.235034
+    },
+    {
+      "stock_id": "2345",
+      "stock_name": "智邦",
+      "mean_net_outward_lead_lag": 0.171165,
+      "liquidity_rank_norm": 0.7061,
+      "leader_score": 0.22765
+    },
+    {
+      "stock_id": "2454",
+      "stock_name": "聯發科",
+      "mean_net_outward_lead_lag": 0.151798,
+      "liquidity_rank_norm": 0.8973,
+      "leader_score": 0.223582
+    },
+    {
+      "stock_id": "3034",
+      "stock_name": "聯詠",
+      "mean_net_outward_lead_lag": 0.186508,
+      "liquidity_rank_norm": 0.2867,
+      "leader_score": 0.209441
+    },
+    {
+      "stock_id": "2303",
+      "stock_name": "聯電",
+      "mean_net_outward_lead_lag": 0.128356,
+      "liquidity_rank_norm": 0.6302,
+      "leader_score": 0.178772
+    },
+    {
+      "stock_id": "2382",
+      "stock_name": "廣達",
+      "mean_net_outward_lead_lag": 0.124037,
+      "liquidity_rank_norm": 0.4927,
+      "leader_score": 0.163454
+    },
+    {
+      "stock_id": "2308",
+      "stock_name": "台達電",
+      "mean_net_outward_lead_lag": 0.093922,
+      "liquidity_rank_norm": 0.7591,
+      "leader_score": 0.154653
+    },
+    {
+      "stock_id": "1301",
+      "stock_name": "台塑",
+      "mean_net_outward_lead_lag": 0.123435,
+      "liquidity_rank_norm": 0.3683,
+      "leader_score": 0.152898
+    },
+    {
+      "stock_id": "3231",
+      "stock_name": "緯創",
+      "mean_net_outward_lead_lag": 0.093526,
+      "liquidity_rank_norm": 0.5253,
+      "leader_score": 0.135554
+    },
+    {
+      "stock_id": "5347",
+      "stock_name": "世界",
+      "mean_net_outward_lead_lag": 0.087298,
+      "liquidity_rank_norm": 0.3224,
+      "leader_score": 0.113087
+    }
+  ],
+  "sector_breadth": {
+    "official_industry": {
+      "group_label": "official_industry:電子工業",
+      "n_peers": 5,
+      "n_valid_ma20": 5,
+      "breadth_above_ma20": 0.4,
+      "peer_median_return_20d": -0.073766,
+      "target_relative_strength_20d": -0.067691
+    },
+    "thematic_group": {
+      "group_label": "thematic_group:AI伺服器/散熱/零組件",
+      "n_peers": 8,
+      "n_valid_ma20": 8,
+      "breadth_above_ma20": 0.5,
+      "peer_median_return_20d": -0.038795,
+      "target_relative_strength_20d": -0.102662
+    },
+    "universe_excl_target": {
+      "group_label": "all_peers_excl_target",
+      "n_peers": 29,
+      "n_valid_ma20": 29,
+      "breadth_above_ma20": 0.2069,
+      "peer_median_return_20d": -0.031623,
+      "target_relative_strength_20d": -0.109834
+    }
+  },
+  "weights_summary": {
+    "equal_weight_sum": 1.0,
+    "liquidity_value_weight_sum": 1.0,
+    "dynamic_stat_weight_sum": 1.0,
+    "liquidity_weight_note": "Proxy using trailing 20d median Trading_money (TWD); free FinMind lacks historical float market cap."
+  },
+  "disclosure": {
+    "market_proxy_note": "0050 ETF used as market-return proxy (not total-return TAIEX).",
+    "gnn_trained": false,
+    "dqn_retrained": false,
+    "ri_001": "OPEN",
+    "ri_002": "OPEN"
+  }
+}

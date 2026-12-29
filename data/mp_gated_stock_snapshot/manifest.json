@@ -1,0 +1,261 @@
+{
+  "snapshot_created_at": "2026-12-29T10:48:39.094749+08:00",
+  "source": "FinMind TaiwanStockPrice + TaiwanStockInfo",
+  "start_date": "2025-11-04",
+  "end_date": "2026-12-29",
+  "proxy_id": "0050",
+  "requested_count": 31,
+  "fetched_count": 31,
+  "failed": [],
+  "metadata_sha256": "20af37429021361c9c488b0cefe219f591a009665edf2c722226a1452191c115",
+  "files": [
+    {
+      "stock_id": "2330",
+      "filename": "2330.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "348ac5cb1a59a58b3b68bd3ff8628f390b334d10d6dfe12cfbd33be578e01854"
+    },
+    {
+      "stock_id": "2454",
+      "filename": "2454.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "4bea67e868407cf244c3c566d4b01ceec6a25bdfcc35a9b58425b8b9a28567e5"
+    },
+    {
+      "stock_id": "3711",
+      "filename": "3711.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "6abb94dcf9ed1a3adcd7156e1c741c5861bbaeb521cd4dd09ca203c91b889db2"
+    },
+    {
+      "stock_id": "3034",
+      "filename": "3034.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "52b094ed96cab2b77145811c229985e831772404f7529524d939832363230b08"
+    },
+    {
+      "stock_id": "2303",
+      "filename": "2303.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "f4d49ffdc88e82978c24fd7d70a52820e0fdfb66a17138dfa82d69c743e8f479"
+    },
+    {
+      "stock_id": "5347",
+      "filename": "5347.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "8223229c81576bb7529c95823cb18cd8adf04e25e10a3b51d0c31b7fe7b37a61"
+    },
+    {
+      "stock_id": "6488",
+      "filename": "6488.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "f7c7e651a4db281ab0f6787210d8f4ea15bb328fb31461a40b61f8e70d9c078c"
+    },
+    {
+      "stock_id": "3017",
+      "filename": "3017.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "2a6b749aedc30d72b6f7c1d22d56abcbfeb886bbdf29bf96e7e5d1ab8243cd3a"
+    },
+    {
+      "stock_id": "3324",
+      "filename": "3324.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "b42d0acacddada710a6978a59cb12daa5872a680f5b5a11e1637ac1f8173384f"
+    },
+    {
+      "stock_id": "2382",
+      "filename": "2382.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "4a6ad3cbe9600a17234f992218855bc47d0d6890deeeca88a6bcad2546049b7d"
+    },
+    {
+      "stock_id": "3231",
+      "filename": "3231.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "b0e016ba6992d158a5af3a5504c4f11ccd2130d3cd8de775e2ca6cad818b4ed3"
+    },
+    {
+      "stock_id": "2317",
+      "filename": "2317.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "66fcd06642491d5c1adf8ad8d0d2340320a93abec301a5f4670ecff07380480b"
+    },
+    {
+      "stock_id": "6669",
+      "filename": "6669.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "d92fea856b52cde01cfb8cbb81fc559f9950e7feeded0f0a6107e57896dcf7c0"
+    },
+    {
+      "stock_id": "2308",
+      "filename": "2308.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "70e623f5c7c3f0205da16e0585c15e8579551e47c608b4f17d4b2f49217d5445"
+    },
+    {
+      "stock_id": "2357",
+      "filename": "2357.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "80bea729f6d5f4d3fa8ff459bd7e5c1c23114977323ba46e14a9df9dfabb905f"
+    },
+    {
+      "stock_id": "3037",
+      "filename": "3037.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "9a18e13e80aad24c42a80fa877e95c0c7a7d90979751925c4e8d5f44fc7e7e36"
+    },
+    {
+      "stock_id": "3008",
+      "filename": "3008.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "f58470e790faeb5953e217baa6828ab6ad21f53261eb4a2d564a3ec1a5917e52"
+    },
+    {
+      "stock_id": "2345",
+      "filename": "2345.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "6ff79b349ef63242c99c2bf1129a405bfbfdb95d8dcb1d2cbe01fbe2b4a62d6e"
+    },
+    {
+      "stock_id": "4908",
+      "filename": "4908.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "970cbe6da456b203dc79f81b32c2a138fea9f29aee064d1acdb2887a0b1492f1"
+    },
+    {
+      "stock_id": "2881",
+      "filename": "2881.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "07f1725e2efea644929b8e69d7516160eb28622e006b52593431a19f17650b6a"
+    },
+    {
+      "stock_id": "2882",
+      "filename": "2882.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "a7fde6fd41eb94c621dc0a6805883ecfae944fe5be101f08a276135646b9f3b7"
+    },
+    {
+      "stock_id": "2891",
+      "filename": "2891.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "89fc3bce59f1e0416b6b3c62341495ec17a98c203e81b89886b317a31165e651"
+    },
+    {
+      "stock_id": "2886",
+      "filename": "2886.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "2e05ab69a87264e6f2f86075cb0bc921f81974fdf8c209d15f72a480e3a8b2bc"
+    },
+    {
+      "stock_id": "2884",
+      "filename": "2884.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "ddc02a7bfc221907bba0b611f25b5f6ecb595ffc297e8d3e41f2bc05e20630b6"
+    },
+    {
+      "stock_id": "1301",
+      "filename": "1301.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "a3ba09b9145e50b051798bce329deb2b5f7de28721fd9f6a04a4d264c8c2ec4c"
+    },
+    {
+      "stock_id": "2002",
+      "filename": "2002.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "390a0a09c7e85e2ba5b6f78139e93e4fee3cb31c3a83b6e3fd31992f17ab748c"
+    },
+    {
+      "stock_id": "2603",
+      "filename": "2603.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "4ebd7a0a7efc38ddbada63de1b5587e984e29e9cd6131f1b5faf9869064b838c"
+    },
+    {
+      "stock_id": "2609",
+      "filename": "2609.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "a4bb75ab92c387e6778e53c2c6097e89f54eaf8133d07c29d90b7a9724abb8df"
+    },
+    {
+      "stock_id": "1216",
+      "filename": "1216.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "b87008fb7243ffb25088aa0db5fae1d57bf37ea9c4d62c21bc821243922ca1cd"
+    },
+    {
+      "stock_id": "2412",
+      "filename": "2412.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "930a0754c4dc528a342054d85abb1319821be2fbb8994b1442abaecfa999d741"
+    },
+    {
+      "stock_id": "0050",
+      "filename": "0050.csv",
+      "rows": 279,
+      "min_date": "2025-11-04",
+      "max_date": "2026-12-28",
+      "sha256": "2dd7b610239da0530ced9f55d1239a54fb4160e6eec5dfe55772631c1f123260"
+    }
+  ]
+}
