@@ -1,0 +1,207 @@
+{
+  "stock_id": "3017",
+  "stock_name": "奇鋐",
+  "market_type": "twse",
+  "categories": [
+    "電子工業",
+    "電腦及週邊設備業"
+  ],
+  "observed_at": "2026-12-29T09:59:02.641403+08:00",
+  "history_rows": 265,
+  "history_range": [
+    "2025-11-24",
+    "2026-12-28"
+  ],
+  "is_stale": false,
+  "source_conflict": false,
+  "conflict_detail": null,
+  "intraday": {
+    "available": true,
+    "data_kind": "intraday_no_last_match_tick",
+    "trade_date": "20261229",
+    "trade_time": "09:58:01",
+    "last_price": null,
+    "open": 2455.0,
+    "high": 2525.0,
+    "low": 2440.0,
+    "prev_close": 2435.0,
+    "volume_lots": 1428.0,
+    "full_name": "奇鋐科技股份有限公司",
+    "source_url": "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_3017.tw&json=1&delay=0"
+  },
+  "institutional_latest": [
+    {
+      "date": "2026-12-28",
+      "net_shares_by_type": {
+        "Dealer_Hedging": -25335,
+        "Dealer_self": -13904,
+        "Foreign_Dealer_Self": 0,
+        "Foreign_Investor": 120945,
+        "Investment_Trust": 75832
+      }
+    }
+  ],
+  "latest_finalized_indicators": {
+    "date": "2026-12-28",
+    "close": 2435.0,
+    "open": 2335.0,
+    "high": 2465.0,
+    "low": 2260.0,
+    "volume_lots": 4309.6,
+    "ma5": 2341.0,
+    "ma20": 2544.5,
+    "ma60": 2850.67,
+    "ma120": 2865.62,
+    "kd_k": 46.73,
+    "kd_d": 43.32,
+    "macd_dif": -118.73,
+    "macd_signal": -116.53,
+    "macd_hist": -2.21,
+    "rsi14": 47.26,
+    "atr14": 220.65,
+    "rvol20": 1.26
+  },
+  "structure": {
+    "trend": "DOWNTREND",
+    "last_finalized_close": 2435.0,
+    "evaluated_price": 2505.0,
+    "is_hypothetical_close": true,
+    "resistance_level": 3700.0,
+    "resistance_zone": [
+      3663.0,
+      3737.0
+    ],
+    "support_level": 2005.0,
+    "breakout_state": "BELOW_RESISTANCE",
+    "recent_swing_highs": [
+      {
+        "date": "2026-09-07",
+        "price": 3595.0,
+        "idx": 190
+      },
+      {
+        "date": "2026-10-06",
+        "price": 3700.0,
+        "idx": 209
+      },
+      {
+        "date": "2026-10-21",
+        "price": 3450.0,
+        "idx": 219
+      },
+      {
+        "date": "2026-11-12",
+        "price": 3060.0,
+        "idx": 233
+      },
+      {
+        "date": "2026-12-04",
+        "price": 3080.0,
+        "idx": 249
+      },
+      {
+        "date": "2026-12-18",
+        "price": 2695.0,
+        "idx": 259
+      }
+    ],
+    "recent_swing_lows": [
+      {
+        "date": "2026-09-29",
+        "price": 3285.0,
+        "idx": 204
+      },
+      {
+        "date": "2026-10-15",
+        "price": 3050.0,
+        "idx": 215
+      },
+      {
+        "date": "2026-11-06",
+        "price": 2310.0,
+        "idx": 229
+      },
+      {
+        "date": "2026-11-09",
+        "price": 2310.0,
+        "idx": 230
+      },
+      {
+        "date": "2026-11-23",
+        "price": 2005.0,
+        "idx": 240
+      },
+      {
+        "date": "2026-12-16",
+        "price": 2040.0,
+        "idx": 257
+      }
+    ],
+    "latest_rvol20": 1.26
+  },
+  "historical_breakouts": {
+    "event_definition": "close[t-1] <= max_high[20d] AND close[t] > max_high[20d]",
+    "sample_count": 20,
+    "min_required_samples": 10,
+    "insufficient_samples": false,
+    "horizons": {
+      "1d": {
+        "n": 20,
+        "positive_count": 7,
+        "positive_rate": 0.35,
+        "wilson_95_ci": [
+          0.1812,
+          0.5671
+        ],
+        "mean_return": -0.0033,
+        "median_return": -0.0082,
+        "min_return": -0.0527,
+        "max_return": 0.0833
+      },
+      "5d": {
+        "n": 20,
+        "positive_count": 9,
+        "positive_rate": 0.45,
+        "wilson_95_ci": [
+          0.2582,
+          0.6579
+        ],
+        "mean_return": -0.0012,
+        "median_return": -0.0046,
+        "min_return": -0.1734,
+        "max_return": 0.129
+      },
+      "10d": {
+        "n": 20,
+        "positive_count": 11,
+        "positive_rate": 0.55,
+        "wilson_95_ci": [
+          0.3421,
+          0.7418
+        ],
+        "mean_return": -0.0024,
+        "median_return": 0.0213,
+        "min_return": -0.1716,
+        "max_return": 0.1619
+      }
+    },
+    "chronological_split_60_40": {
+      "in_sample_n": 12,
+      "in_sample_1d_pos_rate": 0.3333,
+      "oos_n": 8,
+      "oos_1d_pos_rate": 0.375,
+      "oos_1d_mean_return": -0.0144
+    }
+  },
+  "chart": {
+    "path": "/home/augustine/.gemini/antigravity/brain/0b5531ec-fc84-442c-b018-9e67d68189c4/twse_3017_annotated.png",
+    "size_bytes": 219722,
+    "sha256": "320010b888974b6262ae9530213de84ad1c56b1de8ddc192d9118819cbedf50c"
+  },
+  "sources": [
+    "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInfo&data_id=3017",
+    "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=3017&start_date=2025-11-24",
+    "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_3017.tw&json=1&delay=0",
+    "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInstitutionalInvestorsBuySell&data_id=3017"
+  ]
+}
