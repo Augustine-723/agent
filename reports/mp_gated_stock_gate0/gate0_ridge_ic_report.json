@@ -1,0 +1,164 @@
+{
+  "protocol_id": "mp-gated-stock-gate0-ridge-ic-v1",
+  "data_hygiene_label": "EXPLORATORY_DIAGNOSTIC_NOT_UNTOUCHED_HOLDOUT",
+  "pit_audit": {
+    "columns": [
+      "close",
+      "date",
+      "high",
+      "low",
+      "open",
+      "stock_id",
+      "turnover_value",
+      "volume"
+    ],
+    "has_historical_intraday_timestamp": false,
+    "timestamp_columns_found": [],
+    "causal_guarantee_scope": "EOD_ONLY_FOR_NEXT_SESSION_OPEN",
+    "disclosure": "Date-based truncation proves end-of-day causal alignment only (valid for next_session_open after 13:30 Asia/Taipei close). It does NOT prove historical intraday PIT availability."
+  },
+  "action_space_note": "Target-position semantics {CASH, LONG}: HOLD is identical to repeating current state; no action expansion in v1.",
+  "split": {
+    "train_dates_count": 104,
+    "train_range": [
+      "2026-02-05",
+      "2026-07-17"
+    ],
+    "purge_gap_sessions": 5,
+    "eval_dates_count": 99,
+    "eval_range": [
+      "2026-07-27",
+      "2026-12-17"
+    ],
+    "n_train_rows": 3120,
+    "n_eval_rows": 2970
+  },
+  "params": {
+    "alpha": 100.0,
+    "horizon_sessions": 5,
+    "rel_window": 60,
+    "market_proxy": "0050"
+  },
+  "model_ic": {
+    "B0_own_tech": {
+      "all_days_nw": {
+        "n": 99,
+        "mean": 0.005934,
+        "std": 0.376704,
+        "naive_t_ignore_autocorr": 0.1567,
+        "nw_lag": 5,
+        "nw_se": 0.049448,
+        "nw_t": 0.12,
+        "nw_ci95": [
+          -0.090985,
+          0.102852
+        ]
+      },
+      "non_overlapping_every_h": {
+        "n": 20,
+        "mean": -0.026676,
+        "std": 0.384124,
+        "naive_t_ignore_autocorr": -0.3106,
+        "nw_lag": 1,
+        "nw_se": 0.069864,
+        "nw_t": -0.3818,
+        "nw_ci95": [
+          -0.16361,
+          0.110258
+        ]
+      }
+    },
+    "B1_own_plus_equal_peer": {
+      "all_days_nw": {
+        "n": 99,
+        "mean": 0.006415,
+        "std": 0.372374,
+        "naive_t_ignore_autocorr": 0.1714,
+        "nw_lag": 5,
+        "nw_se": 0.052109,
+        "nw_t": 0.1231,
+        "nw_ci95": [
+          -0.095719,
+          0.108548
+        ]
+      },
+      "non_overlapping_every_h": {
+        "n": 20,
+        "mean": -0.033239,
+        "std": 0.385499,
+        "naive_t_ignore_autocorr": -0.3856,
+        "nw_lag": 1,
+        "nw_se": 0.070143,
+        "nw_t": -0.4739,
+        "nw_ci95": [
+          -0.170719,
+          0.104241
+        ]
+      }
+    },
+    "C1_own_plus_rel_gated": {
+      "all_days_nw": {
+        "n": 99,
+        "mean": 0.001292,
+        "std": 0.397008,
+        "naive_t_ignore_autocorr": 0.0324,
+        "nw_lag": 5,
+        "nw_se": 0.054724,
+        "nw_t": 0.0236,
+        "nw_ci95": [
+          -0.105967,
+          0.10855
+        ]
+      },
+      "non_overlapping_every_h": {
+        "n": 20,
+        "mean": -0.044317,
+        "std": 0.408243,
+        "naive_t_ignore_autocorr": -0.4855,
+        "nw_lag": 1,
+        "nw_se": 0.078425,
+        "nw_t": -0.5651,
+        "nw_ci95": [
+          -0.198029,
+          0.109395
+        ]
+      }
+    }
+  },
+  "paired_deltas": {
+    "C1_minus_B0": {
+      "n": 99,
+      "mean": -0.004642,
+      "std": 0.111963,
+      "naive_t_ignore_autocorr": -0.4125,
+      "nw_lag": 5,
+      "nw_se": 0.016772,
+      "nw_t": -0.2768,
+      "nw_ci95": [
+        -0.037516,
+        0.028231
+      ]
+    },
+    "C1_minus_B1": {
+      "n": 99,
+      "mean": -0.005123,
+      "std": 0.087282,
+      "naive_t_ignore_autocorr": -0.584,
+      "nw_lag": 5,
+      "nw_se": 0.011597,
+      "nw_t": -0.4417,
+      "nw_ci95": [
+        -0.027853,
+        0.017608
+      ]
+    }
+  },
+  "verdict": "FAIL_OR_INCONCLUSIVE_DO_NOT_PROMOTE_GNN",
+  "disclosure": {
+    "gnn_trained": false,
+    "dqn_retrained": false,
+    "ri_001": "OPEN",
+    "ri_002": "OPEN",
+    "snapshot_manifest_sha256": "ced742855999c3200446d29e883a9f1c0f3e5425a57c4e80241bfbb3d1b0192d"
+  }
+}
